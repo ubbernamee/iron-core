@@ -1,5 +1,11 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { FullBackupPayload, NutritionDayRecord, WorkoutSessionRecord } from '../types';
+import {
+  clampFiniteNumber,
+  normalizeRoomOrSyncCode,
+  sanitizeBackupPayload,
+  sanitizePlainText,
+} from '../utils/security';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -23,11 +29,6 @@ export function getSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
-/**
- * Ensures an authenticated Supabase session (using Anonymous Auth when enabled)
- * so RLS-protected tables (workout_sessions, nutrition_days) work seamlessly
- * without forcing a signup screen.
- */
 export async function ensureCloudAuthSession(): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
@@ -53,16 +54,16 @@ export async function syncWorkoutSessionToCloud(
   if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
 
   const { error } = await sb.from('workout_sessions').upsert({
-    id: session.id,
+    id: sanitizePlainText(session.id, 80),
     user_id: userId,
-    session_date: session.date,
-    program_id: session.programId,
-    program_title: session.programTitle,
-    week: session.week,
-    day_title: session.dayTitle,
-    tonnage_kg: session.tonnageKg,
-    completed_sets: session.completedSets,
-    total_sets: session.totalSets,
+    session_date: sanitizePlainText(session.date, 20),
+    program_id: sanitizePlainText(session.programId, 64),
+    program_title: sanitizePlainText(session.programTitle, 80),
+    week: clampFiniteNumber(session.week, 1, 52, 1, false),
+    day_title: sanitizePlainText(session.dayTitle, 80),
+    tonnage_kg: clampFiniteNumber(session.tonnageKg, 0, 250000, 0, false),
+    completed_sets: clampFiniteNumber(session.completedSets, 0, 500, 0, false),
+    total_sets: clampFiniteNumber(session.totalSets, 0, 500, 0, false),
     exercises: session.exercises,
     muscle_load: session.muscleLoad,
     updated_at: session.updatedAt,
@@ -81,14 +82,14 @@ export async function syncNutritionDayToCloud(
 
   const { error } = await sb.from('nutrition_days').upsert({
     user_id: userId,
-    day_date: day.date,
-    bodyweight: day.bodyweight,
-    day_type: day.dayType,
-    kcal: day.kcal,
-    protein: day.p,
-    fat: day.f,
-    carbs: day.c,
-    water_ml: day.waterMl,
+    day_date: sanitizePlainText(day.date, 20),
+    bodyweight: clampFiniteNumber(day.bodyweight, 30, 300, 78, true),
+    day_type: day.dayType === 'rest' ? 'rest' : 'workout',
+    kcal: clampFiniteNumber(day.kcal, 0, 15000, 0, false),
+    protein: clampFiniteNumber(day.p, 0, 1000, 0, false),
+    fat: clampFiniteNumber(day.f, 0, 1000, 0, false),
+    carbs: clampFiniteNumber(day.c, 0, 1500, 0, false),
+    water_ml: clampFiniteNumber(day.waterMl, 0, 15000, 0, false),
     entries: day.entries,
     updated_at: day.updatedAt,
   });
@@ -102,39 +103,73 @@ export async function pushBackupToCloud(
 ): Promise<{ ok: boolean; error?: string }> {
   const sb = getSupabaseClient();
   if (!sb) return { ok: false, error: 'Добавь VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в Vercel.' };
-  const cleanCode = syncCode.trim().toLowerCase();
-  if (!cleanCode) return { ok: false, error: 'Укажи код синхронизации (например, max-iron).' };
+
+  const cleanCode = normalizeRoomOrSyncCode(syncCode, 8, 64);
+  if (!cleanCode) {
+    return {
+      ok: false,
+      error: 'Код облака должен содержать от 8 до 64 символов (латиница, цифры, - или _).',
+    };
+  }
 
   const userId = await ensureCloudAuthSession();
-  const row: Record<string, unknown> = {
+  if (!userId) {
+    return {
+      ok: false,
+      error: 'Включи Anonymous Sign-Ins в Supabase Auth (защита от доступа к чужим бэкапам).',
+    };
+  }
+
+  const { error } = await sb.from('ironcore_backups').upsert({
     sync_code: cleanCode,
+    user_id: userId,
     payload,
     updated_at: new Date().toISOString(),
-  };
-  if (userId) row.user_id = userId;
-
-  const { error } = await sb.from('ironcore_backups').upsert(row);
+  });
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
 
 export async function pullBackupFromCloud(
   syncCode: string
-): Promise<{ ok: boolean; payload?: FullBackupPayload; error?: string }> {
+): Promise<{ ok: boolean; payload?: Partial<FullBackupPayload>; error?: string }> {
   const sb = getSupabaseClient();
   if (!sb) return { ok: false, error: 'Supabase не настроен в переменных окружения.' };
-  const cleanCode = syncCode.trim().toLowerCase();
-  if (!cleanCode) return { ok: false, error: 'Укажи код синхронизации.' };
+
+  const cleanCode = normalizeRoomOrSyncCode(syncCode, 8, 64);
+  if (!cleanCode) {
+    return {
+      ok: false,
+      error: 'Код облака должен содержать от 8 до 64 символов (латиница, цифры, - или _).',
+    };
+  }
+
+  const userId = await ensureCloudAuthSession();
+  if (!userId) {
+    return {
+      ok: false,
+      error: 'Нет активной сессии Supabase Auth (проверь Anonymous Sign-Ins).',
+    };
+  }
 
   const { data, error } = await sb
     .from('ironcore_backups')
     .select('payload')
     .eq('sync_code', cleanCode)
+    .eq('user_id', userId)
     .maybeSingle();
 
   if (error) return { ok: false, error: error.message };
-  if (!data?.payload) return { ok: false, error: 'Сохранений с таким кодом пока нет.' };
-  return { ok: true, payload: data.payload as FullBackupPayload };
+  if (!data?.payload) {
+    return { ok: false, error: 'Сохранений для твоего аккаунта с таким кодом не найдено.' };
+  }
+
+  try {
+    const sanitized = sanitizeBackupPayload(data.payload, cleanCode);
+    return { ok: true, payload: sanitized };
+  } catch {
+    return { ok: false, error: 'Повреждённый формат облачного бэкапа.' };
+  }
 }
 
 export interface LiveGymPeerState {
@@ -155,6 +190,29 @@ export interface LiveGymReaction {
   at: number;
 }
 
+const ALLOWED_REACTION_EMOJIS = new Set(['🔥', '⚡', '🦾', '💪', '🏆']);
+
+function sanitizePeerState(raw: unknown): LiveGymPeerState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const name = sanitizePlainText(obj.name, 28);
+  if (!name) return null;
+  return {
+    name,
+    exercise: sanitizePlainText(obj.exercise, 48) || 'Тренировка',
+    weightKg:
+      obj.weightKg === null || obj.weightKg === undefined
+        ? null
+        : clampFiniteNumber(obj.weightKg, 0, 600, 0, true),
+    reps: clampFiniteNumber(obj.reps, 0, 200, 0, false),
+    completedSets: clampFiniteNumber(obj.completedSets, 0, 200, 0, false),
+    totalSets: clampFiniteNumber(obj.totalSets, 0, 200, 0, false),
+    tonnageKg:
+      obj.tonnageKg !== undefined ? clampFiniteNumber(obj.tonnageKg, 0, 250000, 0, false) : undefined,
+    updatedAt: clampFiniteNumber(obj.updatedAt, 0, Number.MAX_SAFE_INTEGER, Date.now(), false),
+  };
+}
+
 export function joinLiveGymRoom(
   roomCode: string,
   myState: LiveGymPeerState,
@@ -168,8 +226,9 @@ export function joinLiveGymRoom(
   const sb = getSupabaseClient();
   if (!sb) return null;
 
-  const myKey = `${myState.name}-${Math.random().toString(36).slice(2, 6)}`;
-  let latestState: LiveGymPeerState = myState;
+  const safeRoom = normalizeRoomOrSyncCode(roomCode, 3, 32) || 'gym-bros';
+  const myKey = `${sanitizePlainText(myState.name, 16) || 'athlete'}-${Math.random().toString(36).slice(2, 8)}`;
+  let latestState: LiveGymPeerState = sanitizePeerState(myState) || myState;
   let isSubscribed = false;
   const peersMap = new Map<string, LiveGymPeerState>();
 
@@ -177,7 +236,7 @@ export function joinLiveGymRoom(
     onPeersChange(Array.from(peersMap.values()));
   };
 
-  const channel: RealtimeChannel = sb.channel(`ironcore-gym-${roomCode.trim().toLowerCase()}`, {
+  const channel: RealtimeChannel = sb.channel(`ironcore-gym-${safeRoom}`, {
     config: {
       presence: { key: myKey },
       broadcast: { self: true },
@@ -190,7 +249,7 @@ export function joinLiveGymRoom(
       const activeKeys = new Set<string>();
       Object.entries(state).forEach(([key, entries]) => {
         activeKeys.add(key);
-        const latest = entries[entries.length - 1];
+        const latest = sanitizePeerState(entries[entries.length - 1]);
         if (latest) {
           const prev = peersMap.get(key);
           if (!prev || (latest.updatedAt || 0) >= (prev.updatedAt || 0)) {
@@ -204,18 +263,22 @@ export function joinLiveGymRoom(
       emitPeers();
     })
     .on('broadcast', { event: 'peer-update' }, ({ payload }) => {
-      if (payload?.key && payload?.state) {
-        peersMap.set(payload.key, payload.state as LiveGymPeerState);
-        emitPeers();
+      if (payload?.key && typeof payload.key === 'string' && payload?.state) {
+        const cleanPeer = sanitizePeerState(payload.state);
+        if (cleanPeer) {
+          peersMap.set(payload.key, cleanPeer);
+          emitPeers();
+        }
       }
     })
     .on('broadcast', { event: 'gym-reaction' }, ({ payload }) => {
       if (payload?.from && payload?.key !== myKey) {
+        const rawEmoji = String(payload.emoji || '🔥');
         onReaction?.({
-          from: String(payload.from),
-          emoji: String(payload.emoji || '🔥'),
-          label: String(payload.label || ''),
-          at: Number(payload.at) || Date.now(),
+          from: sanitizePlainText(payload.from, 28) || 'Атлет',
+          emoji: ALLOWED_REACTION_EMOJIS.has(rawEmoji) ? rawEmoji : '🔥',
+          label: sanitizePlainText(payload.label, 24),
+          at: clampFiniteNumber(payload.at, 0, Number.MAX_SAFE_INTEGER, Date.now(), false),
         });
       }
     })
@@ -228,24 +291,27 @@ export function joinLiveGymRoom(
 
   return {
     updateMyState: (next: LiveGymPeerState) => {
-      latestState = next;
-      peersMap.set(myKey, next);
+      const cleanNext = sanitizePeerState(next) || next;
+      latestState = cleanNext;
+      peersMap.set(myKey, cleanNext);
       emitPeers();
       if (isSubscribed) {
         void channel.send({
           type: 'broadcast',
           event: 'peer-update',
-          payload: { key: myKey, state: next },
+          payload: { key: myKey, state: cleanNext },
         });
-        void channel.track(next);
+        void channel.track(cleanNext);
       }
     },
     sendReaction: (emoji: string, label: string) => {
       if (isSubscribed) {
+        const safeEmoji = ALLOWED_REACTION_EMOJIS.has(emoji) ? emoji : '🔥';
+        const safeLabel = sanitizePlainText(label, 24);
         void channel.send({
           type: 'broadcast',
           event: 'gym-reaction',
-          payload: { key: myKey, from: latestState.name, emoji, label, at: Date.now() },
+          payload: { key: myKey, from: latestState.name, emoji: safeEmoji, label: safeLabel, at: Date.now() },
         });
       }
     },
@@ -256,8 +322,6 @@ export function joinLiveGymRoom(
   };
 }
 
-
-// ================= OFFLINE SYNC QUEUE FOR GYM BASEMENTS (iOS PWA) =================
 type QueuedCloudItem =
   | { kind: 'workout'; data: WorkoutSessionRecord }
   | { kind: 'nutrition'; data: NutritionDayRecord };

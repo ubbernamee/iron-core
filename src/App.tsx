@@ -86,6 +86,12 @@ import {
 } from './storage/db';
 import { computeMuscleLoad, MUSCLE_LABELS_RU } from './data/exerciseCatalog';
 import {
+  normalizeRoomOrSyncCode,
+  sanitizeBackupPayload,
+  sanitizePlainText,
+  sanitizeUserProfile,
+} from './utils/security';
+import {
   ACCENT_PRESETS,
   AVATAR_COLORS,
   DAILY_SUPPLEMENTS,
@@ -171,13 +177,14 @@ export default function App() {
   const [isFormCheckOpen, setIsFormCheckOpen] = useState(false);
   const [isCloudSheetOpen, setIsCloudSheetOpen] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile>(() => {
+    const fallbackCode = generateUniqueSyncCode();
     const saved = loadLocalJson<UserProfile | null>('ironcore_user_profile_v1', null);
-    if (saved && saved.syncCode) return saved;
+    if (saved) return sanitizeUserProfile(saved, fallbackCode);
     return {
       name: 'Атлет',
       gender: 'male',
       avatarColor: 'sky',
-      syncCode: generateUniqueSyncCode(),
+      syncCode: fallbackCode,
       onboarded: false,
     };
   });
@@ -187,7 +194,7 @@ export default function App() {
   });
   const [syncCode, setSyncCode] = useState<string>(() => {
     const saved = loadLocalJson<UserProfile | null>('ironcore_user_profile_v1', null);
-    return saved?.syncCode || generateUniqueSyncCode();
+    return normalizeRoomOrSyncCode(saved?.syncCode, 8, 64) || generateUniqueSyncCode();
   });
   const [coopRoomCode, setCoopRoomCode] = useState<string>(() =>
     loadLocalJson<string>('ironcore_coop_room_v1', 'gym-bros')
@@ -2006,7 +2013,7 @@ export default function App() {
       setCloudStatus('Отключено от Live-комнаты.');
       return;
     }
-    const roomCode = (coopRoomCode || 'gym-bros').trim();
+    const roomCode = normalizeRoomOrSyncCode(coopRoomCode, 3, 32) || 'gym-bros';
     const room = joinLiveGymRoom(
       roomCode,
       {
@@ -2122,7 +2129,8 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
-  const applyBackupPayload = async (data: Partial<FullBackupPayload>, reason: string) => {
+  const applyBackupPayload = async (rawIncoming: Partial<FullBackupPayload>, reason: string) => {
+    const data = sanitizeBackupPayload(rawIncoming, syncCode);
     await createSafetySnapshot(reason, buildCurrentPayload());
     if (data.programs) setPrograms(mergeBuiltInPrograms(data.programs));
     if (data.activeProgramId) setActiveProgramId(data.activeProgramId);
@@ -2171,14 +2179,19 @@ export default function App() {
 
   const handleImportBackup = async (file?: File) => {
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Файл бэкапа слишком большой (макс. 2 МБ)', 4000);
+      return;
+    }
     try {
       const text = await file.text();
-      const data = JSON.parse(text) as Partial<FullBackupPayload>;
-      await applyBackupPayload(data, `Перед импортом ${file.name}`);
+      const raw = JSON.parse(text) as unknown;
+      const sanitized = sanitizeBackupPayload(raw, syncCode);
+      await applyBackupPayload(sanitized, `Перед импортом ${sanitizePlainText(file.name, 40)}`);
       NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
       showToast('Бэкап и все программы восстановлены ✓', 4000);
     } catch {
-      showToast('Ошибка чтения JSON файла', 4000);
+      showToast('Ошибка чтения или проверки JSON файла', 4000);
     }
   };
 
@@ -5713,8 +5726,10 @@ export default function App() {
           <button
             onClick={() => {
               NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-              const cleanName = userProfile.name.trim() || 'Атлет';
-              setUserProfile((p) => ({ ...p, name: cleanName, onboarded: true }));
+              const cleanName = sanitizePlainText(userProfile.name, 32) || 'Атлет';
+              setUserProfile((p) =>
+                sanitizeUserProfile({ ...p, name: cleanName, onboarded: true }, syncCode)
+              );
               setIsProfileSheetOpen(false);
               showToast(`Профиль «${cleanName}» сохранён ✓`);
             }}

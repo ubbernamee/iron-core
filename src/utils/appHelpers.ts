@@ -75,11 +75,19 @@ export const AVATAR_COLORS = [
 
 export function generateUniqueSyncCode(): string {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-  let suffix = '';
-  for (let i = 0; i < 6; i++) {
-    suffix += chars[Math.floor(Math.random() * chars.length)];
+  const bytes = new Uint8Array(12);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
   }
-  return `iron-${suffix}`;
+  let token = '';
+  for (let i = 0; i < bytes.length; i++) {
+    token += chars[bytes[i] % chars.length];
+  }
+  return `iron-${token.slice(0, 6)}-${token.slice(6, 12)}`;
 }
 
 export function getPeerAvatarStyle(name: string): { bg: string; text: string; initial: string } {
