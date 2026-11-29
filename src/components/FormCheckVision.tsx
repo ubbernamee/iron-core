@@ -175,6 +175,10 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
       active = false;
       unsubscribeLifecycle();
       cancelAnimationFrame(rafId);
+      if (videoRef.current) {
+        videoRef.current.pause();
+        videoRef.current.srcObject = null;
+      }
       if (stream) stream.getTracks().forEach((t) => t.stop());
       landmarker?.close();
     };

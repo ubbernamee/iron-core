@@ -7,6 +7,7 @@ export function sanitizePlainText(input: unknown, maxLength = 120): string {
   if (typeof input !== 'string') return '';
   return input
     .replace(CONTROL_CHARS_RE, '')
+    .replace(/<(script|style|iframe|object|embed|svg|math)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<\/?[^>]*>/g, '')
     .replace(/[<>]/g, '')
     .trim()

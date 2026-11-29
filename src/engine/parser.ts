@@ -121,22 +121,32 @@ export function parseUniversalProgram(rawText: string): WorkoutWeek[] {
           .replace(/\s{2,}/g, ' ')
           .trim();
       } else {
-        const srRe = /(\d+)\s*[xх×*]\s*(\d+)/i;
+        const multiPlainSrRe = /(\d+)\s*[xх×*]\s*(\d+)/gi;
+        const plainMatches = [...line.matchAll(multiPlainSrRe)];
         const pctRe = /@?\s*(\d+(?:[.,]\d+)?)\s*%/;
-        const srM = line.match(srRe);
         const pctM = line.match(pctRe);
 
-        if (!srM && !pctM) continue;
+        if (plainMatches.length === 0 && !pctM) continue;
 
-        const sets = srM ? parseInt(srM[1], 10) : 3;
-        const reps = srM ? parseInt(srM[2], 10) : 8;
         const pct = pctM ? parseFloat(pctM[1].replace(',', '.')) : 0;
+        if (plainMatches.length > 1 && !pctM) {
+          blocks = plainMatches.map((m) => ({
+            pct: 0,
+            sets: parseInt(m[1], 10),
+            reps: parseInt(m[2], 10),
+          }));
+        } else {
+          const srM = plainMatches[0];
+          const sets = srM ? parseInt(srM[1], 10) : 3;
+          const reps = srM ? parseInt(srM[2], 10) : 8;
+          blocks = [{ pct, reps, sets }];
+        }
 
-        blocks = [{ pct, reps, sets }];
         cleanName = line
-          .replace(srRe, '')
+          .replace(multiPlainSrRe, '')
           .replace(pctRe, '')
           .replace(/\(?\s*rpe\s*\d+(?:[.,]\d+)?\s*\)?/gi, '')
+          .replace(/\(?\s*(?:свой\s*вес|б\/?в|bodyweight)\s*\)?/gi, '')
           .replace(/[;:\-–@]+/g, ' ')
           .replace(/\s{2,}/g, ' ')
           .trim();

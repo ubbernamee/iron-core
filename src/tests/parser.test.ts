@@ -57,4 +57,24 @@ describe('IRON CORE Universal Program Parser', () => {
       { sets: 2, reps: 8, pct: 60 },
     ]);
   });
+
+  it('parses bodyweight exercises and multi-block accessory lines without %', () => {
+    const sample = `
+Неделя 1
+Пт
+Подтягивания (свой вес) 4x10
+Отжимания на брусьях б/в 3х12; 2х15
+`;
+    const weeks = parseUniversalProgram(sample);
+    const items = weeks[0].days[0].items;
+    expect(items).toHaveLength(2);
+    expect(items[0].name).toBe('Подтягивания');
+    expect(items[0].isBase).toBe(false);
+    expect(items[0].blocks).toEqual([{ pct: 0, sets: 4, reps: 10 }]);
+    expect(items[1].name).toBe('Отжимания на брусьях');
+    expect(items[1].blocks).toEqual([
+      { pct: 0, sets: 3, reps: 12 },
+      { pct: 0, sets: 2, reps: 15 },
+    ]);
+  });
 });

@@ -45,6 +45,90 @@ export async function ensureCloudAuthSession(): Promise<string | null> {
   }
 }
 
+
+export interface CloudAccountInfo {
+  userId: string;
+  email: string | null;
+  isAnonymous: boolean;
+}
+
+export async function getCloudAccountInfo(): Promise<CloudAccountInfo | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  try {
+    const { data } = await sb.auth.getSession();
+    const user = data.session?.user;
+    if (!user?.id) return null;
+    return {
+      userId: user.id,
+      email: user.email || null,
+      isAnonymous: Boolean(user.is_anonymous),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Links current anonymous session to an email (preserving existing `auth.uid()`),
+ * or sends a Magic Link / OTP sign-in code if the email already exists on another device.
+ */
+export async function sendCloudEmailLink(
+  rawEmail: string
+): Promise<{ ok: boolean; mode?: 'linked' | 'otp'; message: string }> {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, message: 'Supabase не настроен в переменных окружения.' };
+
+  const email = rawEmail.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, message: 'Введи корректный адрес электронной почты.' };
+  }
+
+  try {
+    const { data: sessionData } = await sb.auth.getSession();
+    const currentUser = sessionData.session?.user;
+
+    if (currentUser?.is_anonymous) {
+      const { error: linkErr } = await sb.auth.updateUser({ email });
+      if (!linkErr) {
+        return {
+          ok: true,
+          mode: 'linked',
+          message: `Письмо подтверждения отправлено на ${email}. После клика твой текущий ID сохранится для всех устройств ✓`,
+        };
+      }
+    }
+
+    const { error: otpErr } = await sb.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+      },
+    });
+    if (otpErr) {
+      return { ok: false, message: otpErr.message };
+    }
+    return {
+      ok: true,
+      mode: 'otp',
+      message: `Ссылка для входа отправлена на ${email} ✓`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Ошибка привязки почты',
+    };
+  }
+}
+
+export async function signOutCloudAccount(): Promise<void> {
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  try {
+    await sb.auth.signOut();
+  } catch {}
+}
+
 export async function syncWorkoutSessionToCloud(
   session: WorkoutSessionRecord
 ): Promise<{ ok: boolean; error?: string }> {

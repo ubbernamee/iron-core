@@ -57,6 +57,11 @@ import {
   initOfflineCloudSync,
   syncNutritionDayReliable,
   syncWorkoutSessionReliable,
+  CloudAccountInfo,
+  ensureCloudAuthSession,
+  getCloudAccountInfo,
+  sendCloudEmailLink,
+  signOutCloudAccount,
 } from './services/cloudSync';
 import { enableBackgroundPush } from './services/webPush';
 import { createVoiceCoach, isVoiceSupported, VoiceCoachController, VoiceCommand } from './services/voiceCoach';
@@ -200,6 +205,10 @@ export default function App() {
     loadLocalJson<string>('ironcore_coop_room_v1', 'gym-bros')
   );
   const [cloudStatus, setCloudStatus] = useState('');
+  const [cloudAccount, setCloudAccount] = useState<CloudAccountInfo | null>(null);
+  const [cloudLinkEmail, setCloudLinkEmail] = useState('');
+  const [cloudLinkLoading, setCloudLinkLoading] = useState(false);
+  const [pendingAiMeal, setPendingAiMeal] = useState<MealTemplate | null>(null);
   const [livePeers, setLivePeers] = useState<LiveGymPeerState[]>([]);
   const [isInLiveRoom, setIsInLiveRoom] = useState(false);
   const liveRoomRef = useRef<{
@@ -1986,9 +1995,9 @@ export default function App() {
       setTimeout(() => setStorageBanner(''), 4500);
       return;
     }
-    addMealToLog(res.meal, 1);
-    setStorageBanner(`AI добавил: ${res.meal.name} (${res.meal.kcal} ккал) ✓`);
-    setTimeout(() => setStorageBanner(''), 4500);
+    setStorageBanner('');
+    setPendingAiMeal(res.meal);
+    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
   };
 
   const handleProgramPhotoUpload = async (file?: File) => {
@@ -2043,6 +2052,15 @@ export default function App() {
   };
 
   // Keep Co-op Live Room state synced on every set/weight/exercise change
+  useEffect(() => {
+    if (!isCloudSheetOpen || !isCloudConfigured()) return;
+    void (async () => {
+      await ensureCloudAuthSession();
+      const info = await getCloudAccountInfo();
+      setCloudAccount(info);
+    })();
+  }, [isCloudSheetOpen]);
+
   useEffect(() => {
     if (!isInLiveRoom || !liveRoomRef.current) return;
     liveRoomRef.current.updateMyState({
@@ -5177,6 +5195,90 @@ export default function App() {
       </BottomSheet>
 
       
+      {/* ================= BOTTOM SHEET: ПРОВЕРКА КБЖУ ПО ФОТО (AI) ================= */}
+      <BottomSheet
+        isOpen={Boolean(pendingAiMeal)}
+        onClose={() => setPendingAiMeal(null)}
+        onDragProgress={setSheetDragRatio}
+        title="Проверка блюда (AI Vision)"
+        subtitle="При необходимости подправь граммовку или КБЖУ перед записью"
+        hapticsEnabled={iosSettings.hapticsEnabled}
+      >
+        {pendingAiMeal && (
+          <div className="space-y-3 mt-2 text-xs">
+            <div>
+              <label className="text-[10px] uppercase tracking-wider text-slate-400 block mb-1">Название блюда</label>
+              <input
+                type="text"
+                value={pendingAiMeal.name}
+                onChange={(e) =>
+                  setPendingAiMeal((prev) =>
+                    prev ? { ...prev, name: sanitizePlainText(e.target.value, 80) } : null
+                  )
+                }
+                className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {(
+                [
+                  { key: 'kcal', label: 'Ккал', max: 3500 },
+                  { key: 'p', label: 'Белки (г)', max: 250 },
+                  { key: 'f', label: 'Жиры (г)', max: 250 },
+                  { key: 'c', label: 'Углев. (г)', max: 400 },
+                ] as const
+              ).map((field) => (
+                <div key={field.key} className="p-2 rounded-xl slate-well">
+                  <div className="text-[10px] text-slate-400">{field.label}</div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={field.max}
+                    value={pendingAiMeal[field.key]}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      const safeVal = Number.isFinite(raw) ? Math.max(0, Math.min(field.max, Math.round(raw))) : 0;
+                      setPendingAiMeal((prev) => (prev ? { ...prev, [field.key]: safeVal } : null));
+                    }}
+                    className="w-full mt-1 bg-transparent font-mono font-bold text-sm text-sky-300 focus:outline-none"
+                  />
+                </div>
+              ))}
+            </div>
+
+            {pendingAiMeal.ingredients && (
+              <div className="p-2.5 rounded-xl slate-well text-[11px] text-slate-300">
+                <span className="text-slate-400">Состав: </span>
+                {pendingAiMeal.ingredients}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                onClick={() => setPendingAiMeal(null)}
+                className="py-3 rounded-xl bg-slate-900 text-slate-200 font-bold active:scale-95"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={() => {
+                  const cleanName = sanitizePlainText(pendingAiMeal.name, 80) || 'Блюдо по фото (AI)';
+                  const finalMeal: MealTemplate = { ...pendingAiMeal, name: cleanName };
+                  addMealToLog(finalMeal, 1);
+                  setPendingAiMeal(null);
+                  NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                  showToast(`Добавлено: ${finalMeal.name} (${finalMeal.kcal} ккал) ✓`);
+                }}
+                className="py-3 rounded-xl bg-sky-400 text-slate-950 font-extrabold active:scale-95"
+              >
+                Добавить в дневник ✓
+              </button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
+
       {/* ================= BOTTOM SHEET: ОБЛАКО & CO-OP REALTIME ================= */}
       <BottomSheet
         isOpen={isCloudSheetOpen}
@@ -5187,6 +5289,58 @@ export default function App() {
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         <div className="space-y-3.5 mt-2 text-xs">
+          {/* Cross-device account linking (Email Magic Link) */}
+          <div className="p-3 rounded-2xl slate-well space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-slate-300">Аккаунт между устройствами</span>
+              <span className="text-[10px] font-mono text-slate-400">
+                {cloudAccount?.email
+                  ? cloudAccount.email
+                  : cloudAccount?.userId
+                    ? `Гость · ${cloudAccount.userId.slice(0, 6)}`
+                    : 'Локально'}
+              </span>
+            </div>
+            {cloudAccount?.email ? (
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[11px] text-emerald-300">Привязан к почте ✓</span>
+                <button
+                  onClick={async () => {
+                    await signOutCloudAccount();
+                    setCloudAccount(null);
+                    setCloudStatus('Вышли из облачного аккаунта.');
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 text-[11px] font-semibold active:scale-95"
+                >
+                  Выйти
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  value={cloudLinkEmail}
+                  onChange={(e) => setCloudLinkEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="flex-1 bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none"
+                />
+                <button
+                  disabled={cloudLinkLoading}
+                  onClick={async () => {
+                    setCloudLinkLoading(true);
+                    const res = await sendCloudEmailLink(cloudLinkEmail);
+                    setCloudLinkLoading(false);
+                    setCloudStatus(res.message);
+                    if (res.ok) setCloudLinkEmail('');
+                  }}
+                  className="px-3 py-2 rounded-xl bg-sky-400 text-slate-950 font-extrabold text-[11px] active:scale-95 disabled:opacity-50"
+                >
+                  {cloudLinkLoading ? '...' : 'Привязать'}
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="p-3 rounded-2xl slate-well space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-[11px] text-slate-400">Личный код облака (для бэкапа):</label>
