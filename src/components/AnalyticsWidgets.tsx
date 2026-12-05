@@ -54,16 +54,18 @@ export const Sparkline1RM = React.memo(function Sparkline1RM({
               <stop offset="100%" stopColor="var(--ic-accent, #c8f550)" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <path d={areaPath} fill={`url(#${gradId})`} />
+          <path d={areaPath} fill={`url(#${gradId})`} className="ic-spark-area" />
           <polyline
             fill="none"
             stroke="var(--ic-accent, #c8f550)"
             strokeWidth="1.75"
             strokeLinecap="round"
             strokeLinejoin="round"
+            pathLength={100}
             points={linePoints}
+            className="ic-spark-line"
           />
-          <circle cx={lastPt.x} cy={lastPt.y} r="3" fill="var(--ic-accent, #c8f550)" />
+          <circle cx={lastPt.x} cy={lastPt.y} r="3" fill="var(--ic-accent, #c8f550)" className="ic-spark-dot" />
         </svg>
       </div>
       <div className="text-right shrink-0">
@@ -157,14 +159,17 @@ export const StreakHeatmap = React.memo(function StreakHeatmap({
       </div>
 
       <div className="grid grid-flow-col grid-rows-7 gap-1 overflow-x-auto no-scrollbar py-0.5">
-        {cells.map((c) => (
+        {cells.map((c, idx) => (
           <button
             type="button"
             key={c.key}
             onClick={() => onSelectDate?.(c.key)}
             title={`${c.key}${c.score > 0 ? ` · ${Math.round(c.score)} ед.` : ' · Отдых'}`}
-            style={{ backgroundColor: levelStyles[c.level] }}
-            className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-[4px] transition-transform hover:scale-110 active:scale-90 focus:outline-none"
+            style={{
+              backgroundColor: levelStyles[c.level],
+              animationDelay: `${Math.floor(idx / 7) * 14}ms`,
+            }}
+            className="ic-heat-cell w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-[4px] transition-transform hover:scale-110 active:scale-90 focus:outline-none"
           />
         ))}
       </div>

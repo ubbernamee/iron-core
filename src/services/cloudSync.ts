@@ -415,9 +415,21 @@ const OFFLINE_QUEUE_KEY = 'ironcore_cloud_offline_queue_v1';
 function readOfflineQueue(): QueuedCloudItem[] {
   try {
     const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-    if (!raw) return [];
+    if (!raw || raw.length > 512_000) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .slice(-40)
+      .filter((item): item is QueuedCloudItem => {
+        if (!item || typeof item !== 'object') return false;
+        if (item.kind === 'workout') {
+          return Boolean(item.data && typeof item.data.id === 'string' && typeof item.data.date === 'string');
+        }
+        if (item.kind === 'nutrition') {
+          return Boolean(item.data && typeof item.data.date === 'string');
+        }
+        return false;
+      });
   } catch {
     return [];
   }

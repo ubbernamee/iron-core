@@ -117,7 +117,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-[11px] font-bold shrink-0 ${
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-semibold shrink-0 ${
                         isActive ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-200'
                       }`}
                     >
@@ -133,7 +133,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
 
                   <div className="flex items-center gap-2 shrink-0">
                     {isActive && (
-                      <span className="px-2 py-0.5 rounded-full bg-sky-400 text-slate-950 font-mono text-[10px] font-extrabold">
+                      <span className="px-2 py-0.5 rounded-full bg-sky-400 text-slate-950 text-[11px] font-extrabold">
                         АКТИВНА
                       </span>
                     )}
@@ -250,18 +250,18 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
 Подтягивания 4х10
 Ср
 Становая тяга 4х4 @ 82.5%`}
-                className="w-full slate-well rounded-xl p-3 font-mono text-[11px] text-slate-100 leading-relaxed focus:outline-none"
+                className="w-full slate-well rounded-xl p-3 text-xs text-slate-100 leading-relaxed focus:outline-none"
               />
             </div>
 
             <div className="p-3 rounded-xl slate-well flex items-center justify-between">
               <span className="text-[11px] text-slate-400">Распознано парсером:</span>
               {parsedNewStats.wCount > 0 ? (
-                <span className="font-mono text-[11px] font-bold text-sky-300">
+                <span className="text-xs font-semibold text-sky-300">
                   {parsedNewStats.wCount} нед · {parsedNewStats.dCount} дн · {parsedNewStats.exCount} упр
                 </span>
               ) : (
-                <span className="font-mono text-[11px] text-slate-500">Жду текст программы...</span>
+                <span className="text-xs text-slate-500">Жду текст программы...</span>
               )}
             </div>
 

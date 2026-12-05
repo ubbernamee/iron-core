@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { CloseIcon } from './Icons';
 
 interface BottomSheetProps {
   isOpen: boolean;
@@ -54,9 +55,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   const moveDrag = (clientY: number) => {
     if (startYRef.current === null) return;
-    const delta = Math.max(0, clientY - startYRef.current);
+    const rawDelta = clientY - startYRef.current;
+    // Rubber-band resistance when pulling upward; 1:1 tracking when dragging down
+    const delta = rawDelta < 0 ? -Math.min(28, Math.pow(-rawDelta, 0.72) * 0.5) : rawDelta;
     setDragY(delta);
-    onDragProgress?.(Math.min(1, delta / 260));
+    onDragProgress?.(Math.min(1, Math.max(0, delta) / 260));
   };
 
   const endDrag = () => {
@@ -72,7 +75,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     startYRef.current = null;
   };
 
-  const backdropOpacity = entered ? Math.max(0, 0.78 * (1 - dragY / 340)) : 0;
+  const clampedDown = Math.max(0, dragY);
+  const backdropOpacity = entered ? Math.max(0, 0.78 * (1 - clampedDown / 340)) : 0;
+  const contentOpacity = entered ? Math.max(0.55, 1 - clampedDown / 520) : 0;
   const sheetTransform = !entered ? 'translate3d(0, 100%, 0)' : `translate3d(0, ${dragY}px, 0)`;
 
   return (
@@ -113,34 +118,38 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           onPointerUp={(e) => {
             if (e.pointerType === 'mouse') endDrag();
           }}
-          className="pt-3 pb-3 px-5 cursor-grab active:cursor-grabbing select-none shrink-0 touch-none border-b border-slate-400/10"
+          className="pt-2.5 pb-3.5 px-5 cursor-grab active:cursor-grabbing select-none shrink-0 touch-none border-b border-white/[0.07]"
         >
-          <div className="w-12 h-1.5 rounded-full bg-slate-500/60 mx-auto mb-3" />
-          <div className="flex items-start justify-between gap-3">
+          <div className="w-9 h-1 rounded-full bg-white/20 mx-auto mb-3" />
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               {subtitle && (
-                <div className="text-[10px] font-mono uppercase tracking-widest text-sky-300 font-semibold truncate">
+                <div className="text-[11px] font-medium luma-muted truncate">
                   {subtitle}
                 </div>
               )}
-              <h3 className="text-base font-bold text-slate-50 leading-snug mt-0.5 truncate">{title}</h3>
+              <h3 className="text-[17px] font-semibold tracking-[-0.02em] luma-title leading-snug truncate">
+                {title}
+              </h3>
             </div>
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 onClose();
               }}
-              className="w-8 h-8 rounded-full bg-white/10 text-zinc-300 hover:text-white flex items-center justify-center font-mono text-xs shrink-0 active:scale-90 transition-transform"
+              aria-label="Закрыть"
+              className="w-8 h-8 rounded-full luma-surface-pill flex items-center justify-center shrink-0 active:scale-90 transition-transform"
             >
-              ✕
+              <CloseIcon className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
         {/* Scrollable Content */}
         <div
-          style={{ WebkitOverflowScrolling: 'touch' }}
+          style={{ WebkitOverflowScrolling: 'touch', opacity: contentOpacity, transition: isDragging ? 'none' : 'opacity 0.28s ease' }}
           className="ios-scroll-container px-5 pt-3 pb-[max(1.75rem,calc(1.25rem+env(safe-area-inset-bottom)))] flex-1"
         >
           {children}

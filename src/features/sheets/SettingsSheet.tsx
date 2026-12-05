@@ -60,7 +60,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           <div className="p-3.5 rounded-2xl slate-well space-y-2.5">
             <div>
               <div className="font-semibold text-slate-50">Тема оформления</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Тёмная графитовая или чистая светлая тема в стиле Luma</div>
+              <div className="text-[11px] luma-muted mt-0.5">Тёмная и светлая палитра интерфейса</div>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {(
@@ -77,7 +77,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setVisualTheme(th.id);
                   }}
-                  className={`py-2 rounded-xl font-mono text-[11px] font-bold transition-all active:scale-95 ${
+                  className={`py-2 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
                     visualTheme === th.id
                       ? 'bg-sky-400 text-slate-950'
                       : 'bg-slate-900 text-slate-300 hover:text-white'
@@ -193,7 +193,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 Включить
               </button>
             </div>
-            {pushStatus && <div className="font-mono text-[10px] text-sky-300">{pushStatus}</div>}
+            {pushStatus && <div className="text-[11px] text-sky-300">{pushStatus}</div>}
           </div>
 
           <div className="p-3.5 rounded-2xl slate-well space-y-2.5">

@@ -11,48 +11,47 @@
 
 :root,
 [data-theme="graphite"] {
-  --ic-canvas: #16181a;
-  --ic-surface: #16181a;
+  --ic-canvas: #0f1115;
+  --ic-surface: #0f1115;
   --ic-bg-gradient:
-    radial-gradient(85% 42% at 50% -10%, rgba(255, 255, 255, 0.075) 0%, transparent 70%),
-    radial-gradient(60% 35% at 15% 15%, rgba(148, 163, 184, 0.06) 0%, transparent 65%);
+    radial-gradient(85% 36% at 50% -8%, rgba(255, 255, 255, 0.055) 0%, transparent 72%);
 
-  --ic-card-bg: rgba(255, 255, 255, 0.06);
-  --ic-card-solid: #202326;
-  --ic-card-border: rgba(255, 255, 255, 0.09);
-  --ic-card-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
-  --ic-card-active-bg: rgba(255, 255, 255, 0.09);
+  --ic-card-bg: #181b21;
+  --ic-card-solid: #181b21;
+  --ic-card-border: rgba(255, 255, 255, 0.085);
+  --ic-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --ic-card-active-bg: #1d2129;
   --ic-card-active-border: rgba(255, 255, 255, 0.16);
 
-  --ic-well-bg: rgba(255, 255, 255, 0.05);
-  --ic-well-border: rgba(255, 255, 255, 0.07);
+  --ic-well-bg: #111318;
+  --ic-well-border: rgba(255, 255, 255, 0.065);
 
-  --ic-pill-bg: rgba(255, 255, 255, 0.08);
-  --ic-pill-hover: rgba(255, 255, 255, 0.13);
-  --ic-pill-border: rgba(255, 255, 255, 0.1);
+  --ic-pill-bg: #1f232b;
+  --ic-pill-hover: #282d37;
+  --ic-pill-border: rgba(255, 255, 255, 0.09);
 
-  --ic-sheet-bg: #1c1f22;
+  --ic-sheet-bg: #171a20;
   --ic-sheet-border: rgba(255, 255, 255, 0.11);
-  --ic-sheet-shadow: 0 -20px 60px rgba(0, 0, 0, 0.58);
+  --ic-sheet-shadow: 0 -20px 60px rgba(0, 0, 0, 0.65);
 
-  --ic-nav-bg: rgba(34, 38, 42, 0.84);
-  --ic-nav-border: rgba(255, 255, 255, 0.12);
-  --ic-nav-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
-  --ic-nav-active-bg: rgba(255, 255, 255, 0.15);
+  --ic-nav-bg: rgba(24, 27, 33, 0.86);
+  --ic-nav-border: rgba(255, 255, 255, 0.11);
+  --ic-nav-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+  --ic-nav-active-bg: rgba(255, 255, 255, 0.14);
 
-  --ic-ink: #f5f7f9;
-  --ic-ink-soft: #d1d6dc;
-  --ic-ink-muted: #8e96a0;
+  --ic-ink: #ffffff;
+  --ic-ink-soft: #d6dae2;
+  --ic-ink-muted: #8b93a1;
 
   --accent-rgb: 255, 255, 255;
   --accent-hex: #ffffff;
   --ic-accent: #ffffff;
-  --ic-accent-fg: #141618;
+  --ic-accent-fg: #0f1115;
   --ic-accent-soft: rgba(255, 255, 255, 0.12);
   --ic-accent-border: rgba(255, 255, 255, 0.24);
 
   --ic-status-done-bg: rgba(52, 211, 153, 0.12);
-  --ic-status-done-border: rgba(52, 211, 153, 0.32);
+  --ic-status-done-border: rgba(52, 211, 153, 0.34);
   --ic-status-done-ink: #34d399;
 }
 
@@ -142,7 +141,6 @@ body {
   background-color: var(--ic-surface) !important;
   background-image: var(--ic-bg-gradient) !important;
   background-repeat: no-repeat !important;
-  background-attachment: fixed !important;
   color: var(--ic-ink) !important;
   overflow-x: clip;
   transition: background-color 0.25s ease, color 0.25s ease;
@@ -305,8 +303,8 @@ body {
   background: var(--ic-card-bg) !important;
   border: 1px solid var(--ic-card-border) !important;
   box-shadow: var(--ic-card-shadow) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-radius: 20px !important;
 }
 
@@ -329,8 +327,8 @@ body {
   box-shadow: none !important;
   color: var(--ic-ink-soft) !important;
   border-radius: 9999px !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .ic-app-shell .divide-slate-400\/10 > :not([hidden]) ~ :not([hidden]),
@@ -341,8 +339,12 @@ body {
 .ic-app-shell .app-stage .ic-active-exercise {
   background: var(--ic-card-active-bg) !important;
   border: 1px solid var(--ic-card-active-border) !important;
-  box-shadow: var(--ic-card-shadow) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 28px rgba(0, 0, 0, 0.34) !important;
   outline: none !important;
+}
+
+.perf-card {
+  contain: layout style;
 }
 
 .ic-app-shell .app-stage .font-mono.tabular.text-2xl {
@@ -595,12 +597,13 @@ body {
 }
 
 .native-cell-pill {
-  background: rgba(255, 255, 255, 0.065);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: #101217;
+  border: 1px solid rgba(255, 255, 255, 0.075);
 }
 
 .native-cell-pill:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: #14171e;
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 [data-theme="luma-light"] .native-cell-pill {
@@ -639,9 +642,10 @@ body {
 }
 
 .native-check-btn.is-next {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  color: #ffffff;
+  background: var(--ic-accent);
+  border: 1px solid var(--ic-accent);
+  color: var(--ic-accent-fg);
+  box-shadow: 0 2px 10px rgba(var(--accent-rgb), 0.22);
 }
 
 [data-theme="luma-light"] .native-check-btn.is-next {
@@ -674,4 +678,666 @@ body {
 [data-theme="luma-light"] .native-add-set-btn:hover {
   background: #ebedf0;
   color: #111214;
+}
+
+
+/* ================= 8. HARDWARE MINIMALIST SPLASH & NATIVE MICRO-ANIMATIONS ================= */
+.ic-splash-overlay {
+  background: var(--ic-canvas);
+  color: var(--ic-ink);
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform, filter;
+}
+
+.ic-splash-overlay.ic-splash-exit {
+  opacity: 0;
+  transform: scale(1.045);
+  filter: blur(6px);
+}
+
+@keyframes icStageReveal {
+  0% {
+    transform: scale(0.986);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.ic-stage-reveal {
+  animation: icStageReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes icSplashGlowIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ic-splash-glow {
+  position: absolute;
+  width: 340px;
+  height: 340px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.015) 42%, transparent 72%);
+  animation: icSplashGlowIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+[data-theme="luma-light"] .ic-splash-glow {
+  background: radial-gradient(circle, rgba(17, 18, 20, 0.055) 0%, rgba(17, 18, 20, 0.015) 42%, transparent 72%);
+}
+
+/* Precision Barbell Monolith Assembly */
+@keyframes icShaftDraw {
+  0% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes icPlateLeftIn {
+  0% {
+    transform: translate3d(-10px, 0, 0) scaleY(0.75);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes icPlateRightIn {
+  0% {
+    transform: translate3d(10px, 0, 0) scaleY(0.75);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 1;
+  }
+}
+
+.ic-splash-emblem {
+  color: var(--ic-ink);
+}
+
+.ic-splash-shaft {
+  transform-origin: center center;
+  animation: icShaftDraw 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ic-splash-plate-l1 {
+  transform-origin: center center;
+  opacity: 0;
+  animation: icPlateLeftIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+}
+
+.ic-splash-plate-l2 {
+  transform-origin: center center;
+  opacity: 0;
+  animation: icPlateLeftIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards;
+}
+
+.ic-splash-plate-r1 {
+  transform-origin: center center;
+  opacity: 0;
+  animation: icPlateRightIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+}
+
+.ic-splash-plate-r2 {
+  transform-origin: center center;
+  opacity: 0;
+  animation: icPlateRightIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards;
+}
+
+/* Staggered Wordmark Reveal + Optical Tracking Compression + Sheen */
+@keyframes icSplashTracking {
+  0% {
+    letter-spacing: 0.32em;
+    padding-left: 0.32em;
+  }
+  100% {
+    letter-spacing: 0.22em;
+    padding-left: 0.22em;
+  }
+}
+
+@keyframes icSplashCharUp {
+  0% {
+    transform: translate3d(0, 115%, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes icSplashSheen {
+  0% {
+    background-position: -140% 0;
+  }
+  100% {
+    background-position: 140% 0;
+  }
+}
+
+.ic-splash-wordmark {
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.62) 38%,
+    rgba(255, 255, 255, 1) 50%,
+    rgba(255, 255, 255, 0.62) 62%,
+    rgba(255, 255, 255, 0.62) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    icSplashTracking 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both,
+    icSplashSheen 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.28s forwards;
+}
+
+[data-theme="luma-light"] .ic-splash-wordmark {
+  background: linear-gradient(
+    110deg,
+    rgba(17, 18, 20, 0.68) 0%,
+    rgba(17, 18, 20, 0.68) 38%,
+    rgba(17, 18, 20, 1) 50%,
+    rgba(17, 18, 20, 0.68) 62%,
+    rgba(17, 18, 20, 0.68) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ic-splash-char {
+  opacity: 0;
+  animation: icSplashCharUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.ic-splash-rail {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+[data-theme="luma-light"] .ic-splash-rail {
+  background: rgba(17, 18, 20, 0.1);
+}
+
+@keyframes icSplashBarFill {
+  0% {
+    transform: scaleX(0.06);
+  }
+  65% {
+    transform: scaleX(0.78);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.ic-splash-bar {
+  background: var(--ic-ink);
+  transform-origin: left center;
+  transform: scaleX(0.08);
+  animation: icSplashBarFill 0.78s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards;
+  will-change: transform;
+}
+
+.ic-splash-bar.is-ready {
+  transition: transform 0.22s ease-out;
+  transform: scaleX(1);
+}
+
+@keyframes icSplashContextIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 0.62;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ic-splash-context {
+  color: var(--ic-ink);
+  opacity: 0;
+  animation: icSplashContextIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.32s forwards;
+}
+
+/* 1. SVG Path-Draw Checkmark + Gentle Spring Pop */
+@keyframes icCheckDraw {
+  0% {
+    stroke-dashoffset: 26;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes icCheckPop {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.native-check-btn.is-done {
+  animation: icCheckPop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.native-check-btn.is-done svg polyline {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 0;
+  animation: icCheckDraw 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 2. Smooth Exercise Collapse Entry */
+@keyframes icCollapseIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scaleY(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+.ic-collapse-in {
+  transform-origin: top center;
+  animation: icCollapseIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* 3. Directional Tab Transitions (synced with bottom sliding capsule) */
+@keyframes icTabFromRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes icTabFromLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ic-tab-from-right {
+  animation: icTabFromRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.ic-tab-from-left {
+  animation: icTabFromLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* 4. Quiet Shimmer Skeletons */
+@keyframes icSkeletonShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.ic-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.ic-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.07) 50%,
+    transparent 100%
+  );
+  animation: icSkeletonShimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+[data-theme="luma-light"] .ic-skeleton {
+  background: rgba(17, 18, 20, 0.06);
+}
+
+[data-theme="luma-light"] .ic-skeleton::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+}
+
+/* 5. Restrained 100% Workout Completion Light Sweep */
+@keyframes icProgressSweep {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.ic-progress-complete::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  animation: icProgressSweep 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 6. Tactile Press Micro-Compression */
+.ic-tactile {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.ic-tactile:active {
+  transform: scale(0.97);
+}
+
+/* Accessibility: respect prefers-reduced-motion across all micro-animations */
+@media (prefers-reduced-motion: reduce) {
+  .ic-splash-overlay,
+  .ic-splash-wordmark,
+  .ic-splash-bar,
+  .ic-splash-char,
+  .ic-splash-shaft,
+  .ic-splash-plate-l1,
+  .ic-splash-plate-l2,
+  .ic-splash-plate-r1,
+  .ic-splash-plate-r2,
+  .ic-splash-glow,
+  .ic-splash-context,
+  .ic-stage-reveal,
+  .native-check-btn.is-done,
+  .native-check-btn.is-done svg polyline,
+  .ic-collapse-in,
+  .ic-tab-from-right,
+  .ic-tab-from-left,
+  .ic-skeleton::after,
+  .ic-progress-complete::after,
+  .liquid-droplet-morph,
+  .liquid-tab-icon-active {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+  .ic-tactile:active {
+    transform: none !important;
+  }
+}
+
+
+/* ================= 9. IN-APP NATIVE MOTION SUITE (60 FPS GPU) ================= */
+/* Dynamic Island spring morph, content delay & timer pulse */
+.ic-island-spring {
+  transition:
+    width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s ease;
+}
+
+@keyframes icIslandContentIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ic-island-content-in {
+  animation: icIslandContentIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both;
+}
+
+.ic-island-compact-in {
+  animation: icIslandContentIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes icTimerBreathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 0.85;
+  }
+}
+
+.ic-timer-breathe {
+  animation: icTimerBreathe 2.2s ease-in-out infinite;
+}
+
+@keyframes icIslandDonePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(200, 245, 80, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(200, 245, 80, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(200, 245, 80, 0);
+  }
+}
+
+.ic-island-done-pulse {
+  animation: icIslandDonePulse 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Smooth CSS Grid Accordion (More Tools & Warmup) */
+.ic-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    margin-top 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ic-accordion.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 0.5rem;
+  pointer-events: auto;
+}
+
+.ic-accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Exercise Card Cascade on Day Switch */
+@keyframes icCardStaggerIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ic-card-stagger {
+  animation: icCardStaggerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Smooth next-set row highlight flow */
+.native-set-row {
+  transition: background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s ease;
+}
+
+/* Kitchen Macro Rings & Water Bar Spring Transitions */
+.ic-ring-progress {
+  transition: stroke-dashoffset 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ic-bar-spring {
+  transition: width 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Animated Shopping List Strikethrough */
+.ic-strike-text {
+  position: relative;
+  display: inline-block;
+  transition: color 0.25s ease;
+}
+
+.ic-strike-text::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ic-strike-text.is-done::after {
+  transform: scaleX(1);
+}
+
+/* Analytics 1RM Sparkline Draw-In & Heatmap Stagger */
+@keyframes icSparkDraw {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes icSparkFade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes icSparkDotPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ic-spark-line {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: icSparkDraw 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+
+.ic-spark-area {
+  opacity: 0;
+  animation: icSparkFade 0.55s ease 0.22s forwards;
+}
+
+.ic-spark-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: icSparkDotPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) 0.55s forwards;
+}
+
+@keyframes icHeatPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ic-heat-cell {
+  animation: icHeatPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ic-island-content-in,
+  .ic-island-compact-in,
+  .ic-timer-breathe,
+  .ic-island-done-pulse,
+  .ic-card-stagger,
+  .ic-spark-line,
+  .ic-spark-area,
+  .ic-spark-dot,
+  .ic-heat-cell {
+    animation: none !important;
+    opacity: 1 !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .ic-accordion,
+  .ic-ring-progress,
+  .ic-bar-spring,
+  .ic-strike-text::after {
+    transition-duration: 0.01ms !important;
+  }
 }

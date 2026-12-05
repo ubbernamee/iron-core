@@ -98,8 +98,8 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
             </div>
 
             {calcSubTab === 'strength' ? (
-              <div className="space-y-4 animate-cascade" style={{ animationDelay: '40ms' }}>
-                <div className="slate-card rounded-[26px] p-5">
+              <div key="strength" className="space-y-4 ic-tab-from-left">
+                <div className="slate-card rounded-[20px] p-5">
                   <h2 className="text-sm font-semibold text-slate-50">Твои 1ПМ: Жим, Присед, Становая</h2>
                   <p className="text-xs text-slate-400 mt-1">
                     Любое изменение мгновенно пересчитывает веса во всех программах.
@@ -186,7 +186,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                     { label: '3-я · Новый PR', pct: 102, kg: roundToStep(Math.max(cur1RM * 1.02, cur1RM + 2.5), 2.5, 20) },
                   ];
                   return (
-                    <div className="slate-card rounded-[26px] p-5 space-y-3.5">
+                    <div className="slate-card rounded-[20px] p-5 space-y-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="text-[10px] font-mono uppercase tracking-widest text-sky-300 font-bold">
@@ -232,7 +232,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                             {kgLeft <= 0 ? 'Цель достигнута ✓' : `~${weeksEst} нед.`}
                           </div>
                           {kgLeft > 0 && (
-                            <div className="font-mono text-[10px] text-slate-400">
+                            <div className="text-[11px] luma-muted">
                               +{kgLeft.toFixed(1)} кг · ~{weeklyRate.toFixed(1)} кг/нед
                             </div>
                           )}
@@ -252,7 +252,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                             >
                               <div className="min-w-0">
                                 <div className="text-xs font-semibold text-slate-100">{att.label}</div>
-                                <div className="font-mono text-[10px] text-slate-400">
+                                <div className="text-[11px] luma-muted">
                                   {att.pct}% · блины: {plates.map((p) => p.label).join('+') || 'гриф'}
                                 </div>
                               </div>
@@ -271,7 +271,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                   );
                 })()}
 
-                <div className="slate-card rounded-[26px] p-5">
+                <div className="slate-card rounded-[20px] p-5">
                   <h3 className="text-sm font-semibold text-slate-50">Калькулятор e1RM (Эпли / Бжицки)</h3>
                   <div className="mt-3">
                     <select
@@ -328,10 +328,10 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="space-y-4 animate-cascade" style={{ animationDelay: '40ms' }}>
+              <div key="analytics" className="space-y-4 ic-tab-from-right">
                 {/* Holographic Athlete Pass with iPhone Gyroscope (Lazy) */}
                 <ErrorBoundary moduleName="Карта атлета" compact>
-                  <Suspense fallback={<div className="slate-card rounded-[26px] h-44 animate-pulse" />}>
+                  <Suspense fallback={<div className="slate-card rounded-[20px] p-5 space-y-3"><div className="ic-skeleton h-4 w-32 rounded-lg" /><div className="ic-skeleton h-10 w-48 rounded-xl" /><div className="ic-skeleton h-16 w-full rounded-xl" /></div>}>
                     <AthleteRankCard
                       athleteName={userProfile.name}
                       gender={userProfile.gender}
@@ -351,8 +351,20 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                 <ErrorBoundary moduleName="3D-мышцы" compact>
                   <Suspense
                     fallback={
-                      <div className="slate-card rounded-[26px] p-8 text-center text-xs font-mono text-slate-400">
-                        Загрузка 3D-модели мышц...
+                      <div className="slate-card rounded-[20px] p-5 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <div className="ic-skeleton h-4 w-40 rounded-lg" />
+                          <div className="ic-skeleton h-6 w-24 rounded-full" />
+                        </div>
+                        <div className="grid grid-cols-[43%_1fr] gap-3 items-center">
+                          <div className="space-y-2">
+                            <div className="ic-skeleton h-9 w-full rounded-full" />
+                            <div className="ic-skeleton h-9 w-full rounded-full" />
+                            <div className="ic-skeleton h-9 w-full rounded-full" />
+                            <div className="ic-skeleton h-9 w-full rounded-full" />
+                          </div>
+                          <div className="ic-skeleton h-[330px] w-full rounded-2xl" />
+                        </div>
                       </div>
                     }
                   >
@@ -365,7 +377,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                 </ErrorBoundary>
 
                 {/* Clickable 12-Week Activity Heatmap */}
-                <div className="slate-card rounded-[26px] p-4 sm:p-5">
+                <div className="slate-card rounded-[20px] p-4 sm:p-5">
                   <StreakHeatmap
                     sessions={workoutSessions}
                     onSelectDate={(dateKey) => {

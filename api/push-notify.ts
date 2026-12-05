@@ -24,6 +24,32 @@ function isValidPushSubscription(sub: any): boolean {
   }
 }
 
+const pushIpHits = new Map<string, number[]>();
+function isPushRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const hits = (pushIpHits.get(ip) || []).filter((ts) => now - ts < 60_000);
+  if (hits.length >= 20) {
+    pushIpHits.set(ip, hits);
+    return true;
+  }
+  hits.push(now);
+  pushIpHits.set(ip, hits);
+  if (pushIpHits.size > 500) {
+    const first = pushIpHits.keys().next().value;
+    if (first) pushIpHits.delete(first);
+  }
+  return false;
+}
+
+function timingSafeMatch(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 function cleanPushText(raw: unknown, fallback: string, maxLen: number): string {
   if (typeof raw !== 'string') return fallback;
   const cleaned = raw
@@ -40,6 +66,12 @@ export default async function handler(req: any, res: any) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+  const clientIp = forwarded || req.socket?.remoteAddress || 'unknown';
+  if (isPushRateLimited(clientIp)) {
+    return res.status(429).json({ error: 'Слишком много push-запросов. Подожди минуту.' });
   }
 
   const publicKey = process.env.VITE_VAPID_PUBLIC_KEY;
@@ -95,14 +127,14 @@ export default async function handler(req: any, res: any) {
 
     if (!qRes.ok) {
       const errText = await qRes.text();
-      return res.status(502).json({ error: `QStash error: ${errText}` });
+      return res.status(502).json({ error: 'Ошибка планировщика уведомлений' });
     }
 
     return res.status(200).json({ ok: true, scheduled: true, delaySec: safeDelay });
   }
 
   if (action === 'send') {
-    if (internalWebhookSecret && webhookSecret !== internalWebhookSecret) {
+    if (!internalWebhookSecret || typeof webhookSecret !== 'string' || !timingSafeMatch(webhookSecret, internalWebhookSecret)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     try {
@@ -116,7 +148,7 @@ export default async function handler(req: any, res: any) {
       );
       return res.status(200).json({ ok: true, sent: true });
     } catch (err: any) {
-      return res.status(500).json({ error: err?.message || 'Ошибка отправки Web Push' });
+      return res.status(500).json({ error: 'Ошибка отправки Web Push' });
     }
   }
 

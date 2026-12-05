@@ -88,6 +88,17 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Origin / Sec-Fetch-Site check to mitigate cross-site API abuse
+  const fetchSite = String(req.headers?.['sec-fetch-site'] || '');
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') {
+    return res.status(403).json({ error: 'Cross-site requests are forbidden' });
+  }
+
+  const contentType = String(req.headers?.['content-type'] || '');
+  if (!contentType.includes('application/json')) {
+    return res.status(415).json({ error: 'Unsupported Media Type' });
+  }
+
   const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
   const clientIp = forwarded || req.socket?.remoteAddress || 'unknown';
   if (isRateLimited(clientIp)) {
@@ -175,7 +186,7 @@ export default async function handler(req: any, res: any) {
 
       const data = await response.json();
       if (!response.ok) {
-        lastError = data?.error?.message || `Модель ${model} недоступна (${response.status})`;
+        lastError = `Модель временно недоступна (${response.status})`;
         continue;
       }
 
@@ -230,6 +241,6 @@ export default async function handler(req: any, res: any) {
 
     return res.status(502).json({ error: lastError });
   } catch (err: any) {
-    return res.status(500).json({ error: err?.message || 'Внутренняя ошибка AI-анализа' });
+    return res.status(500).json({ error: 'Внутренняя ошибка AI-анализа. Попробуй позже.' });
   }
 }

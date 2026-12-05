@@ -14,6 +14,7 @@ import { BottomSheet } from './components/BottomSheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
+import { SplashScreen } from './components/SplashScreen';
 const FormCheckVision = lazy(() => import('./components/FormCheckVision').then((m) => ({ default: m.FormCheckVision })));
 const GymFocusModal = lazy(() => import('./components/GymFocusModal').then((m) => ({ default: m.GymFocusModal })));
 import type { HudTelemetryTarget } from './components/HudVideoRecorder';
@@ -174,6 +175,8 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>('workout');
   const [navMorphKey, setNavMorphKey] = useState<number>(0);
+  const [tabDir, setTabDir] = useState<'none' | 'left' | 'right'>('none');
+  const [splashExiting, setSplashExiting] = useState<boolean>(false);
   const [readinessShift, setReadinessShift] = useState<number>(0);
   const [recipeCategory, setRecipeCategory] = useState<string>('Все');
   const [checkedIngredients, setCheckedIngredients] = useState<Record<string, boolean>>({});
@@ -451,7 +454,7 @@ export default function App() {
           ? '#000000'
           : safeTheme === 'titanium'
           ? '#0E0F12'
-          : '#16181a';
+          : '#0f1115';
       document.body.style.backgroundColor = bg;
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', bg);
@@ -495,15 +498,21 @@ export default function App() {
   }, [supplementsDone]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('ironcore_day_overrides_v1', JSON.stringify(dayOverrides));
-    } catch {}
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem('ironcore_day_overrides_v1', JSON.stringify(dayOverrides));
+      } catch {}
+    }, 300);
+    return () => window.clearTimeout(t);
   }, [dayOverrides]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('ironcore_weight_memory_v1', JSON.stringify(weightMemory));
-    } catch {}
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem('ironcore_weight_memory_v1', JSON.stringify(weightMemory));
+      } catch {}
+    }, 300);
+    return () => window.clearTimeout(t);
   }, [weightMemory]);
 
   useEffect(() => {
@@ -513,15 +522,19 @@ export default function App() {
   }, [isFreestyleMode]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('ironcore_freestyle_items_v1', JSON.stringify(freestyleItems));
-    } catch {}
+    const t = window.setTimeout(() => {
+      try {
+        localStorage.setItem('ironcore_freestyle_items_v1', JSON.stringify(freestyleItems));
+      } catch {}
+    }, 300);
+    return () => window.clearTimeout(t);
   }, [freestyleItems]);
 
-  // Persist slices asynchronously to IndexedDB
+  // Persist slices asynchronously to IndexedDB (debounced to prevent main-thread jank)
   useEffect(() => {
     if (!isHydrated) return;
-    void saveKV('programs', programs);
+    const t = window.setTimeout(() => void saveKV('programs', programs), 350);
+    return () => window.clearTimeout(t);
   }, [isHydrated, programs]);
 
   useEffect(() => {
@@ -538,12 +551,14 @@ export default function App() {
 
   useEffect(() => {
     if (!isHydrated) return;
-    void saveKV('mealTemplates', mealTemplates);
+    const t = window.setTimeout(() => void saveKV('mealTemplates', mealTemplates), 350);
+    return () => window.clearTimeout(t);
   }, [isHydrated, mealTemplates]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    void saveKV('nutritionLog', nutritionLog);
+    const t = window.setTimeout(() => void saveKV('nutritionLog', nutritionLog), 300);
+    return () => window.clearTimeout(t);
   }, [isHydrated, nutritionLog]);
 
   useEffect(() => {
@@ -2308,6 +2323,13 @@ export default function App() {
         </ErrorBoundary>
       )}
 
+      {/* ================= HARDWARE MINIMALIST SPLASH SCREEN ================= */}
+      <SplashScreen
+        isReady={isHydrated}
+        hapticsEnabled={iosSettings.hapticsEnabled}
+        onExitStart={() => setSplashExiting(true)}
+      />
+
       {/* ================= DYNAMIC ISLAND BAR ================= */}
       <DynamicIslandBar
         expanded={islandExpanded}
@@ -2331,16 +2353,20 @@ export default function App() {
 
       {/* ================= MAIN APP STAGE ================= */}
       <div
-        style={{
-          transform: `scale(${stageScale}) translateY(${stageTranslateY}px)`,
-          filter: `brightness(${stageBrightness})`,
-          borderRadius: `${stageRadius}px`,
-          transition:
-            sheetDragRatio === 0 || sheetDragRatio === 1
-              ? 'transform 0.38s var(--spring-ios), filter 0.38s var(--spring-ios), border-radius 0.38s var(--spring-ios)'
-              : 'none',
-        }}
-        className="app-stage max-w-xl mx-auto px-4 pt-[calc(4.1rem+env(safe-area-inset-top))] sm:pt-16 pb-48"
+        style={
+          isAnySheetOpen
+            ? {
+                transform: `scale(${stageScale}) translateY(${stageTranslateY}px)`,
+                filter: `brightness(${stageBrightness})`,
+                borderRadius: `${stageRadius}px`,
+                transition:
+                  sheetDragRatio === 0 || sheetDragRatio === 1
+                    ? 'transform 0.32s var(--spring-ios), filter 0.32s var(--spring-ios), border-radius 0.32s var(--spring-ios)'
+                    : 'none',
+              }
+            : undefined
+        }
+        className={`app-stage max-w-xl mx-auto px-4 pt-[calc(4.6rem+env(safe-area-inset-top))] sm:pt-[4.75rem] pb-32 ${splashExiting ? 'ic-stage-reveal' : ''}`}
       >
         {storageBanner && (
           <div className="mb-3 px-3 py-1.5 rounded-xl slate-pill text-[11px] font-mono text-emerald-300 text-center animate-cascade">
@@ -2454,6 +2480,16 @@ export default function App() {
           </div>
         )}
 
+        <div
+          key={activeTab}
+          className={
+            tabDir === 'right'
+              ? 'ic-tab-from-right'
+              : tabDir === 'left'
+              ? 'ic-tab-from-left'
+              : ''
+          }
+        >
         {/* ================= TAB 1: АКТИВНАЯ ПРОГРАММА (ZERO-SCROLL FOCUS) ================= */}
         {activeTab === 'workout' && (
           <ErrorBoundary moduleName="Тренировка" compact>
@@ -2633,6 +2669,7 @@ export default function App() {
             </Suspense>
           </ErrorBoundary>
         )}
+        </div>
       </div>
 
       {/* ================= BOTTOM SHEET: МЕНЕДЖЕР ПРОГРАММ ================= */}
@@ -3781,6 +3818,8 @@ export default function App() {
                   key={tab.id}
                   onClick={() => {
                     if (tab.id !== activeTab) {
+                      const nextIdx = tabsList.findIndex((t) => t.id === tab.id);
+                      setTabDir(nextIdx > activeTabIdx ? 'right' : 'left');
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                       setNavMorphKey((k) => k + 1);

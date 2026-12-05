@@ -225,7 +225,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   const myPct = Math.max(12, Math.min(88, Math.round((myT / sumT) * 100)));
                   return (
                     <div className="p-2.5 rounded-xl bg-slate-950/80 border border-white/[0.06] space-y-1.5">
-                      <div className="flex items-center justify-between font-mono text-[10px]">
+                      <div className="flex items-center justify-between text-[11px]">
                         <span className="text-sky-300 font-bold">Ты · {myT} кг</span>
                         <span className="text-slate-500 uppercase tracking-wider">Дуэль тоннажа</span>
                         <span className="text-slate-200 font-bold">{rival.name.slice(0, 10)} · {rivalT} кг</span>
@@ -290,7 +290,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
           </div>
 
           {cloudStatus && (
-            <div className="p-2.5 rounded-xl slate-well font-mono text-[11px] text-sky-300">{cloudStatus}</div>
+            <div className="p-2.5 rounded-xl slate-well text-xs text-sky-300">{cloudStatus}</div>
           )}
         </div>
       </BottomSheet>

@@ -58,7 +58,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = ({
           <div className="mt-1 space-y-3.5">
             {/* Search & Action Header */}
             <div
-              className="animate-cascade slate-card rounded-[24px] p-3.5 space-y-3"
+              className="animate-cascade slate-card rounded-[20px] p-3.5 space-y-3"
               style={{ animationDelay: '35ms' }}
             >
               <div className="flex items-center gap-2">
@@ -161,7 +161,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = ({
                     </button>
                   ))}
                 </div>
-                <span className="font-mono text-[10px] text-slate-500 shrink-0">{filteredRecipes.length} шт</span>
+                <span className="text-[11px] luma-muted tabular-nums shrink-0">{filteredRecipes.length}</span>
               </div>
             </div>
 
@@ -253,7 +253,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = ({
                         </div>
 
                         <div className="pt-2 border-t border-slate-400/10 flex items-center justify-between gap-2">
-                          <div className="font-mono tabular text-xs">
+                          <div className="tabular-nums text-xs">
                             <span className="font-bold text-amber-300">{meal.kcal} ккал</span>
                             <span className="text-slate-400 ml-2">
                               Б {meal.p} · Ж {meal.f} · У {meal.c}

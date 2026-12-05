@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { CloseIcon } from './Icons';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { formatTime } from '../engine/math';
 import { useRestTimer } from '../hooks/useRestTimerStore';
@@ -54,6 +55,18 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
   hapticsEnabled,
 }) => {
   const { timerSec, timerTotal, timerRunning } = useRestTimer();
+  const prevRunningRef = useRef<boolean>(timerRunning);
+  const [timerFinishedPulse, setTimerFinishedPulse] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (prevRunningRef.current && !timerRunning && timerSec === 0) {
+      setTimerFinishedPulse(true);
+      const t = window.setTimeout(() => setTimerFinishedPulse(false), 950);
+      prevRunningRef.current = timerRunning;
+      return () => window.clearTimeout(t);
+    }
+    prevRunningRef.current = timerRunning;
+  }, [timerRunning, timerSec]);
   const progressPct =
     timerRunning && timerTotal > 0
       ? Math.max(0, (timerSec / timerTotal) * 100)
@@ -73,14 +86,16 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
           NativeiOSBridge.haptic('light', hapticsEnabled);
           setExpanded((v) => !v);
         }}
-        className={`pointer-events-auto island-pill cursor-pointer select-none overflow-hidden ${
+        className={`pointer-events-auto island-pill ic-island-spring cursor-pointer select-none overflow-hidden ${
           isUrgent ? 'island-urgent' : ''
-        } ${expanded ? 'w-full max-w-md rounded-[20px] p-4' : 'rounded-full px-3.5 py-2 max-w-[92vw]'}`}
+        } ${timerFinishedPulse ? 'ic-island-done-pulse' : ''} ${
+          expanded ? 'w-full max-w-md rounded-[20px] p-4' : 'rounded-full px-3.5 py-2 max-w-[92vw]'
+        }`}
       >
         {!expanded ? (
-          <div className="flex items-center justify-between gap-3">
+          <div className="ic-island-compact-in flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative w-5 h-5 flex items-center justify-center shrink-0">
+              <div className={`relative w-5 h-5 flex items-center justify-center shrink-0 ${timerRunning ? 'ic-timer-breathe' : ''}`}>
                 <svg className="w-5 h-5 -rotate-90" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r={radius} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="2.5" />
                   <circle
@@ -121,7 +136,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
             </div>
           </div>
         ) : (
-          <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
+          <div className="ic-island-content-in space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-sky-300">
@@ -144,9 +159,10 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   NativeiOSBridge.haptic('light', hapticsEnabled);
                   setExpanded(false);
                 }}
-                className="w-7 h-7 rounded-full bg-slate-800/90 text-slate-300 hover:text-white flex items-center justify-center font-mono text-xs shrink-0"
+                aria-label="Свернуть"
+                className="w-7 h-7 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center shrink-0 active:scale-90 transition-transform"
               >
-                ✕
+                <CloseIcon className="w-3.5 h-3.5" />
               </button>
             </div>
 

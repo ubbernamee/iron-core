@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { PendingSetInfo } from '../../components/DynamicIslandBar';
 import type { HudTelemetryTarget } from '../../components/HudVideoRecorder';
@@ -147,7 +147,7 @@ export interface WorkoutTabProps {
   onToggleVoiceCoach: () => void;
 }
 
-export const WorkoutTab: React.FC<WorkoutTabProps> = ({
+export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
   isFreestyleMode,
   isFreestyleBuilderOpen,
   setIsFreestyleBuilderOpen,
@@ -231,6 +231,25 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
     : rawDayTitle;
   const hasWarmup = !isFreestyleMode && Boolean(dayObj.warmup && dayObj.warmup.length > 0);
   const progressPct = flatDaySets.length > 0 ? Math.round((completedSetsCount / flatDaySets.length) * 100) : 0;
+  const prevProgressRef = useRef<number>(progressPct);
+  const [completionPulse, setCompletionPulse] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (prevProgressRef.current < 100 && progressPct === 100 && flatDaySets.length > 0) {
+      setCompletionPulse(true);
+      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+      const tHaptic = window.setTimeout(() => {
+        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+      }, 150);
+      const tPulse = window.setTimeout(() => setCompletionPulse(false), 1100);
+      prevProgressRef.current = progressPct;
+      return () => {
+        window.clearTimeout(tHaptic);
+        window.clearTimeout(tPulse);
+      };
+    }
+    prevProgressRef.current = progressPct;
+  }, [progressPct, flatDaySets.length, iosSettings.hapticsEnabled]);
 
   return (
           <div className="max-w-3xl mx-auto space-y-3 mt-1">
@@ -364,8 +383,8 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                       ? 'Свободный режим'
                       : `${activeProgram.title} · Нед ${weekObj.week} · ${dayObj.day}`}
                   </span>
-                  <span className="font-mono tabular text-xs text-[#4ade80] font-semibold">
-                    {completedSetsCount}/{flatDaySets.length} подх.
+                  <span className="text-xs font-medium text-emerald-400 tabular-nums">
+                    {completedSetsCount} из {flatDaySets.length}
                   </span>
                 </div>
 
@@ -387,7 +406,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                       </span>
                     )}
                     <span className="opacity-35">·</span>
-                    <span>ЦНС {recoveryIndex.score}%</span>
+                    <span>Тонус {recoveryIndex.score}%</span>
                   </div>
 
                   {!isFreestyleMode && (
@@ -409,7 +428,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                               NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                               setReadinessShift(opt.val);
                             }}
-                            className={`px-2 py-0.5 rounded-full font-mono text-[10px] transition-all active:scale-90 ${
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums transition-all active:scale-90 ${
                               active
                                 ? 'luma-primary-btn font-bold'
                                 : 'luma-muted hover:opacity-100'
@@ -423,27 +442,27 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                   )}
                 </div>
 
-                {/* Subtle progress bar */}
-                <div className="luma-progress-track w-full h-1 rounded-full overflow-hidden mt-2">
+                {/* Subtle progress bar with restrained 100% completion sheen */}
+                <div className={`luma-progress-track relative w-full h-1 rounded-full overflow-hidden mt-2 ${completionPulse ? 'ic-progress-complete' : ''}`}>
                   <div
                     style={{ width: `${progressPct}%` }}
-                    className="luma-progress-fill h-full rounded-full transition-all duration-300"
+                    className="luma-progress-fill h-full rounded-full transition-[width] duration-300 ease-out"
                   />
                 </div>
               </div>
 
-              {/* ================= LUMA 3-TILE QUICK ACTION BAR (Register / Contact / More) ================= */}
-              <div className="grid grid-cols-3 gap-2.5">
+              {/* ================= NATIVE iOS HORIZONTAL ACTION ROW ================= */}
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
                     onOpenFocus();
                   }}
-                  className="luma-primary-btn py-3 px-2 rounded-2xl flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform shadow-sm"
+                  className="luma-primary-btn flex-1 h-11 px-4 rounded-xl inline-flex items-center justify-center gap-2 text-[13px] font-semibold active:scale-[0.98] transition-transform"
                 >
-                  <PlayIcon className="w-4 h-4 fill-current" />
-                  <span className="text-xs font-semibold">Фокус</span>
+                  <PlayIcon className="w-3.5 h-3.5 fill-current" />
+                  <span>Режим зала</span>
                 </button>
 
                 <button
@@ -456,12 +475,9 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                       onOpenDaySelector();
                     }
                   }}
-                  className="luma-surface-tile py-3 px-2 rounded-2xl flex flex-col items-center justify-center gap-1 active:scale-95 transition-all"
+                  className="luma-surface-tile h-11 px-4 rounded-xl inline-flex items-center justify-center gap-1.5 text-[13px] font-medium active:scale-[0.98] transition-all shrink-0"
                 >
-                  <DumbbellIcon className="w-4 h-4" />
-                  <span className="text-xs font-medium">
-                    {isFreestyleMode ? '+ Упражн.' : 'План дня'}
-                  </span>
+                  <span>{isFreestyleMode ? '+ Упражн.' : 'План дня'}</span>
                 </button>
 
                 <button
@@ -470,20 +486,22 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setShowMoreTools((v) => !v);
                   }}
-                  className={`py-3 px-2 rounded-2xl border flex flex-col items-center justify-center gap-1 active:scale-95 transition-all ${
+                  className={`h-11 w-11 rounded-xl border inline-flex items-center justify-center active:scale-95 transition-all shrink-0 ${
                     showMoreTools
                       ? 'luma-surface-tile-active'
                       : 'luma-surface-tile'
                   }`}
+                  title="Инструменты"
+                  aria-label="Инструменты"
                 >
                   <MoreHorizontalIcon className="w-4 h-4" />
-                  <span className="text-xs font-medium">Ещё</span>
                 </button>
               </div>
 
-              {/* Expandable Luma Secondary Tools Drawer */}
-              {showMoreTools && (
-                <div className="animate-cascade slate-card rounded-2xl p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {/* Smooth GPU Accordion for Secondary Tools Drawer */}
+              <div className={`ic-accordion ${showMoreTools ? 'is-open' : ''}`} aria-hidden={!showMoreTools}>
+                <div className="ic-accordion-inner">
+                  <div className="slate-card rounded-2xl p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {hasWarmup && (
                     <button
                       type="button"
@@ -571,12 +589,15 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                       <span>Сброс дня</span>
                     </button>
                   )}
+                  </div>
                 </div>
-              )}
+              </div>
 
-              {/* Collapsible Warmup Card */}
-              {showWarmup && hasWarmup && dayObj.warmup && (
-                <div className="animate-cascade slate-card rounded-2xl p-4 space-y-2.5">
+              {/* Collapsible Warmup Card (Smooth Accordion) */}
+              {hasWarmup && dayObj.warmup && (
+                <div className={`ic-accordion ${showWarmup ? 'is-open' : ''}`} aria-hidden={!showWarmup}>
+                  <div className="ic-accordion-inner">
+                    <div className="slate-card rounded-2xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="luma-title text-xs font-semibold">Разминка</span>
                     <button
@@ -596,6 +617,8 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                         {wLine}
                       </span>
                     ))}
+                  </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -662,7 +685,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                             NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                             setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: true }));
                           }}
-                          className="w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.08] transition-colors"
+                          className="ic-collapse-in ic-tactile w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.08] transition-colors"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="w-5 h-5 rounded-full bg-emerald-400/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
@@ -685,7 +708,8 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                     return (
                       <div
                         key={item.extraId || idx}
-                        className={`slate-card rounded-[20px] p-4 transition-all duration-200 ${
+                        style={{ animationDelay: `${Math.min(idx, 5) * 32}ms` }}
+                        className={`ic-card-stagger slate-card perf-card rounded-[20px] p-4 transition-colors duration-200 ${
                           isCurrentItem
                             ? 'ic-active-exercise'
                             : !allBlocksDone && nextPendingSet
@@ -838,10 +862,10 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                             >
                               {(item.computedBlocks.length > 1 || b.effectivePct > 0) && (
                                 <div className="flex items-center justify-between gap-2 mb-2 px-1">
-                                  <span className="luma-muted font-mono text-[11px]">
+                                  <span className="luma-muted text-xs font-medium tabular-nums">
                                     {b.effectivePct > 0
-                                      ? `${b.effectivePct}%${item.oneRepMax ? ` от ${item.oneRepMax} кг` : ''}`
-                                      : `Блок ${bIdx + 1}`}
+                                      ? `${b.effectivePct}% · ${b.sets}×${b.reps}`
+                                      : `${b.sets}×${b.reps}`}
                                   </span>
                                   {b.weightKg && b.weightKg >= 20 && (
                                     <button
@@ -932,11 +956,11 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
 
                               {/* Surgical Native iOS Set Table (Zero Empty Canyon) */}
                               <div className="space-y-1.5">
-                                <div className="grid grid-cols-[26px_1fr_1fr_40px] items-center gap-2 px-1 pb-0.5 text-[10px] font-medium uppercase tracking-[0.06em] luma-muted">
-                                  <span className="text-center">Сет</span>
+                                <div className="grid grid-cols-[24px_1fr_1fr_38px] items-center gap-2 px-1 pb-0.5 text-[11px] font-medium luma-muted opacity-80">
+                                  <span className="text-center">#</span>
                                   <span className="text-center">Вес</span>
                                   <span className="text-center">Повторы</span>
-                                  <span className="text-center">✓</span>
+                                  <span className="text-center"></span>
                                 </div>
 
                                 {Array.from({ length: b.sets }).map((_, sIdx) => {
@@ -947,7 +971,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                                   return (
                                     <div
                                       key={sIdx}
-                                      className={`native-set-row relative grid grid-cols-[26px_1fr_1fr_40px] items-center gap-2 px-1 py-1 rounded-xl transition-colors ${
+                                      className={`native-set-row relative grid grid-cols-[24px_1fr_1fr_38px] items-center gap-2 px-1 py-1 rounded-xl transition-colors ${
                                         done
                                           ? 'native-set-row-done'
                                           : isNextFocus
@@ -977,11 +1001,11 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                                             });
                                             setIsBarbellSheetOpen(true);
                                           }}
-                                          className="native-cell-pill h-9 px-3 rounded-[10px] flex items-center justify-center gap-1 font-mono tabular text-[14px] font-semibold luma-title active:scale-[0.97] transition-all"
+                                          className="native-cell-pill ic-tactile h-9 px-3 rounded-[10px] flex items-center justify-center gap-1 font-mono tabular text-[14px] font-semibold luma-title transition-all"
                                           title="Открыть раскладку блинов и 3D"
                                         >
                                           <AnimatedNumber value={b.weightKg} />
-                                          <span className="text-[11px] font-normal luma-muted">кг</span>
+                                          <span className="font-sans text-[11px] font-normal luma-muted">кг</span>
                                         </button>
                                       ) : (
                                         <div className="native-cell-pill h-9 px-3 rounded-[10px] flex items-center justify-center font-mono tabular text-xs luma-muted">
@@ -1022,7 +1046,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
                                       sets: b.sets + 1,
                                     });
                                   }}
-                                  className="native-add-set-btn w-full mt-1.5 h-8 rounded-[10px] text-[11px] font-medium flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                                  className="w-full mt-1 py-1.5 rounded-lg text-xs font-medium luma-muted hover:opacity-100 flex items-center justify-center gap-1 transition-opacity active:scale-[0.98]"
                                 >
                                   <PlusIcon className="w-3.5 h-3.5" />
                                   <span>Добавить подход</span>
@@ -1115,4 +1139,4 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = ({
             </div>
           </div>
   );
-};
+});
