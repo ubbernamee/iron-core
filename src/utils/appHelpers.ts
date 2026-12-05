@@ -1,4 +1,4 @@
-import { FRIDGE_PRODUCTS } from '../data/programs';
+import { FRIDGE_PRODUCTS } from '../data/defaults';
 import { MealTemplate } from '../types';
 
 export interface BlockOverride {
@@ -114,11 +114,11 @@ export function calculateFemaleDOTS(totalKg: number, bwKg: number): number {
   return Number(((totalKg * 500) / denom).toFixed(1));
 }
 
-export type VisualTheme = 'graphite' | 'ios-dark' | 'titanium';
+export type VisualTheme = 'graphite' | 'luma-light' | 'ios-dark' | 'titanium';
 export type AccentPreset = 'mono' | 'orange' | 'lime' | 'blue' | 'green';
 
 export const ACCENT_PRESETS: { id: AccentPreset; label: string; hex: string; fg: string; rgb: string }[] = [
-  { id: 'mono', label: 'Белый', hex: '#F4F4F5', fg: '#09090B', rgb: '244, 244, 245' },
+  { id: 'mono', label: 'Моно', hex: '#FFFFFF', fg: '#111214', rgb: '255, 255, 255' },
   { id: 'orange', label: 'Оранжевый', hex: '#FF5A1F', fg: '#FFFFFF', rgb: '255, 90, 31' },
   { id: 'lime', label: 'Лайм', hex: '#C8F550', fg: '#09090B', rgb: '200, 245, 80' },
   { id: 'blue', label: 'iOS Синий', hex: '#0A84FF', fg: '#FFFFFF', rgb: '10, 132, 255' },

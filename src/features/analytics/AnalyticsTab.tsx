@@ -1,0 +1,381 @@
+import React, { lazy, Suspense, useState } from 'react';
+import { Sparkline1RM, StreakHeatmap } from '../../components/AnalyticsWidgets';
+import { AnimatedNumber } from '../../components/AnimatedNumber';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { NativeiOSBridge } from '../../engine/iosBridge';
+import { calculateE1RM, calculatePlatesPerSide, roundToStep } from '../../engine/math';
+import {
+  ExerciseConfig,
+  ExerciseId,
+  IOSSettings,
+  MuscleGroupId,
+  NutritionLog,
+  WorkoutSessionRecord,
+} from '../../types';
+import type { UserProfile } from '../../utils/appHelpers';
+
+const MuscleLoad3D = lazy(() =>
+  import('../../components/MuscleLoad3D').then((m) => ({ default: m.MuscleLoad3D }))
+);
+const AthleteRankCard = lazy(() =>
+  import('../../components/AthleteRankCard').then((m) => ({ default: m.AthleteRankCard }))
+);
+
+export interface AnalyticsTabProps {
+  exercises: ExerciseConfig[];
+  handleUpdate1RM: (id: ExerciseId, newVal: string | number) => void;
+  sbdTotal: number;
+  dotsScore: number;
+  userProfile: UserProfile;
+  nutritionLog: NutritionLog;
+  workoutSessions: WorkoutSessionRecord[];
+  todayMuscleLoad: Partial<Record<MuscleGroupId, number>>;
+  weekMuscleLoad: Partial<Record<MuscleGroupId, number>>;
+  iosSettings: IOSSettings;
+  setSelectedHistoryDate: React.Dispatch<React.SetStateAction<string | null>>;
+  showToast: (msg: string, ms?: number) => void;
+}
+
+export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
+  exercises,
+  handleUpdate1RM,
+  sbdTotal,
+  dotsScore,
+  userProfile,
+  nutritionLog,
+  workoutSessions,
+  todayMuscleLoad,
+  weekMuscleLoad,
+  iosSettings,
+  setSelectedHistoryDate,
+  showToast,
+}) => {
+  const [calcSubTab, setCalcSubTab] = useState<'strength' | 'analytics'>('strength');
+  const [plannerExId, setPlannerExId] = useState<ExerciseId>('bench');
+  const [plannerGoalKg, setPlannerGoalKg] = useState<number>(100);
+  const [calcExId, setCalcExId] = useState<ExerciseId>('bench');
+  const [calcWeight, setCalcWeight] = useState<number>(85);
+  const [calcReps, setCalcReps] = useState<number>(5);
+
+  return (
+          <div className="max-w-3xl mx-auto space-y-4 mt-1">
+            {/* iOS Segmented Control: Сила / Аналитика */}
+            <div className="animate-cascade slate-card rounded-2xl p-1.5" style={{ animationDelay: '20ms' }}>
+              <div className="relative grid grid-cols-2">
+                <div
+                  style={{
+                    width: '50%',
+                    transform: `translateX(${calcSubTab === 'strength' ? 0 : 100}%)`,
+                  }}
+                  className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
+                >
+                  <div className="w-full h-full rounded-xl bg-sky-400 shadow-lg shadow-sky-400/20" />
+                </div>
+                {(
+                  [
+                    { id: 'strength', label: 'Сила и 1ПМ' },
+                    { id: 'analytics', label: 'Аналитика и 3D' },
+                  ] as const
+                ).map((st) => {
+                  const active = calcSubTab === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
+                        setCalcSubTab(st.id);
+                      }}
+                      className={`relative z-10 py-2 rounded-xl text-xs font-bold transition-colors ${
+                        active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {calcSubTab === 'strength' ? (
+              <div className="space-y-4 animate-cascade" style={{ animationDelay: '40ms' }}>
+                <div className="slate-card rounded-[26px] p-5">
+                  <h2 className="text-sm font-semibold text-slate-50">Твои 1ПМ: Жим, Присед, Становая</h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Любое изменение мгновенно пересчитывает веса во всех программах.
+                  </p>
+                  <div className="mt-4 space-y-3">
+                    {exercises.map((ex) => (
+                      <div key={ex.id} className="p-3.5 rounded-2xl slate-well">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-medium text-slate-50">{ex.name}</div>
+                            <div className="text-[11px] font-mono text-slate-400">
+                              Гриф {ex.barbellWeight} кг · Шаг 2.5 кг
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleUpdate1RM(ex.id, ex.oneRepMax - 2.5)}
+                              className="w-9 h-9 rounded-xl bg-slate-900 font-mono text-xs text-slate-200 active:scale-90 transition-transform"
+                            >
+                              -2.5
+                            </button>
+                            <div className="flex items-baseline bg-slate-950/90 border border-slate-400/15 rounded-xl px-3 py-1.5">
+                              <input
+                                type="number"
+                                step="2.5"
+                                value={ex.oneRepMax || ''}
+                                onChange={(e) => handleUpdate1RM(ex.id, e.target.value)}
+                                className="w-16 text-center bg-transparent font-mono tabular text-base font-bold text-violet-300 focus:outline-none"
+                              />
+                              <span className="text-xs text-slate-400 font-mono">кг</span>
+                            </div>
+                            <button
+                              onClick={() => handleUpdate1RM(ex.id, ex.oneRepMax + 2.5)}
+                              className="w-9 h-9 rounded-xl bg-slate-900 font-mono text-xs text-slate-200 active:scale-90 transition-transform"
+                            >
+                              +2.5
+                            </button>
+                          </div>
+                        </div>
+                        <Sparkline1RM history={ex.history} currentWeight={ex.oneRepMax} id={ex.id} />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-400/10">
+                    <div className="p-3.5 rounded-2xl slate-well">
+                      <div className="text-[10px] uppercase text-slate-400">Сумма троеборья (SBD)</div>
+                      <div className="font-mono tabular text-xl font-bold text-slate-50 mt-1">
+                        <AnimatedNumber value={sbdTotal} /> кг
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl slate-well">
+                      <div className="text-[10px] uppercase text-slate-400">Коэффициент DOTS</div>
+                      <div className="font-mono tabular text-xl font-bold text-violet-300 mt-1">
+                        <AnimatedNumber value={dotsScore} decimals={1} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* PR Forecast & 3-Attempt Meet Planner */}
+                {(() => {
+                  const targetEx = exercises.find((e) => e.id === plannerExId) || exercises[0];
+                  const cur1RM = targetEx?.oneRepMax || 0;
+                  const hist = targetEx?.history || [];
+                  let weeklyRate = 1.25;
+                  if (hist.length >= 2) {
+                    const first = hist[0];
+                    const last = hist[hist.length - 1];
+                    const daysDiff = Math.max(
+                      7,
+                      (new Date(last.date).getTime() - new Date(first.date).getTime()) / (1000 * 60 * 60 * 24)
+                    );
+                    const gain = last.weight - first.weight;
+                    if (gain > 0) {
+                      weeklyRate = Math.max(0.5, Math.min(5, (gain / daysDiff) * 7));
+                    }
+                  }
+                  const kgLeft = Math.max(0, plannerGoalKg - cur1RM);
+                  const weeksEst = kgLeft > 0 ? Math.ceil(kgLeft / weeklyRate) : 0;
+                  const attempts = [
+                    { label: '1-я · Уверенная', pct: 92, kg: roundToStep(cur1RM * 0.92, 2.5, 20) },
+                    { label: '2-я · Рабочий макс', pct: 97, kg: roundToStep(cur1RM * 0.97, 2.5, 20) },
+                    { label: '3-я · Новый PR', pct: 102, kg: roundToStep(Math.max(cur1RM * 1.02, cur1RM + 2.5), 2.5, 20) },
+                  ];
+                  return (
+                    <div className="slate-card rounded-[26px] p-5 space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[10px] font-mono uppercase tracking-widest text-sky-300 font-bold">
+                            Прогноз и проходка
+                          </div>
+                          <h3 className="text-sm font-semibold text-slate-50 mt-0.5">План на рекорд</h3>
+                        </div>
+                        <select
+                          value={plannerExId}
+                          onChange={(e) => {
+                            const nextId = e.target.value as ExerciseId;
+                            setPlannerExId(nextId);
+                            const found = exercises.find((x) => x.id === nextId);
+                            if (found) setPlannerGoalKg(Math.ceil((found.oneRepMax + 10) / 5) * 5);
+                          }}
+                          className="slate-well rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
+                        >
+                          {exercises.map((ex) => (
+                            <option key={ex.id} value={ex.id} className="bg-slate-950">
+                              {ex.shortName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400">Цель (кг)</div>
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <input
+                              type="number"
+                              step="2.5"
+                              value={plannerGoalKg || ''}
+                              onChange={(e) => setPlannerGoalKg(parseFloat(e.target.value) || 0)}
+                              className="w-16 bg-slate-950/80 border border-slate-400/15 rounded-lg px-2 py-1 font-mono text-sm font-bold text-sky-300 focus:outline-none"
+                            />
+                            <span className="font-mono text-xs text-slate-400">кг</span>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400">Ориентир</div>
+                          <div className="font-mono text-sm font-extrabold text-slate-50 mt-1">
+                            {kgLeft <= 0 ? 'Цель достигнута ✓' : `~${weeksEst} нед.`}
+                          </div>
+                          {kgLeft > 0 && (
+                            <div className="font-mono text-[10px] text-slate-400">
+                              +{kgLeft.toFixed(1)} кг · ~{weeklyRate.toFixed(1)} кг/нед
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                          Раскладка 3 попыток проходки:
+                        </div>
+                        {attempts.map((att, idx) => {
+                          const { plates } = calculatePlatesPerSide(att.kg, targetEx?.barbellWeight || 20);
+                          return (
+                            <div
+                              key={att.pct}
+                              className="px-3 py-2 rounded-xl slate-well flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-slate-100">{att.label}</div>
+                                <div className="font-mono text-[10px] text-slate-400">
+                                  {att.pct}% · блины: {plates.map((p) => p.label).join('+') || 'гриф'}
+                                </div>
+                              </div>
+                              <span
+                                className={`font-mono tabular text-sm font-extrabold shrink-0 ${
+                                  idx === 2 ? 'text-sky-300' : 'text-slate-100'
+                                }`}
+                              >
+                                {att.kg} кг
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="slate-card rounded-[26px] p-5">
+                  <h3 className="text-sm font-semibold text-slate-50">Калькулятор e1RM (Эпли / Бжицки)</h3>
+                  <div className="mt-3">
+                    <select
+                      value={calcExId}
+                      onChange={(e) => setCalcExId(e.target.value as ExerciseId)}
+                      className="w-full slate-well rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-none"
+                    >
+                      {exercises.map((ex) => (
+                        <option key={ex.id} value={ex.id} className="bg-slate-950">
+                          {ex.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 mt-3">
+                    <div className="slate-well rounded-xl p-3">
+                      <label className="text-[11px] text-slate-400 block">Вес (кг)</label>
+                      <input
+                        type="number"
+                        step="2.5"
+                        value={calcWeight}
+                        onChange={(e) => setCalcWeight(parseFloat(e.target.value) || 0)}
+                        className="w-full mt-1 bg-transparent font-mono tabular text-lg font-bold text-slate-50 focus:outline-none"
+                      />
+                    </div>
+                    <div className="slate-well rounded-xl p-3">
+                      <label className="text-[11px] text-slate-400 block">Повторения</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="20"
+                        value={calcReps}
+                        onChange={(e) => setCalcReps(parseInt(e.target.value, 10) || 1)}
+                        className="w-full mt-1 bg-transparent font-mono tabular text-lg font-bold text-slate-50 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-4 p-4 rounded-2xl slate-well flex items-center justify-between">
+                    <div>
+                      <div className="text-[11px] text-slate-400">Расчетный 1ПМ:</div>
+                      <div className="font-mono tabular text-2xl font-bold text-violet-300">
+                        <AnimatedNumber value={calculateE1RM(calcWeight, calcReps)} decimals={1} /> кг
+                      </div>
+                    </div>
+                    <button
+                      onClick={() =>
+                        handleUpdate1RM(calcExId, roundToStep(calculateE1RM(calcWeight, calcReps), 2.5, 20))
+                      }
+                      className="px-3.5 py-2.5 rounded-xl bg-violet-400 hover:bg-violet-300 text-slate-950 text-xs font-extrabold active:scale-90 transition-transform"
+                    >
+                      В базу 1ПМ
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 animate-cascade" style={{ animationDelay: '40ms' }}>
+                {/* Holographic Athlete Pass with iPhone Gyroscope (Lazy) */}
+                <ErrorBoundary moduleName="Карта атлета" compact>
+                  <Suspense fallback={<div className="slate-card rounded-[26px] h-44 animate-pulse" />}>
+                    <AthleteRankCard
+                      athleteName={userProfile.name}
+                      gender={userProfile.gender}
+                      bodyweight={nutritionLog.bodyweight}
+                      sbdTotal={sbdTotal}
+                      dotsScore={dotsScore}
+                      exercises={exercises}
+                      sessions={workoutSessions}
+                      hapticsEnabled={iosSettings.hapticsEnabled}
+                      soundEnabled={iosSettings.soundEffectsEnabled}
+                      onToast={(msg) => showToast(msg, 3000)}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+
+                {/* Interactive 3D Muscle Workload Breakdown */}
+                <ErrorBoundary moduleName="3D-мышцы" compact>
+                  <Suspense
+                    fallback={
+                      <div className="slate-card rounded-[26px] p-8 text-center text-xs font-mono text-slate-400">
+                        Загрузка 3D-модели мышц...
+                      </div>
+                    }
+                  >
+                    <MuscleLoad3D
+                      todayLoad={todayMuscleLoad}
+                      weekLoad={weekMuscleLoad}
+                      hapticsEnabled={iosSettings.hapticsEnabled}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+
+                {/* Clickable 12-Week Activity Heatmap */}
+                <div className="slate-card rounded-[26px] p-4 sm:p-5">
+                  <StreakHeatmap
+                    sessions={workoutSessions}
+                    onSelectDate={(dateKey) => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setSelectedHistoryDate(dateKey);
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+  );
+};

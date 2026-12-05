@@ -1,81 +1,135 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');
 
 /* ==========================================================================
-   IRON CORE — Premium Matte Carbon & Volt Lime Design System (Whoop / Linear)
-   Anodized dark surfaces, subtle grain texture, 90/9/1 Volt Lime discipline,
-   de-cluttered border hierarchy, and sharp numeric rhythm.
+   IRON CORE — Luma Light + Dark Design System
+   - Default Dark ("graphite"): clean neutral charcoal #111214, elevated frosted
+     cards, crisp white primary CTAs (#FFFFFF), floating glass pill nav.
+   - Luma Light ("luma-light"): pure #FAFAFA canvas, crisp white/light-grey
+     cards, subtle hairlines, solid black primary CTAs (#111214), white frosted
+     floating glass pill nav (1:1 match to Luma Light + Dark reference).
    ========================================================================== */
 
 :root,
 [data-theme="graphite"] {
-  --ic-canvas: #090a0c;
-  --ic-surface: #090a0c;
-  --ic-bg-gradient: #090a0c;
+  --ic-canvas: #16181a;
+  --ic-surface: #16181a;
+  --ic-bg-gradient:
+    radial-gradient(85% 42% at 50% -10%, rgba(255, 255, 255, 0.075) 0%, transparent 70%),
+    radial-gradient(60% 35% at 15% 15%, rgba(148, 163, 184, 0.06) 0%, transparent 65%);
 
-  --ic-card-bg: linear-gradient(180deg, #17181d 0%, #111216 100%);
-  --ic-card-solid: #141519;
-  --ic-card-border: rgba(255, 255, 255, 0.075);
-  --ic-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 10px 30px rgba(0, 0, 0, 0.42);
+  --ic-card-bg: rgba(255, 255, 255, 0.06);
+  --ic-card-solid: #202326;
+  --ic-card-border: rgba(255, 255, 255, 0.09);
+  --ic-card-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
+  --ic-card-active-bg: rgba(255, 255, 255, 0.09);
+  --ic-card-active-border: rgba(255, 255, 255, 0.16);
 
-  --ic-well-bg: rgba(255, 255, 255, 0.028);
-  --ic-well-border: rgba(255, 255, 255, 0.035);
+  --ic-well-bg: rgba(255, 255, 255, 0.05);
+  --ic-well-border: rgba(255, 255, 255, 0.07);
 
-  --ic-pill-bg: rgba(255, 255, 255, 0.04);
-  --ic-pill-border: rgba(255, 255, 255, 0.065);
+  --ic-pill-bg: rgba(255, 255, 255, 0.08);
+  --ic-pill-hover: rgba(255, 255, 255, 0.13);
+  --ic-pill-border: rgba(255, 255, 255, 0.1);
 
-  --ic-sheet-bg: #131418;
+  --ic-sheet-bg: #1c1f22;
   --ic-sheet-border: rgba(255, 255, 255, 0.11);
-  --ic-sheet-shadow: 0 -18px 54px rgba(0, 0, 0, 0.82);
+  --ic-sheet-shadow: 0 -20px 60px rgba(0, 0, 0, 0.58);
 
-  --ic-bar-bg: rgba(13, 14, 17, 0.88);
-  --ic-bar-border: rgba(255, 255, 255, 0.08);
+  --ic-nav-bg: rgba(34, 38, 42, 0.84);
+  --ic-nav-border: rgba(255, 255, 255, 0.12);
+  --ic-nav-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --ic-nav-active-bg: rgba(255, 255, 255, 0.15);
 
-  --ic-ink: #f7f7f9;
-  --ic-ink-soft: #d4d4d8;
-  --ic-ink-muted: #848792;
+  --ic-ink: #f5f7f9;
+  --ic-ink-soft: #d1d6dc;
+  --ic-ink-muted: #8e96a0;
 
-  --accent-rgb: 200, 245, 80;
-  --accent-hex: #c8f550;
-  --ic-accent: #c8f550;
-  --ic-accent-fg: #09090b;
-  --ic-accent-soft: rgba(200, 245, 80, 0.12);
-  --ic-accent-border: rgba(200, 245, 80, 0.34);
+  --accent-rgb: 255, 255, 255;
+  --accent-hex: #ffffff;
+  --ic-accent: #ffffff;
+  --ic-accent-fg: #141618;
+  --ic-accent-soft: rgba(255, 255, 255, 0.12);
+  --ic-accent-border: rgba(255, 255, 255, 0.24);
 
-  --ic-status-done-bg: rgba(48, 209, 88, 0.13);
-  --ic-status-done-border: rgba(48, 209, 88, 0.38);
-  --ic-status-done-ink: #4ade80;
+  --ic-status-done-bg: rgba(52, 211, 153, 0.12);
+  --ic-status-done-border: rgba(52, 211, 153, 0.32);
+  --ic-status-done-ink: #34d399;
 }
 
 [data-theme="ios-dark"] {
   --ic-canvas: #000000;
   --ic-surface: #000000;
-  --ic-bg-gradient: #000000;
-  --ic-card-bg: linear-gradient(180deg, #161619 0%, #101012 100%);
-  --ic-card-solid: #141416;
-  --ic-well-bg: rgba(255, 255, 255, 0.032);
-  --ic-sheet-bg: #141416;
-  --ic-bar-bg: rgba(10, 10, 12, 0.9);
+  --ic-bg-gradient: none;
+  --ic-card-bg: rgba(24, 24, 27, 0.85);
+  --ic-card-solid: #141417;
+  --ic-sheet-bg: #121215;
+  --ic-nav-bg: rgba(18, 18, 21, 0.9);
 }
 
 [data-theme="titanium"] {
-  --ic-canvas: #08080a;
-  --ic-surface: #08080a;
-  --ic-bg-gradient: #08080a;
-  --ic-card-bg: linear-gradient(180deg, #141418 0%, #0e0e12 100%);
-  --ic-card-solid: #121216;
-  --ic-well-bg: rgba(255, 255, 255, 0.026);
-  --ic-sheet-bg: #121216;
-  --ic-bar-bg: rgba(10, 10, 13, 0.9);
+  --ic-canvas: #0e0f12;
+  --ic-surface: #0e0f12;
+  --ic-bg-gradient: radial-gradient(85% 40% at 50% -10%, rgba(148, 163, 184, 0.08) 0%, transparent 70%);
+  --ic-card-bg: rgba(255, 255, 255, 0.048);
+  --ic-card-solid: #16181d;
+  --ic-sheet-bg: #14161b;
+  --ic-nav-bg: rgba(22, 24, 29, 0.88);
 }
 
-/* Global canvas & refined typography */
+/* ================= LUMA LIGHT THEME (PURE #FAFAFA + CRISP BLACK CTAs) ================= */
+[data-theme="luma-light"] {
+  --ic-canvas: #fafafa;
+  --ic-surface: #fafafa;
+  --ic-bg-gradient: radial-gradient(85% 38% at 50% -12%, rgba(0, 0, 0, 0.03) 0%, transparent 70%);
+
+  --ic-card-bg: #ffffff;
+  --ic-card-solid: #ffffff;
+  --ic-card-border: rgba(0, 0, 0, 0.075);
+  --ic-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.045);
+  --ic-card-active-bg: #ffffff;
+  --ic-card-active-border: rgba(17, 18, 20, 0.24);
+
+  --ic-well-bg: #f2f3f5;
+  --ic-well-border: rgba(0, 0, 0, 0.06);
+
+  --ic-pill-bg: #f0f1f3;
+  --ic-pill-hover: #e6e7eb;
+  --ic-pill-border: rgba(0, 0, 0, 0.07);
+
+  --ic-sheet-bg: #ffffff;
+  --ic-sheet-border: rgba(0, 0, 0, 0.08);
+  --ic-sheet-shadow: 0 -18px 50px rgba(0, 0, 0, 0.14);
+
+  --ic-nav-bg: rgba(255, 255, 255, 0.88);
+  --ic-nav-border: rgba(0, 0, 0, 0.085);
+  --ic-nav-shadow: 0 12px 32px rgba(0, 0, 0, 0.11);
+  --ic-nav-active-bg: rgba(17, 18, 20, 0.075);
+
+  --ic-ink: #111214;
+  --ic-ink-soft: #3c4047;
+  --ic-ink-muted: #767c86;
+
+  --accent-rgb: 17, 18, 20;
+  --accent-hex: #111214;
+  --ic-accent: #111214;
+  --ic-accent-fg: #ffffff;
+  --ic-accent-soft: rgba(17, 18, 20, 0.075);
+  --ic-accent-border: rgba(17, 18, 20, 0.2);
+
+  --ic-status-done-bg: rgba(22, 163, 74, 0.1);
+  --ic-status-done-border: rgba(22, 163, 74, 0.28);
+  --ic-status-done-ink: #15803d;
+}
+
+/* Global canvas & typography */
 html,
 body {
   background-color: var(--ic-surface) !important;
   color: var(--ic-ink) !important;
-  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif !important;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.011em;
 }
 
 .font-mono {
@@ -85,48 +139,183 @@ body {
 .ic-app-shell {
   position: relative;
   min-height: 100dvh;
-  background: radial-gradient(100% 45% at 50% 0%, rgba(255, 255, 255, 0.028) 0%, transparent 100%), var(--ic-surface) !important;
+  background-color: var(--ic-surface) !important;
+  background-image: var(--ic-bg-gradient) !important;
+  background-repeat: no-repeat !important;
+  background-attachment: fixed !important;
   color: var(--ic-ink) !important;
   overflow-x: clip;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Ultra-subtle anodized film grain (removes flat CSS plastic look) */
-.ic-app-shell::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  opacity: 0.026;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Hide legacy rainbow aurora orbs */
 .ic-app-shell .aurora-canvas {
   display: none !important;
 }
 
-/* Main stage spacing */
 .ic-app-shell .app-stage {
-  padding-bottom: calc(13.5rem + env(safe-area-inset-bottom)) !important;
+  position: relative;
+  z-index: 2;
+  padding-bottom: calc(7.5rem + env(safe-area-inset-bottom)) !important;
 }
 
-/* ================= 1. ANODIZED MATTE CARDS (NO MATRYOSHKA BORDERS) ================= */
+/* ================= 1. SEMANTIC LUMA PRIMITIVES ================= */
+.luma-title {
+  color: var(--ic-ink);
+}
+
+.luma-muted {
+  color: var(--ic-ink-muted);
+}
+
+.luma-primary-btn {
+  background: var(--ic-accent);
+  color: var(--ic-accent-fg);
+}
+
+.luma-primary-btn * {
+  color: var(--ic-accent-fg);
+}
+
+.luma-surface-pill {
+  background: var(--ic-pill-bg);
+  border: 1px solid var(--ic-pill-border);
+  color: var(--ic-ink);
+}
+
+.luma-surface-pill:hover {
+  background: var(--ic-pill-hover);
+}
+
+.luma-surface-tile {
+  background: var(--ic-pill-bg);
+  border: 1px solid var(--ic-pill-border);
+  color: var(--ic-ink);
+}
+
+.luma-surface-tile:hover {
+  background: var(--ic-pill-hover);
+}
+
+.luma-surface-tile-active {
+  background: var(--ic-card-active-bg);
+  border: 1px solid var(--ic-card-active-border);
+  color: var(--ic-ink);
+}
+
+.luma-progress-track {
+  background: var(--ic-well-bg);
+}
+
+.luma-progress-fill {
+  background: var(--ic-accent);
+}
+
+.luma-floating-nav {
+  background: rgba(36, 40, 44, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.12),
+    0 14px 36px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+}
+
+[data-theme="luma-light"] .luma-floating-nav {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(0, 0, 0, 0.075);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 1),
+    0 12px 32px rgba(0, 0, 0, 0.1);
+}
+
+.liquid-nav-slider {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.liquid-nav-capsule {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="luma-light"] .liquid-nav-capsule {
+  background: rgba(17, 18, 20, 0.075);
+  box-shadow: none;
+}
+
+@keyframes liquid-droplet-stretch {
+  0% {
+    transform: scaleX(1) scaleY(1);
+  }
+  35% {
+    transform: scaleX(1.06) scaleY(0.95);
+  }
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+}
+
+.liquid-droplet-morph {
+  animation: liquid-droplet-stretch 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@keyframes liquid-tab-pop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.liquid-tab-icon-active {
+  animation: liquid-tab-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.luma-nav-active {
+  color: #ffffff;
+}
+
+[data-theme="luma-light"] .luma-nav-active {
+  color: #111214;
+}
+
+.luma-nav-idle {
+  color: rgba(255, 255, 255, 0.46);
+}
+
+.luma-nav-idle:hover {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+[data-theme="luma-light"] .luma-nav-idle {
+  color: rgba(17, 18, 20, 0.46);
+}
+
+[data-theme="luma-light"] .luma-nav-idle:hover {
+  color: #111214;
+}
+
+/* ================= 2. ELEVATED CARDS & WELLS ================= */
 .ic-app-shell .slate-card {
   background: var(--ic-card-bg) !important;
   border: 1px solid var(--ic-card-border) !important;
   box-shadow: var(--ic-card-shadow) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-radius: 18px !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-radius: 20px !important;
 }
 
 .ic-app-shell .slate-card-active {
-  border-color: rgba(var(--accent-rgb), 0.3) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.5) !important;
+  background: var(--ic-card-active-bg) !important;
+  border: 1px solid var(--ic-card-active-border) !important;
+  box-shadow: var(--ic-card-shadow) !important;
 }
 
-/* Recessed inner wells — borderless/hairline so cards don't look boxed-in */
 .ic-app-shell .slate-well {
   background: var(--ic-well-bg) !important;
   border: 1px solid var(--ic-well-border) !important;
@@ -134,117 +323,70 @@ body {
   border-radius: 14px !important;
 }
 
-/* Clean hairline dividers between exercises */
-.ic-app-shell .divide-slate-400\/10 > :not([hidden]) ~ :not([hidden]),
-.ic-app-shell .border-slate-400\/10 {
-  border-color: rgba(255, 255, 255, 0.055) !important;
-}
-
-/* ================= 2. DE-CLUTTERED HEADER & 90/9/1 LIME DISCIPLINE ================= */
-.ic-app-shell header .slate-pill {
-  background: var(--ic-pill-bg) !important;
-  border: 1px solid transparent !important;
-  box-shadow: none !important;
-  color: #a1a1aa !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  transition: background-color 0.18s ease, color 0.18s ease !important;
-}
-
-.ic-app-shell header .slate-pill:hover {
-  background: rgba(255, 255, 255, 0.08) !important;
-  color: var(--ic-ink) !important;
-}
-
-/* Keep secondary header tool icons neutral silver (save Lime for primary actions) */
-.ic-app-shell header .slate-pill svg,
-.ic-app-shell header .text-sky-300,
-.ic-app-shell header .text-sky-200 {
-  color: #a1a1aa !important;
-}
-
-.ic-app-shell header .slate-card {
-  background: rgba(255, 255, 255, 0.035) !important;
-  border: 1px solid rgba(255, 255, 255, 0.07) !important;
-  box-shadow: none !important;
-}
-
 .ic-app-shell .slate-pill {
   background: var(--ic-pill-bg) !important;
   border: 1px solid var(--ic-pill-border) !important;
   box-shadow: none !important;
   color: var(--ic-ink-soft) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  border-radius: 9999px !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
 }
 
-/* Active exercise row highlight: crisp Volt Lime left accent bar */
+.ic-app-shell .divide-slate-400\/10 > :not([hidden]) ~ :not([hidden]),
+.ic-app-shell .border-slate-400\/10 {
+  border-color: var(--ic-card-border) !important;
+}
+
 .ic-app-shell .app-stage .ic-active-exercise {
-  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.065) 0%, rgba(var(--accent-rgb), 0.01) 55%, transparent 100%) !important;
-  box-shadow: inset 3px 0 0 0 var(--ic-accent) !important;
+  background: var(--ic-card-active-bg) !important;
+  border: 1px solid var(--ic-card-active-border) !important;
+  box-shadow: var(--ic-card-shadow) !important;
   outline: none !important;
 }
 
-/* ================= 3. SHARP NUMERIC RHYTHM (WORKING WEIGHTS) ================= */
 .ic-app-shell .app-stage .font-mono.tabular.text-2xl {
-  font-size: 1.85rem !important;
-  line-height: 1.05 !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.035em !important;
-  color: #ffffff !important;
-}
-
-.ic-app-shell .app-stage .ic-active-exercise .font-mono.tabular.text-2xl {
-  color: var(--ic-accent) !important;
+  font-size: 1.65rem !important;
+  line-height: 1.1 !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em !important;
+  color: var(--ic-ink) !important;
 }
 
 .ic-app-shell .app-stage .font-mono.tabular.text-xl {
-  font-size: 1.35rem !important;
-  font-weight: 700 !important;
-  letter-spacing: -0.025em !important;
+  font-size: 1.25rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
 }
 
-/* Subtle 3D pill inside exercise block */
-.ic-app-shell .app-stage .bg-white\/\[0\.05\] {
-  background: rgba(255, 255, 255, 0.04) !important;
-  border-color: rgba(255, 255, 255, 0.07) !important;
-  color: #9ca3af !important;
-}
-
-.ic-app-shell .app-stage .bg-white\/\[0\.05\] svg {
-  color: #9ca3af !important;
-}
-
-/* ================= 4. DYNAMIC ISLAND & FLOATING ACTION BAR ================= */
+/* ================= 3. DYNAMIC ISLAND & FLOATING ACTION BAR ================= */
 .ic-app-shell .top-fade-cap {
-  background: linear-gradient(180deg, var(--ic-surface) 0%, rgba(9, 10, 12, 0.72) 60%, rgba(9, 10, 12, 0) 100%) !important;
+  background: linear-gradient(180deg, var(--ic-surface) 0%, transparent 100%) !important;
 }
 
 .ic-app-shell .island-pill {
-  background: rgba(20, 21, 26, 0.92) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: var(--ic-nav-bg) !important;
+  border: 1px solid var(--ic-nav-border) !important;
   color: var(--ic-ink) !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  box-shadow: var(--ic-nav-shadow) !important;
+  backdrop-filter: blur(22px) !important;
+  -webkit-backdrop-filter: blur(22px) !important;
 }
 
 .ic-app-shell .island-pill.island-urgent {
-  border-color: rgba(74, 222, 128, 0.55) !important;
-  box-shadow: 0 12px 32px rgba(34, 197, 94, 0.25) !important;
+  border-color: var(--ic-status-done-border) !important;
 }
 
-/* Floating bottom action bar («Следующий подход» + «Фокус» + «Подход ✓») */
 .ic-app-shell .ios-glass-card {
-  background: rgba(18, 19, 24, 0.9) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.76), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  background: var(--ic-nav-bg) !important;
+  border: 1px solid var(--ic-nav-border) !important;
+  box-shadow: var(--ic-nav-shadow) !important;
   backdrop-filter: blur(24px) saturate(150%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
   border-radius: 22px !important;
 }
 
-/* Primary Volt Lime CTA buttons */
+/* ================= 4. PRIMARY CTAs & ACCENT DISCIPLINE ================= */
 .ic-app-shell .bg-sky-400,
 .ic-app-shell .bg-amber-400,
 .ic-app-shell .bg-teal-400,
@@ -253,7 +395,8 @@ body {
 .ic-app-shell .bg-lime-400 {
   background: var(--ic-accent) !important;
   color: var(--ic-accent-fg) !important;
-  box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.24) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14) !important;
+  font-weight: 600 !important;
 }
 
 .ic-app-shell .bg-sky-400 *,
@@ -265,12 +408,11 @@ body {
 }
 
 .ic-app-shell button:disabled.disabled\:bg-slate-900 {
-  background: #1c1d22 !important;
-  color: #555760 !important;
+  background: var(--ic-well-bg) !important;
+  color: var(--ic-ink-muted) !important;
   box-shadow: none !important;
 }
 
-/* Accent typography inside content */
 .ic-app-shell .text-sky-300,
 .ic-app-shell .text-sky-200,
 .ic-app-shell .text-amber-300,
@@ -282,7 +424,6 @@ body {
   color: var(--ic-accent) !important;
 }
 
-/* Soft tinted accent badges */
 .ic-app-shell .bg-sky-400\/10,
 .ic-app-shell .bg-sky-400\/15,
 .ic-app-shell .bg-sky-400\/20,
@@ -303,14 +444,13 @@ body {
   border-color: var(--ic-accent-border) !important;
 }
 
-/* Green reserved strictly for completed / live status */
 .ic-app-shell .text-emerald-300,
 .ic-app-shell .text-emerald-200,
 .ic-app-shell .text-emerald-400 {
   color: var(--ic-status-done-ink) !important;
 }
 
-/* Cohesive matte carbon utility overrides */
+/* Harmonized surfaces (Dark default) */
 .ic-app-shell .bg-slate-950,
 .ic-app-shell .bg-slate-950\/90,
 .ic-app-shell .bg-slate-950\/85,
@@ -326,11 +466,11 @@ body {
 .ic-app-shell .bg-slate-900\/90,
 .ic-app-shell .bg-slate-900\/80,
 .ic-app-shell .bg-slate-900\/70 {
-  background-color: #1b1c22 !important;
+  background-color: var(--ic-pill-bg) !important;
 }
 
 .ic-app-shell .bg-slate-800 {
-  background-color: #25262e !important;
+  background-color: var(--ic-pill-hover) !important;
 }
 
 .ic-app-shell .text-slate-400,
@@ -338,18 +478,66 @@ body {
   color: var(--ic-ink-muted) !important;
 }
 
-/* ================= 5. TACTILE SET BUTTONS & BOTTOM TAB BAR ================= */
+/* ================= 5. FULL LUMA LIGHT MODE TAILWIND OVERRIDES ================= */
+[data-theme="luma-light"] .ic-app-shell .text-slate-50,
+[data-theme="luma-light"] .ic-app-shell .text-slate-100,
+[data-theme="luma-light"] .ic-app-shell .text-white {
+  color: #111214 !important;
+}
+
+[data-theme="luma-light"] .ic-app-shell .text-slate-200,
+[data-theme="luma-light"] .ic-app-shell .text-slate-300,
+[data-theme="luma-light"] .ic-app-shell .text-zinc-300 {
+  color: #3c4047 !important;
+}
+
+[data-theme="luma-light"] .ic-app-shell .bg-white\/10,
+[data-theme="luma-light"] .ic-app-shell .bg-white\/\[0\.04\],
+[data-theme="luma-light"] .ic-app-shell .bg-white\/\[0\.05\],
+[data-theme="luma-light"] .ic-app-shell .bg-white\/\[0\.06\] {
+  background-color: rgba(0, 0, 0, 0.05) !important;
+}
+
+[data-theme="luma-light"] .ic-app-shell .border-white\/10,
+[data-theme="luma-light"] .ic-app-shell .border-white\/\[0\.06\],
+[data-theme="luma-light"] .ic-app-shell .border-white\/\[0\.07\],
+[data-theme="luma-light"] .ic-app-shell .border-white\/\[0\.08\] {
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+/* Keep white text on solid black/accent buttons in Light Mode */
+[data-theme="luma-light"] .ic-app-shell .luma-primary-btn,
+[data-theme="luma-light"] .ic-app-shell .luma-primary-btn *,
+[data-theme="luma-light"] .ic-app-shell .bg-sky-400,
+[data-theme="luma-light"] .ic-app-shell .bg-sky-400 *,
+[data-theme="luma-light"] .ic-app-shell .bg-amber-400,
+[data-theme="luma-light"] .ic-app-shell .bg-amber-400 *,
+[data-theme="luma-light"] .ic-app-shell .bg-teal-400,
+[data-theme="luma-light"] .ic-app-shell .bg-teal-400 *,
+[data-theme="luma-light"] .ic-app-shell .bg-violet-400,
+[data-theme="luma-light"] .ic-app-shell .bg-violet-400 *,
+[data-theme="luma-light"] .ic-app-shell .bg-emerald-400,
+[data-theme="luma-light"] .ic-app-shell .bg-emerald-400 * {
+  color: var(--ic-accent-fg) !important;
+}
+
+[data-theme="luma-light"] .ic-app-shell option {
+  background-color: #ffffff !important;
+  color: #111214 !important;
+}
+
+/* ================= 6. TACTILE SET CHIPS ================= */
 .ic-app-shell .liquid-set-btn {
-  background: rgba(255, 255, 255, 0.035) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: var(--ic-pill-bg) !important;
+  border: 1px solid var(--ic-pill-border) !important;
   color: var(--ic-ink-soft) !important;
   border-radius: 12px !important;
+  font-weight: 500 !important;
 }
 
 .ic-app-shell .liquid-set-btn:hover {
-  background: rgba(255, 255, 255, 0.065) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  color: #ffffff !important;
+  background: var(--ic-pill-hover) !important;
+  color: var(--ic-ink) !important;
 }
 
 .ic-app-shell .liquid-set-btn::before {
@@ -358,10 +546,11 @@ body {
 
 .ic-app-shell .liquid-set-btn.next-set-beacon {
   animation: none !important;
-  background: var(--ic-accent-soft) !important;
-  border: 1.5px solid var(--ic-accent) !important;
-  color: var(--ic-accent) !important;
-  box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.12) !important;
+  background: var(--ic-accent) !important;
+  border: 1px solid var(--ic-accent) !important;
+  color: var(--ic-accent-fg) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14) !important;
+  font-weight: 700 !important;
 }
 
 .ic-app-shell .liquid-set-btn.is-done {
@@ -371,42 +560,14 @@ body {
   box-shadow: none !important;
 }
 
-/* Remove distracting pulsing/pinging dots */
 .ic-app-shell .animate-pulse,
 .ic-app-shell .animate-ping {
   animation: none !important;
 }
 
-/* Bottom iOS Tab Bar */
-nav.ios-blur-bar {
-  background: var(--ic-bar-bg) !important;
-  border-top: 1px solid var(--ic-bar-border) !important;
-  backdrop-filter: blur(24px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
-}
-
-nav.ios-blur-bar .magnetic-pill > div {
-  background: var(--ic-accent-soft) !important;
-  border: 1px solid rgba(var(--accent-rgb), 0.24) !important;
-  border-radius: 14px !important;
-  box-shadow: none !important;
-}
-
-nav.ios-blur-bar button {
-  color: var(--ic-ink-muted) !important;
-}
-
-nav.ios-blur-bar button.text-slate-50 {
-  color: var(--ic-accent) !important;
-}
-
-nav.ios-blur-bar button svg {
-  color: currentColor !important;
-}
-
 @media (max-width: 640px) {
   .ic-app-shell .app-stage {
-    padding-bottom: calc(14rem + env(safe-area-inset-bottom)) !important;
+    padding-bottom: calc(8rem + env(safe-area-inset-bottom)) !important;
   }
 }
 
@@ -417,4 +578,100 @@ nav.ios-blur-bar button svg {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+
+/* ================= 7. NATIVE iOS SET ROWS (HEVY / STRONG PRECISION) ================= */
+.native-set-row-next {
+  background: rgba(255, 255, 255, 0.028);
+}
+
+[data-theme="luma-light"] .native-set-row-next {
+  background: rgba(17, 18, 20, 0.03);
+}
+
+.native-set-row-done {
+  background: var(--ic-status-done-bg);
+}
+
+.native-cell-pill {
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.native-cell-pill:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="luma-light"] .native-cell-pill {
+  background: #f2f3f5;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="luma-light"] .native-cell-pill:hover {
+  background: #e9ebef;
+}
+
+.native-set-row-done .native-cell-pill {
+  background: transparent;
+  border-color: transparent;
+}
+
+.native-check-btn.is-idle {
+  background: rgba(255, 255, 255, 0.055);
+  border: none;
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.native-check-btn.is-idle:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+}
+
+[data-theme="luma-light"] .native-check-btn.is-idle {
+  background: #eff0f3;
+  color: #9ca1ab;
+}
+
+[data-theme="luma-light"] .native-check-btn.is-idle:hover {
+  background: #e4e6eb;
+  color: #111214;
+}
+
+.native-check-btn.is-next {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+[data-theme="luma-light"] .native-check-btn.is-next {
+  background: #111214;
+  border: 1px solid #111214;
+  color: #ffffff;
+}
+
+.native-check-btn.is-done {
+  background: var(--ic-status-done-ink);
+  border: none;
+  color: #ffffff;
+}
+
+.native-add-set-btn {
+  background: rgba(255, 255, 255, 0.032);
+  color: var(--ic-ink-muted);
+}
+
+.native-add-set-btn:hover {
+  background: rgba(255, 255, 255, 0.065);
+  color: var(--ic-ink);
+}
+
+[data-theme="luma-light"] .native-add-set-btn {
+  background: #f4f5f7;
+  color: #6b717c;
+}
+
+[data-theme="luma-light"] .native-add-set-btn:hover {
+  background: #ebedf0;
+  color: #111214;
 }

@@ -429,7 +429,7 @@ export function sanitizeBackupPayload(
     clean.supplementsDone = supps;
   }
 
-  if (src.visualTheme === 'graphite' || src.visualTheme === 'ios-dark' || src.visualTheme === 'titanium') {
+  if (src.visualTheme === 'graphite' || src.visualTheme === 'luma-light' || src.visualTheme === 'ios-dark' || src.visualTheme === 'titanium') {
     clean.visualTheme = src.visualTheme;
   }
 

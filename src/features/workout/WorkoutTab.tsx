@@ -1,0 +1,1118 @@
+import React, { useState } from 'react';
+import { AnimatedNumber } from '../../components/AnimatedNumber';
+import { PendingSetInfo } from '../../components/DynamicIslandBar';
+import type { HudTelemetryTarget } from '../../components/HudVideoRecorder';
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  Cube3DIcon,
+  DumbbellIcon,
+  MicIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  SaveIcon,
+  TrashIcon,
+  CameraIcon,
+  FlameIcon,
+  PlayIcon,
+  ShareIcon,
+  VideoIcon,
+} from '../../components/Icons';
+import { NativeiOSBridge } from '../../engine/iosBridge';
+import { calculatePlatesPerSide } from '../../engine/math';
+import { ExerciseId, IOSSettings, SetBlock, TrainingProgram, WorkoutDay, WorkoutWeek } from '../../types';
+import {
+  FREESTYLE_QUICK_EXERCISES,
+  type BlockOverride,
+  type DayOverride,
+  type ExtraWorkoutItem,
+} from '../../utils/appHelpers';
+
+export interface ComputedBlock extends SetBlock {
+  effectivePct: number;
+  weightKg: number | null;
+  barbellWeight: number;
+  oneRepMax: number | null;
+  blockKey: string;
+}
+
+export interface ComputedDayItem {
+  name: string;
+  exId: ExerciseId | null;
+  blocks: SetBlock[];
+  isBase: boolean;
+  note: string;
+  exName: string;
+  oneRepMax: number | null;
+  isExtra: boolean;
+  extraId?: string;
+  rememberedWeight: number | null;
+  computedBlocks: ComputedBlock[];
+}
+
+export interface ConfirmDialogState {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  danger?: boolean;
+  onConfirm: () => void;
+}
+
+export interface WorkoutTabProps {
+  isFreestyleMode: boolean;
+  isFreestyleBuilderOpen: boolean;
+  setIsFreestyleBuilderOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  freestyleItems: ExtraWorkoutItem[];
+  setFreestyleItems: React.Dispatch<React.SetStateAction<ExtraWorkoutItem[]>>;
+  fsName: string;
+  setFsName: React.Dispatch<React.SetStateAction<string>>;
+  fsWeight: string;
+  setFsWeight: React.Dispatch<React.SetStateAction<string>>;
+  fsReps: number;
+  setFsReps: React.Dispatch<React.SetStateAction<number>>;
+  fsSets: number;
+  setFsSets: React.Dispatch<React.SetStateAction<number>>;
+  handleAddFreestyleExercise: (presetName?: string) => void;
+  handleSaveFreestyleAsProgram: () => void;
+  activeProgram: TrainingProgram;
+  weekObj: WorkoutWeek;
+  dayObj: WorkoutDay;
+  selectedDayIdx: number;
+  dayTransitionDir: 'next' | 'prev';
+  currentDayStorageKey: string;
+  currentDayOverride?: DayOverride;
+  readinessShift: number;
+  setReadinessShift: React.Dispatch<React.SetStateAction<number>>;
+  recoveryIndex: { score: number; verdict: string };
+  computedDayItems: ComputedDayItem[];
+  flatDaySets: PendingSetInfo[];
+  nextPendingSet: PendingSetInfo | null;
+  completedSets: Record<string, boolean>;
+  completedSetsCount: number;
+  dayTonnage: number;
+  tonnageDelta: { diff: number; pct: number } | null;
+  recentBurstSetKey: string | null;
+  editingItemIdx: number | null;
+  setEditingItemIdx: React.Dispatch<React.SetStateAction<number | null>>;
+  openMenuIdx: number | null;
+  setOpenMenuIdx: React.Dispatch<React.SetStateAction<number | null>>;
+  expandedDoneItems: Record<string, boolean>;
+  setExpandedDoneItems: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  isAddingExtraEx: boolean;
+  setIsAddingExtraEx: React.Dispatch<React.SetStateAction<boolean>>;
+  extraExName: string;
+  setExtraExName: React.Dispatch<React.SetStateAction<string>>;
+  extraExWeight: string;
+  setExtraExWeight: React.Dispatch<React.SetStateAction<string>>;
+  extraExReps: number;
+  setExtraExReps: React.Dispatch<React.SetStateAction<number>>;
+  extraExSets: number;
+  setExtraExSets: React.Dispatch<React.SetStateAction<number>>;
+  handleAddExtraExerciseToday: () => void;
+  handleRemoveExtraExercise: (extraId: string) => void;
+  handleResetDayOverrides: () => void;
+  handleUpdateItemOverride: (
+    itemIdx: number,
+    isExtra: boolean,
+    extraId: string | undefined,
+    patch: { name?: string; note?: string }
+  ) => void;
+  handleUpdateBlockOverride: (
+    itemIdx: number,
+    bIdx: number,
+    isExtra: boolean,
+    extraId: string | undefined,
+    exName: string,
+    patch: BlockOverride
+  ) => void;
+  handleWorkoutTouchStart: (e: React.TouchEvent) => void;
+  handleWorkoutTouchEnd: (e: React.TouchEvent) => void;
+  toggleSet: (setKey: string, isBase: boolean, effectivePct?: number) => void;
+  openHudRecorder: (custom?: Partial<HudTelemetryTarget>) => void;
+  setActivePlateTarget: React.Dispatch<
+    React.SetStateAction<{ weight: number; barbell: number; title: string } | null>
+  >;
+  setIsBarbellSheetOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setConfirmDialog: React.Dispatch<React.SetStateAction<ConfirmDialogState | null>>;
+  iosSettings: IOSSettings;
+  showToast: (msg: string, ms?: number) => void;
+  onOpenFocus: () => void;
+  onOpenDaySelector: () => void;
+  onToggleFreestyle: () => void;
+  onOpenFormCheck: () => void;
+  onShareWorkout: () => void;
+  voiceActive: boolean;
+  onToggleVoiceCoach: () => void;
+}
+
+export const WorkoutTab: React.FC<WorkoutTabProps> = ({
+  isFreestyleMode,
+  isFreestyleBuilderOpen,
+  setIsFreestyleBuilderOpen,
+  freestyleItems,
+  setFreestyleItems,
+  fsName,
+  setFsName,
+  fsWeight,
+  setFsWeight,
+  fsReps,
+  setFsReps,
+  fsSets,
+  setFsSets,
+  handleAddFreestyleExercise,
+  handleSaveFreestyleAsProgram,
+  activeProgram,
+  weekObj,
+  dayObj,
+  selectedDayIdx,
+  dayTransitionDir,
+  currentDayStorageKey,
+  currentDayOverride,
+  readinessShift,
+  setReadinessShift,
+  recoveryIndex,
+  computedDayItems,
+  flatDaySets,
+  nextPendingSet,
+  completedSets,
+  completedSetsCount,
+  dayTonnage,
+  tonnageDelta,
+  recentBurstSetKey,
+  editingItemIdx,
+  setEditingItemIdx,
+  openMenuIdx,
+  setOpenMenuIdx,
+  expandedDoneItems,
+  setExpandedDoneItems,
+  isAddingExtraEx,
+  setIsAddingExtraEx,
+  extraExName,
+  setExtraExName,
+  extraExWeight,
+  setExtraExWeight,
+  extraExReps,
+  setExtraExReps,
+  extraExSets,
+  setExtraExSets,
+  handleAddExtraExerciseToday,
+  handleRemoveExtraExercise,
+  handleResetDayOverrides,
+  handleUpdateItemOverride,
+  handleUpdateBlockOverride,
+  handleWorkoutTouchStart,
+  handleWorkoutTouchEnd,
+  toggleSet,
+  openHudRecorder,
+  setActivePlateTarget,
+  setIsBarbellSheetOpen,
+  setConfirmDialog,
+  iosSettings,
+  showToast,
+  onOpenFocus,
+  onOpenDaySelector,
+  onToggleFreestyle,
+  onOpenFormCheck,
+  onShareWorkout,
+  voiceActive,
+  onToggleVoiceCoach,
+}) => {
+  const [showWarmup, setShowWarmup] = useState(false);
+  const [showMoreTools, setShowMoreTools] = useState(false);
+
+  const rawDayTitle = isFreestyleMode ? 'Свободная тренировка' : dayObj.title;
+  const parenMatch = rawDayTitle.match(/\(([^)]+)\)/);
+  const heroTitle = isFreestyleMode
+    ? 'Свободная тренировка'
+    : parenMatch
+    ? parenMatch[1].replace(/\s*\|\s*/g, ' · ')
+    : rawDayTitle;
+  const hasWarmup = !isFreestyleMode && Boolean(dayObj.warmup && dayObj.warmup.length > 0);
+  const progressPct = flatDaySets.length > 0 ? Math.round((completedSetsCount / flatDaySets.length) * 100) : 0;
+
+  return (
+          <div className="max-w-3xl mx-auto space-y-3 mt-1">
+            {/* Collapsible Freestyle Builder */}
+            {isFreestyleMode && isFreestyleBuilderOpen && (
+              <div className="animate-cascade slate-card rounded-[24px] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-300">Добавить в свободную тренировку</span>
+                  <button
+                    onClick={() => setIsFreestyleBuilderOpen(false)}
+                    className="text-[11px] text-slate-400 hover:text-slate-200"
+                  >
+                    Готово
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    placeholder="Название упражнения (напр. Жим гантелей)"
+                    value={fsName}
+                    onChange={(e) => setFsName(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleAddFreestyleExercise()}
+                    className="w-full slate-well rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="slate-well rounded-xl px-2.5 py-1.5">
+                      <span className="text-[10px] text-slate-400 block">Вес (кг)</span>
+                      <input
+                        type="number"
+                        step="2.5"
+                        placeholder="0"
+                        value={fsWeight}
+                        onChange={(e) => setFsWeight(e.target.value)}
+                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                      />
+                    </div>
+                    <div className="slate-well rounded-xl px-2.5 py-1.5">
+                      <span className="text-[10px] text-slate-400 block">Повторы</span>
+                      <input
+                        type="number"
+                        min="1"
+                        value={fsReps}
+                        onChange={(e) => setFsReps(parseInt(e.target.value, 10) || 1)}
+                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                      />
+                    </div>
+                    <div className="slate-well rounded-xl px-2.5 py-1.5">
+                      <span className="text-[10px] text-slate-400 block">Подходы</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="12"
+                        value={fsSets}
+                        onChange={(e) => setFsSets(parseInt(e.target.value, 10) || 1)}
+                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleAddFreestyleExercise()}
+                    className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                  >
+                    <PlusIcon className="w-3.5 h-3.5" />
+                    <span>Добавить упражнение</span>
+                  </button>
+                </div>
+
+                <div className="pt-2 border-t border-slate-400/10">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">
+                    Быстро в 1 тап:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {FREESTYLE_QUICK_EXERCISES.map((exTitle) => (
+                      <button
+                        key={exTitle}
+                        onClick={() => handleAddFreestyleExercise(exTitle)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-400/10 text-[11px] text-slate-200 active:scale-95"
+                      >
+                        + {exTitle}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-400/10">
+                  <button
+                    disabled={freestyleItems.length === 0}
+                    onClick={handleSaveFreestyleAsProgram}
+                    className="py-2 rounded-xl bg-sky-400/15 border border-sky-400/30 text-sky-200 text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95"
+                  >
+                    <SaveIcon className="w-3.5 h-3.5" />
+                    <span>В программы</span>
+                  </button>
+                  <button
+                    disabled={freestyleItems.length === 0}
+                    onClick={() => {
+                      setConfirmDialog({
+                        title: 'Очистить тренировку?',
+                        message: 'Все упражнения текущей свободной тренировки будут удалены.',
+                        confirmLabel: 'Очистить',
+                        danger: true,
+                        onConfirm: () => {
+                          setConfirmDialog(null);
+                          setFreestyleItems([]);
+                          showToast('Свободная тренировка очищена');
+                        },
+                      });
+                    }}
+                    className="py-2 rounded-xl bg-slate-900 text-slate-400 hover:text-rose-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95"
+                  >
+                    <TrashIcon className="w-3.5 h-3.5" />
+                    <span>Очистить</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ================= LUMA-STYLE CLEAN SESSION HEADER ================= */}
+            <section
+              className="animate-cascade pt-1 space-y-4"
+              style={{ animationDelay: '20ms' }}
+              onTouchStart={handleWorkoutTouchStart}
+              onTouchEnd={handleWorkoutTouchEnd}
+            >
+              {/* Title & Clean Meta */}
+              <div className="space-y-1.5 px-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="luma-muted text-xs font-medium">
+                    {isFreestyleMode
+                      ? 'Свободный режим'
+                      : `${activeProgram.title} · Нед ${weekObj.week} · ${dayObj.day}`}
+                  </span>
+                  <span className="font-mono tabular text-xs text-[#4ade80] font-semibold">
+                    {completedSetsCount}/{flatDaySets.length} подх.
+                  </span>
+                </div>
+
+                <h2 className="luma-title text-[24px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-tight">
+                  {heroTitle}
+                </h2>
+
+                <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                  <div className="luma-muted flex items-center gap-2 text-xs">
+                    <span>
+                      Тоннаж{' '}
+                      <strong className="luma-title font-mono tabular font-semibold">
+                        <AnimatedNumber value={dayTonnage} /> кг
+                      </strong>
+                    </span>
+                    {tonnageDelta && (
+                      <span className="font-mono tabular text-[#4ade80] font-medium">
+                        {tonnageDelta.diff >= 0 ? `+${tonnageDelta.diff}` : tonnageDelta.diff}
+                      </span>
+                    )}
+                    <span className="opacity-35">·</span>
+                    <span>ЦНС {recoveryIndex.score}%</span>
+                  </div>
+
+                  {!isFreestyleMode && (
+                    <div className="luma-surface-pill inline-flex items-center gap-0.5 p-0.5 rounded-full">
+                      {(
+                        [
+                          { label: '-2.5%', val: -2.5 },
+                          { label: '0%', val: 0 },
+                          { label: '+2.5%', val: 2.5 },
+                        ] as const
+                      ).map((opt) => {
+                        const active = readinessShift === opt.val;
+                        return (
+                          <button
+                            key={opt.val}
+                            type="button"
+                            onClick={() => {
+                              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                              NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
+                              setReadinessShift(opt.val);
+                            }}
+                            className={`px-2 py-0.5 rounded-full font-mono text-[10px] transition-all active:scale-90 ${
+                              active
+                                ? 'luma-primary-btn font-bold'
+                                : 'luma-muted hover:opacity-100'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Subtle progress bar */}
+                <div className="luma-progress-track w-full h-1 rounded-full overflow-hidden mt-2">
+                  <div
+                    style={{ width: `${progressPct}%` }}
+                    className="luma-progress-fill h-full rounded-full transition-all duration-300"
+                  />
+                </div>
+              </div>
+
+              {/* ================= LUMA 3-TILE QUICK ACTION BAR (Register / Contact / More) ================= */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                    onOpenFocus();
+                  }}
+                  className="luma-primary-btn py-3 px-2 rounded-2xl flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform shadow-sm"
+                >
+                  <PlayIcon className="w-4 h-4 fill-current" />
+                  <span className="text-xs font-semibold">Фокус</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    if (isFreestyleMode) {
+                      setIsFreestyleBuilderOpen((v) => !v);
+                    } else {
+                      onOpenDaySelector();
+                    }
+                  }}
+                  className="luma-surface-tile py-3 px-2 rounded-2xl flex flex-col items-center justify-center gap-1 active:scale-95 transition-all"
+                >
+                  <DumbbellIcon className="w-4 h-4" />
+                  <span className="text-xs font-medium">
+                    {isFreestyleMode ? '+ Упражн.' : 'План дня'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setShowMoreTools((v) => !v);
+                  }}
+                  className={`py-3 px-2 rounded-2xl border flex flex-col items-center justify-center gap-1 active:scale-95 transition-all ${
+                    showMoreTools
+                      ? 'luma-surface-tile-active'
+                      : 'luma-surface-tile'
+                  }`}
+                >
+                  <MoreHorizontalIcon className="w-4 h-4" />
+                  <span className="text-xs font-medium">Ещё</span>
+                </button>
+              </div>
+
+              {/* Expandable Luma Secondary Tools Drawer */}
+              {showMoreTools && (
+                <div className="animate-cascade slate-card rounded-2xl p-2.5 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {hasWarmup && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setShowWarmup((v) => !v);
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
+                        showWarmup ? 'luma-primary-btn' : 'luma-surface-tile'
+                      }`}
+                    >
+                      <span>Разминка</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreTools(false);
+                      onToggleFreestyle();
+                    }}
+                    className={`py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
+                      isFreestyleMode ? 'luma-primary-btn' : 'luma-surface-tile'
+                    }`}
+                  >
+                    <FlameIcon className="w-3.5 h-3.5" />
+                    <span>Свободная</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreTools(false);
+                      openHudRecorder();
+                    }}
+                    className="luma-surface-tile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
+                  >
+                    <VideoIcon className="w-3.5 h-3.5" />
+                    <span>HUD-видео</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreTools(false);
+                      onToggleVoiceCoach();
+                    }}
+                    className={`py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
+                      voiceActive ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40' : 'luma-surface-tile'
+                    }`}
+                  >
+                    <MicIcon className="w-3.5 h-3.5" />
+                    <span>{voiceActive ? 'Голос: Вкл' : 'Голос'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreTools(false);
+                      NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                      onOpenFormCheck();
+                    }}
+                    className="luma-surface-tile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
+                  >
+                    <CameraIcon className="w-3.5 h-3.5" />
+                    <span>Техника AI</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreTools(false);
+                      void onShareWorkout();
+                    }}
+                    className="luma-surface-tile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
+                  >
+                    <ShareIcon className="w-3.5 h-3.5" />
+                    <span>Итоги</span>
+                  </button>
+                  {!isFreestyleMode && currentDayOverride && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreTools(false);
+                        handleResetDayOverrides();
+                      }}
+                      className="luma-surface-tile py-2 px-3 rounded-xl text-amber-400 text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
+                    >
+                      <RotateCcwIcon className="w-3.5 h-3.5" />
+                      <span>Сброс дня</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Collapsible Warmup Card */}
+              {showWarmup && hasWarmup && dayObj.warmup && (
+                <div className="animate-cascade slate-card rounded-2xl p-4 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="luma-title text-xs font-semibold">Разминка</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowWarmup(false)}
+                      className="text-xs text-[#8b9490] hover:text-white"
+                    >
+                      Скрыть
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dayObj.warmup.map((wLine, wIdx) => (
+                      <span
+                        key={wIdx}
+                        className="luma-surface-tile px-3 py-1.5 rounded-xl text-xs"
+                      >
+                        {wLine}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* ================= LUMA STACKED EXERCISE CARDS (Select Ticket style) ================= */}
+            <div
+              className="animate-cascade"
+              style={{ animationDelay: '60ms' }}
+              onTouchStart={handleWorkoutTouchStart}
+              onTouchEnd={handleWorkoutTouchEnd}
+            >
+              <div
+                key={`${isFreestyleMode ? 'free' : activeProgram.id}-${weekObj.week}-${selectedDayIdx}`}
+                className={dayTransitionDir === 'next' ? 'animate-day-next' : 'animate-day-prev'}
+              >
+                <div className="space-y-3">
+                  {computedDayItems.length === 0 && (
+                    <div className="py-10 px-6 text-center flex flex-col items-center">
+                      <div className="w-11 h-11 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-3">
+                        <DumbbellIcon className="w-5 h-5" />
+                      </div>
+                      <div className="text-sm font-semibold text-slate-100">Тренировка пока пуста</div>
+                      <p className="text-xs text-slate-400 mt-1 max-w-[240px]">
+                        Добавь первое упражнение, чтобы начать считать подходы и тоннаж.
+                      </p>
+                      {isFreestyleMode && (
+                        <button
+                          onClick={() => setIsFreestyleBuilderOpen(true)}
+                          className="mt-4 px-4 py-2.5 rounded-xl bg-emerald-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 active:scale-95 transition-transform"
+                        >
+                          <PlusIcon className="w-3.5 h-3.5" />
+                          <span>Добавить упражнение</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {computedDayItems.map((item, idx) => {
+                    const isCurrentItem = nextPendingSet?.itemIdx === idx;
+                    const isEditingThis = editingItemIdx === idx;
+                    const isMenuOpen = openMenuIdx === idx;
+                    const itemCollapseKey = `${currentDayStorageKey}-${item.extraId || idx}`;
+                    const allBlocksDone =
+                      item.computedBlocks.length > 0 &&
+                      item.computedBlocks.every((b) =>
+                        Array.from({ length: b.sets }).every((_, sIdx) => Boolean(completedSets[`${b.blockKey}-s${sIdx}`]))
+                      );
+
+                    const totalItemSets = item.computedBlocks.reduce((acc, b) => acc + b.sets, 0);
+                    const itemTonnage = Math.round(
+                      item.computedBlocks.reduce(
+                        (acc, b) => acc + (b.weightKg ? b.weightKg * b.reps * b.sets : 0),
+                        0
+                      )
+                    );
+
+                    // Auto-collapse completed exercise into 1 sleek line
+                    if (allBlocksDone && !expandedDoneItems[itemCollapseKey] && !isEditingThis) {
+                      return (
+                        <button
+                          key={item.extraId || idx}
+                          onClick={() => {
+                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                            setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: true }));
+                          }}
+                          className="w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.08] transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-5 h-5 rounded-full bg-emerald-400/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+                              <CheckIcon className="w-3 h-3" />
+                            </span>
+                            <span className="text-xs font-medium text-slate-400 line-through truncate">
+                              {idx + 1}. {item.name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] text-slate-500">
+                            <span>
+                              {totalItemSets} подх.{itemTonnage > 0 ? ` · ${itemTonnage} кг` : ''}
+                            </span>
+                            <ChevronDownIcon className="w-3.5 h-3.5" />
+                          </div>
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={item.extraId || idx}
+                        className={`slate-card rounded-[20px] p-4 transition-all duration-200 ${
+                          isCurrentItem
+                            ? 'ic-active-exercise'
+                            : !allBlocksDone && nextPendingSet
+                            ? 'opacity-85 hover:opacity-100'
+                            : 'opacity-100'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            {isEditingThis ? (
+                              <input
+                                type="text"
+                                value={item.name}
+                                onChange={(e) =>
+                                  handleUpdateItemOverride(idx, item.isExtra, item.extraId, {
+                                    name: e.target.value,
+                                  })
+                                }
+                                className="w-full slate-well rounded-xl px-2.5 py-1.5 text-sm font-semibold text-sky-200 focus:outline-none"
+                              />
+                            ) : (
+                              <div className="flex items-baseline gap-2 flex-wrap">
+                                <span className="text-[16px] font-semibold tracking-[-0.02em] luma-title leading-snug">
+                                  {item.name}
+                                </span>
+                                {!item.isBase && item.rememberedWeight && (
+                                  <span className="px-2 py-0.5 text-[10px] font-mono rounded-full bg-emerald-500/10 text-emerald-400">
+                                    прошл. {item.rememberedWeight} кг
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {item.note && !isEditingThis && (
+                              <p className="text-[12px] luma-muted mt-0.5 leading-snug">{item.note}</p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {allBlocksDone && (
+                              <button
+                                onClick={() => {
+                                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                  setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: false }));
+                                }}
+                                className="px-2 h-8 rounded-lg bg-slate-900/80 text-[10px] font-mono text-emerald-300"
+                              >
+                                Свернуть
+                              </button>
+                            )}
+                            {isEditingThis ? (
+                              <button
+                                onClick={() => {
+                                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                  setEditingItemIdx(null);
+                                }}
+                                className="px-2.5 h-8 rounded-lg bg-sky-400 text-slate-950 text-xs font-bold flex items-center gap-1 active:scale-90"
+                              >
+                                <CheckIcon className="w-3.5 h-3.5" />
+                                <span>Готово</span>
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                  setOpenMenuIdx(isMenuOpen ? null : idx);
+                                }}
+                                className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-colors ${
+                                  isMenuOpen
+                                    ? 'luma-surface-tile-active'
+                                    : 'luma-muted hover:opacity-100 hover:bg-white/[0.06]'
+                                }`}
+                                title="Действия"
+                              >
+                                <MoreHorizontalIcon className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Compact ••• Action Strip */}
+                        {isMenuOpen && !isEditingThis && (
+                          <div className="mt-2.5 p-1.5 rounded-xl bg-slate-950/85 border border-slate-400/15 flex items-center flex-wrap gap-1.5 animate-cascade">
+                            <button
+                              onClick={() => {
+                                setOpenMenuIdx(null);
+                                setEditingItemIdx(idx);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-100 text-[11px] font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <PencilIcon className="w-3.5 h-3.5 text-sky-300" />
+                              <span>Изменить</span>
+                            </button>
+                            <button
+                              onClick={() => {
+                                setOpenMenuIdx(null);
+                                const firstB = item.computedBlocks[0];
+                                openHudRecorder({
+                                  exerciseName: item.name,
+                                  weightKg: firstB?.weightKg ?? null,
+                                  reps: firstB?.reps || 1,
+                                  setNumber: 1,
+                                  effectivePct: firstB?.effectivePct || 0,
+                                });
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-rose-200 text-[11px] font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <VideoIcon className="w-3.5 h-3.5" />
+                              <span>HUD-видео</span>
+                            </button>
+                            {item.computedBlocks.some((b) => b.weightKg && b.weightKg >= 20) && (
+                              <button
+                                onClick={() => {
+                                  setOpenMenuIdx(null);
+                                  const wBlock = item.computedBlocks.find((b) => b.weightKg && b.weightKg >= 20);
+                                  if (wBlock && wBlock.weightKg) {
+                                    setActivePlateTarget({
+                                      weight: wBlock.weightKg,
+                                      barbell: wBlock.barbellWeight || 20,
+                                      title: `${item.name} · ${wBlock.effectivePct > 0 ? `${wBlock.effectivePct}% × ` : ''}${wBlock.reps} повт.`,
+                                    });
+                                    setIsBarbellSheetOpen(true);
+                                  }
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-sky-300 text-[11px] font-semibold inline-flex items-center gap-1.5"
+                              >
+                                <Cube3DIcon className="w-3.5 h-3.5" />
+                                <span>3D гриф</span>
+                              </button>
+                            )}
+                            {item.isExtra && item.extraId && (
+                              <button
+                                onClick={() => {
+                                  setOpenMenuIdx(null);
+                                  handleRemoveExtraExercise(item.extraId!);
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[11px] font-semibold inline-flex items-center gap-1.5 ml-auto"
+                              >
+                                <TrashIcon className="w-3.5 h-3.5" />
+                                <span>Удалить</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="mt-3.5 space-y-3">
+                          {item.computedBlocks.map((b, bIdx) => (
+                            <div
+                              key={bIdx}
+                              className={bIdx > 0 ? 'pt-3 border-t border-white/[0.07]' : ''}
+                            >
+                              {(item.computedBlocks.length > 1 || b.effectivePct > 0) && (
+                                <div className="flex items-center justify-between gap-2 mb-2 px-1">
+                                  <span className="luma-muted font-mono text-[11px]">
+                                    {b.effectivePct > 0
+                                      ? `${b.effectivePct}%${item.oneRepMax ? ` от ${item.oneRepMax} кг` : ''}`
+                                      : `Блок ${bIdx + 1}`}
+                                  </span>
+                                  {b.weightKg && b.weightKg >= 20 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                        setActivePlateTarget({
+                                          weight: b.weightKg!,
+                                          barbell: b.barbellWeight || 20,
+                                          title: `${item.name} · ${b.effectivePct > 0 ? `${b.effectivePct}% × ` : ''}${b.reps} повт.`,
+                                        });
+                                        setIsBarbellSheetOpen(true);
+                                      }}
+                                      className="luma-muted hover:opacity-100 text-[11px] font-medium inline-flex items-center gap-1 transition-opacity"
+                                    >
+                                      <Cube3DIcon className="w-3 h-3" />
+                                      <span>Блины и 3D</span>
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+
+                              {isEditingThis && (
+                                <div
+                                  className="grid grid-cols-3 gap-2 mb-2.5 p-2.5 rounded-xl slate-well"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <div>
+                                    <span className="text-[10px] luma-muted block">Вес (кг)</span>
+                                    <input
+                                      type="number"
+                                      step="2.5"
+                                      value={b.weightKg ?? ''}
+                                      placeholder="0"
+                                      onChange={(e) => {
+                                        const v = parseFloat(e.target.value);
+                                        handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
+                                          weightKg: Number.isNaN(v) || v <= 0 ? null : v,
+                                        });
+                                      }}
+                                      className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                                    />
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] luma-muted block">Повторы</span>
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      value={b.reps}
+                                      onChange={(e) =>
+                                        handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
+                                          reps: parseInt(e.target.value, 10) || 1,
+                                        })
+                                      }
+                                      className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                                    />
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] luma-muted block">Подходы</span>
+                                    <div className="flex items-center gap-1.5 mt-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
+                                            sets: b.sets - 1,
+                                          })
+                                        }
+                                        className="w-6 h-6 rounded-lg luma-surface-tile font-mono text-xs font-bold"
+                                      >
+                                        -
+                                      </button>
+                                      <span className="font-mono text-xs font-bold luma-title">{b.sets}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
+                                            sets: b.sets + 1,
+                                          })
+                                        }
+                                        className="w-6 h-6 rounded-lg luma-surface-tile font-mono text-xs font-bold"
+                                      >
+                                        +
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Surgical Native iOS Set Table (Zero Empty Canyon) */}
+                              <div className="space-y-1.5">
+                                <div className="grid grid-cols-[26px_1fr_1fr_40px] items-center gap-2 px-1 pb-0.5 text-[10px] font-medium uppercase tracking-[0.06em] luma-muted">
+                                  <span className="text-center">Сет</span>
+                                  <span className="text-center">Вес</span>
+                                  <span className="text-center">Повторы</span>
+                                  <span className="text-center">✓</span>
+                                </div>
+
+                                {Array.from({ length: b.sets }).map((_, sIdx) => {
+                                  const setKey = `${b.blockKey}-s${sIdx}`;
+                                  const done = Boolean(completedSets[setKey]);
+                                  const isNextFocus = nextPendingSet?.setKey === setKey;
+                                  const showBurst = recentBurstSetKey === setKey;
+                                  return (
+                                    <div
+                                      key={sIdx}
+                                      className={`native-set-row relative grid grid-cols-[26px_1fr_1fr_40px] items-center gap-2 px-1 py-1 rounded-xl transition-colors ${
+                                        done
+                                          ? 'native-set-row-done'
+                                          : isNextFocus
+                                          ? 'native-set-row-next'
+                                          : ''
+                                      }`}
+                                    >
+                                      {/* Set index */}
+                                      <span
+                                        className={`text-center font-mono tabular text-xs font-medium ${
+                                          done ? 'text-emerald-400' : isNextFocus ? 'luma-title' : 'luma-muted'
+                                        }`}
+                                      >
+                                        {sIdx + 1}
+                                      </span>
+
+                                      {/* Tactile Weight Cell */}
+                                      {b.weightKg && b.weightKg >= 20 ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                            setActivePlateTarget({
+                                              weight: b.weightKg!,
+                                              barbell: b.barbellWeight || 20,
+                                              title: `${item.name} · Подход #${sIdx + 1}`,
+                                            });
+                                            setIsBarbellSheetOpen(true);
+                                          }}
+                                          className="native-cell-pill h-9 px-3 rounded-[10px] flex items-center justify-center gap-1 font-mono tabular text-[14px] font-semibold luma-title active:scale-[0.97] transition-all"
+                                          title="Открыть раскладку блинов и 3D"
+                                        >
+                                          <AnimatedNumber value={b.weightKg} />
+                                          <span className="text-[11px] font-normal luma-muted">кг</span>
+                                        </button>
+                                      ) : (
+                                        <div className="native-cell-pill h-9 px-3 rounded-[10px] flex items-center justify-center font-mono tabular text-xs luma-muted">
+                                          {b.weightKg ? `${b.weightKg} кг` : 'Свой вес'}
+                                        </div>
+                                      )}
+
+                                      {/* Tactile Reps Cell */}
+                                      <div className="native-cell-pill h-9 px-3 rounded-[10px] flex items-center justify-center font-mono tabular text-[14px] font-semibold luma-title">
+                                        {b.reps}
+                                      </div>
+
+                                      {/* Checkmark Button */}
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleSet(setKey, item.isBase, b.effectivePct)}
+                                        className={`native-check-btn relative mx-auto w-9 h-9 rounded-[10px] flex items-center justify-center transition-all active:scale-90 ${
+                                          done
+                                            ? 'is-done'
+                                            : isNextFocus
+                                            ? 'is-next'
+                                            : 'is-idle'
+                                        }`}
+                                        aria-label={`Отметить подход ${sIdx + 1}`}
+                                      >
+                                        {showBurst && <span className="set-shockwave" />}
+                                        <CheckIcon className="w-4 h-4 relative z-10" />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                    handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
+                                      sets: b.sets + 1,
+                                    });
+                                  }}
+                                  className="native-add-set-btn w-full mt-1.5 h-8 rounded-[10px] text-[11px] font-medium flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                                >
+                                  <PlusIcon className="w-3.5 h-3.5" />
+                                  <span>Добавить подход</span>
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {!isFreestyleMode && (
+                    <div className="p-4">
+                      {isAddingExtraEx ? (
+                        <div className="p-3 rounded-2xl slate-well space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-sky-300">+ Упражнение на сегодня</span>
+                            <button
+                              onClick={() => setIsAddingExtraEx(false)}
+                              className="text-[11px] text-slate-400"
+                            >
+                              Отмена
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Напр. Разгибания на трицепс"
+                            value={extraExName}
+                            onChange={(e) => setExtraExName(e.target.value)}
+                            className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
+                          />
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
+                              <span className="text-[10px] text-slate-400 block">Вес (кг)</span>
+                              <input
+                                type="number"
+                                step="2.5"
+                                placeholder="0"
+                                value={extraExWeight}
+                                onChange={(e) => setExtraExWeight(e.target.value)}
+                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                              />
+                            </div>
+                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
+                              <span className="text-[10px] text-slate-400 block">Повторы</span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={extraExReps}
+                                onChange={(e) => setExtraExReps(parseInt(e.target.value, 10) || 1)}
+                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                              />
+                            </div>
+                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
+                              <span className="text-[10px] text-slate-400 block">Подходы</span>
+                              <input
+                                type="number"
+                                min="1"
+                                max="12"
+                                value={extraExSets}
+                                onChange={(e) => setExtraExSets(parseInt(e.target.value, 10) || 1)}
+                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                          <button
+                            onClick={handleAddExtraExerciseToday}
+                            className="w-full py-2.5 rounded-xl bg-sky-400 text-slate-950 text-xs font-extrabold active:scale-95"
+                          >
+                            Добавить в сегодняшний день
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                            setIsAddingExtraEx(true);
+                          }}
+                          className="w-full py-2.5 rounded-xl border border-dashed border-slate-400/20 hover:border-sky-400/40 text-xs font-semibold text-slate-400 hover:text-sky-300 flex items-center justify-center gap-1.5 transition-colors active:scale-95"
+                        >
+                          <PlusIcon className="w-3.5 h-3.5" />
+                          <span>Добавить упражнение на сегодня</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+  );
+};

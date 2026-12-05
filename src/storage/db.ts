@@ -1,9 +1,9 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import {
+  BUILT_IN_PROGRAM_IDS,
   DEFAULT_EXERCISES,
   DEFAULT_MEAL_TEMPLATES,
-  DEFAULT_PROGRAMS,
-} from '../data/programs';
+} from '../data/defaults';
 import {
   ExerciseConfig,
   FullBackupPayload,
@@ -92,10 +92,20 @@ function readLegacyJson<T>(keys: string[]): T | null {
   return null;
 }
 
-export function mergeBuiltInPrograms(stored: TrainingProgram[]): TrainingProgram[] {
+async function loadDefaultPrograms(): Promise<TrainingProgram[]> {
+  const mod = await import('../data/programs');
+  return mod.DEFAULT_PROGRAMS;
+}
+
+export async function mergeBuiltInPrograms(stored: TrainingProgram[]): Promise<TrainingProgram[]> {
   const existingIds = new Set(stored.map((p) => p.id));
+  const missingAny = BUILT_IN_PROGRAM_IDS.some((id) => !existingIds.has(id));
+  if (!missingAny && stored.length > 0) {
+    return stored;
+  }
+  const defaultPrograms = await loadDefaultPrograms();
   const merged = [...stored];
-  for (const bp of DEFAULT_PROGRAMS) {
+  for (const bp of defaultPrograms) {
     if (!existingIds.has(bp.id)) {
       merged.push(bp);
     }
@@ -134,8 +144,8 @@ export async function hydrateFromIndexedDB(): Promise<HydratedStore> {
       'ironcore_v5_session',
     ]);
 
-    const initialPrograms = mergeBuiltInPrograms(
-      Array.isArray(legacyPrograms) && legacyPrograms.length > 0 ? legacyPrograms : DEFAULT_PROGRAMS
+    const initialPrograms = await mergeBuiltInPrograms(
+      Array.isArray(legacyPrograms) && legacyPrograms.length > 0 ? legacyPrograms : []
     );
     const initialExercises =
       Array.isArray(legacyExercises) && legacyExercises.length > 0 ? legacyExercises : DEFAULT_EXERCISES;
@@ -220,8 +230,8 @@ export async function hydrateFromIndexedDB(): Promise<HydratedStore> {
     await db.put('kv', syncedMeals, 'mealTemplates');
   }
 
-  const programs = mergeBuiltInPrograms(
-    Array.isArray(rawPrograms) && rawPrograms.length > 0 ? rawPrograms : DEFAULT_PROGRAMS
+  const programs = await mergeBuiltInPrograms(
+    Array.isArray(rawPrograms) && rawPrograms.length > 0 ? rawPrograms : []
   );
   if (rawPrograms && programs.length !== rawPrograms.length) {
     await db.put('kv', programs, 'programs');
