@@ -2094,7 +2094,7 @@ body {
 .ic-wow-ruler-fill {
   background: var(--ic-ink);
   transform-origin: left center;
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: none;
   will-change: transform;
 }
 
@@ -2199,4 +2199,119 @@ body {
 
 .ic-app-shell .slate-card {
   contain: layout style;
+}
+
+
+/* ================= 18. 120HZ PROMOTION FLUIDITY, DUAL SHOCKWAVE & SPECULAR GLINT ================= */
+/* Second staggered shockwave ring on kinetic impact */
+.ic-impact-ring-2 {
+  width: 245px;
+  height: 245px;
+  border-color: rgba(200, 245, 80, 0.32);
+  animation-delay: 0.07s;
+  animation-duration: 0.66s;
+}
+
+/* iOS-safe specular light glint sweeping across IRON CORE wordmark (no background-clip:text) */
+@keyframes icWordmarkGlintSweep {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.ic-wordmark-glint {
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+  animation: icWordmarkGlintSweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.34s forwards;
+  will-change: transform, opacity;
+}
+
+[data-theme="luma-light"] .ic-wordmark-glint {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+}
+
+/* 120Hz Crisp Tab Transitions (pure GPU translate3d + opacity, zero blur) */
+@keyframes icTabSlideRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes icTabSlideLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ic-tab-from-right {
+  animation: icTabSlideRight 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ic-tab-from-left {
+  animation: icTabSlideLeft 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Refined iOS Tactile Press Physics (fast attack, spring release) */
+.ic-tactile {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.ic-tactile:active {
+  transform: scale(0.972);
+  transition-duration: 0.08s;
+}
+
+/* Smooth GPU-only stage reveal behind parting shutters */
+@keyframes icStageRevealSmooth {
+  0% {
+    transform: scale(0.988);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.ic-stage-reveal {
+  animation: icStageRevealSmooth 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ic-wordmark-glint,
+  .ic-tab-from-right,
+  .ic-tab-from-left,
+  .ic-stage-reveal {
+    animation: none !important;
+  }
 }

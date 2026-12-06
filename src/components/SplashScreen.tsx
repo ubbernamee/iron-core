@@ -20,7 +20,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
   const [phase, setPhase] = useState<'enter' | 'exit' | 'done'>('enter');
   const [minBeatPassed, setMinBeatPassed] = useState(false);
   const [impactFired, setImpactFired] = useState(false);
-  const [bootPct, setBootPct] = useState<number>(12);
+  const [bootPct, setBootPct] = useState<number>(0);
 
   const [isWarmStart] = useState<boolean>(() => {
     try {
@@ -33,6 +33,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
     }
   });
 
+  // Smooth 60/120fps requestAnimationFrame boot curve + synchronized kinetic impact
   useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -40,33 +41,42 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
 
     if (prefersReduced) {
       setBootPct(100);
-      const t = window.setTimeout(() => setMinBeatPassed(true), 120);
+      const t = window.setTimeout(() => setMinBeatPassed(true), 100);
       return () => window.clearTimeout(t);
     }
 
-    const midDelay = isWarmStart ? 90 : 180;
-    const impactDelay = isWarmStart ? 140 : 310;
-    const highDelay = isWarmStart ? 230 : 560;
-    const minDelay = isWarmStart ? 380 : 920;
+    const totalMs = isWarmStart ? 360 : 880;
+    const impactMs = isWarmStart ? 130 : 300;
+    const startTime = performance.now();
+    let impactTriggered = false;
+    let rafId = 0;
 
-    const tMid = window.setTimeout(() => setBootPct(48), midDelay);
-    const tImpact = window.setTimeout(() => {
-      setImpactFired(true);
-      setBootPct(84);
-      NativeiOSBridge.haptic('medium', hapticsEnabled);
-      if (soundEnabled) {
-        NativeiOSBridge.playPlateClank(true, 0.88);
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / totalMs);
+      // Smooth ease-out-cubic curve so the counter & ruler glide at 120Hz without jumps
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setBootPct(Math.round(eased * 100));
+
+      if (!impactTriggered && elapsed >= impactMs) {
+        impactTriggered = true;
+        setImpactFired(true);
+        NativeiOSBridge.haptic('medium', hapticsEnabled);
+        if (soundEnabled) {
+          NativeiOSBridge.playPlateClank(true, 0.88);
+        }
       }
-    }, impactDelay);
-    const tHigh = window.setTimeout(() => setBootPct(100), highDelay);
-    const tMin = window.setTimeout(() => setMinBeatPassed(true), minDelay);
 
-    return () => {
-      window.clearTimeout(tMid);
-      window.clearTimeout(tImpact);
-      window.clearTimeout(tHigh);
-      window.clearTimeout(tMin);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        setBootPct(100);
+        setMinBeatPassed(true);
+      }
     };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
   }, [isWarmStart, hapticsEnabled, soundEnabled]);
 
   useEffect(() => {
@@ -75,7 +85,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
     NativeiOSBridge.haptic('light', hapticsEnabled);
     onExitStart?.();
     setPhase('exit');
-    const exitMs = isWarmStart ? 340 : 480;
+    const exitMs = isWarmStart ? 320 : 440;
     const t = window.setTimeout(() => setPhase('done'), exitMs);
     return () => window.clearTimeout(t);
   }, [isReady, minBeatPassed, phase, hapticsEnabled, onExitStart, isWarmStart]);
@@ -91,21 +101,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
         isWarmStart ? 'ic-wow-warm' : ''
       } ${isExiting ? 'is-exiting pointer-events-none' : ''}`}
     >
-      {/* Top & Bottom Mechanical Titanium Shutters (percentage height = immune to iOS Safari vh bugs) */}
+      {/* Top & Bottom Mechanical Titanium Shutters */}
       <div className="ic-shutter-panel ic-shutter-top" />
       <div className="ic-shutter-panel ic-shutter-bottom" />
 
-      {/* Center Horizontal Razor Seam Flash */}
+      {/* Center Horizontal Razor Seam Flash right as shutters unlock */}
       <div className="ic-shutter-seam pointer-events-none" />
 
       {/* Studio Spotlight Beam */}
       <div className="ic-wow-spotlight pointer-events-none" />
 
-      {/* Top-Right Boot Counter (Safe-Area Aware) */}
-      <div className="ic-wow-telemetry pointer-events-none absolute top-[max(1.1rem,env(safe-area-inset-top))] right-5 z-20 flex items-center gap-2 font-mono tabular text-[10px] tracking-[0.14em] uppercase">
-        <span className="inline-flex items-baseline text-[11px] font-semibold opacity-85 min-w-[36px] justify-end">
+      {/* Top-Right Crisp Boot Counter (Safe-Area Aware) */}
+      <div className="ic-wow-telemetry pointer-events-none absolute top-[max(1.1rem,env(safe-area-inset-top))] right-5 z-20 flex items-center font-mono tabular text-[11px] tracking-[0.12em]">
+        <span className="inline-flex items-baseline font-semibold opacity-85 min-w-[38px] justify-end">
           {bootPct}
-          <span className="opacity-55 ml-0.5">%</span>
+          <span className="opacity-50 ml-0.5">%</span>
         </span>
       </div>
 
@@ -116,14 +126,19 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
             impactFired ? 'ic-impact-jolt' : ''
           }`}
         >
-          {/* GPU-only 1px Impact Shockwave Ring */}
-          {impactFired && <div className="ic-impact-ring pointer-events-none" />}
+          {/* Dual GPU-only 1px Kinetic Impact Shockwave Rings */}
+          {impactFired && (
+            <>
+              <div className="ic-impact-ring pointer-events-none" />
+              <div className="ic-impact-ring ic-impact-ring-2 pointer-events-none" />
+            </>
+          )}
 
-          {/* iOS-Safe Hardware-Accelerated Wrapper for Emblem Unfold */}
+          {/* iOS-Safe Hardware-Accelerated Barbell Emblem */}
           <div className="ic-emblem-stage mb-5 flex items-center justify-center">
             <div className="ic-wow-emblem-wrap">
               <svg
-                width="66"
+                width="68"
                 height="30"
                 viewBox="0 0 66 30"
                 fill="none"
@@ -146,14 +161,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
             </div>
           </div>
 
-          {/* Staggered Wordmark */}
-          <div className="overflow-hidden py-1">
+          {/* Crisp Wordmark with iOS-Safe Specular Light Glint */}
+          <div className="relative overflow-hidden py-1 px-2">
             <div className="ic-splash-wordmark inline-flex items-center text-[26px] sm:text-[31px] font-semibold leading-none">
               {WORDMARK_LETTERS.map((ch, idx) => (
                 <span
                   key={idx}
                   style={{
-                    animationDelay: `${(isWarmStart ? 40 : 120) + idx * (isWarmStart ? 12 : 24)}ms`,
+                    animationDelay: `${(isWarmStart ? 30 : 100) + idx * (isWarmStart ? 10 : 22)}ms`,
                   }}
                   className="ic-splash-char inline-block"
                 >
@@ -161,13 +176,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
                 </span>
               ))}
             </div>
+            <div className="ic-wordmark-glint pointer-events-none" />
           </div>
 
-          {/* Calibrated Precision Ruler */}
+          {/* Calibrated Precision Ruler driven smoothly by rAF bootPct */}
           <div className="mt-5 w-48 flex flex-col items-center">
             <div className="ic-wow-ruler relative w-36 h-[5px] rounded-full overflow-hidden">
               <div
-                style={{ transform: `scaleX(${Math.max(0.08, bootPct / 100)})` }}
+                style={{ transform: `scaleX(${Math.max(0.04, bootPct / 100)})` }}
                 className="ic-wow-ruler-fill h-full w-full rounded-full"
               />
             </div>
