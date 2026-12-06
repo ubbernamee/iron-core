@@ -1,67 +1,55 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 
 interface AnimatedNumberProps {
   value: number;
   decimals?: number;
 }
 
-function formatNum(val: number, target: number, decimals: number): string {
-  if (decimals > 0) return String(Number(val.toFixed(decimals)));
-  const isHalf = Math.abs(target % 1) > 0.01;
-  if (isHalf) return String(Math.round(val * 4) / 4);
-  return String(Math.round(val));
+const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+function formatOdometer(val: number, decimals: number): string {
+  const safe = Number.isFinite(val) ? val : 0;
+  if (decimals > 0) return Number(safe.toFixed(decimals)).toString();
+  const isHalf = Math.abs(safe % 1) > 0.01;
+  if (isHalf) return String(Math.round(safe * 4) / 4);
+  return String(Math.round(safe));
 }
 
 export const AnimatedNumber: React.FC<AnimatedNumberProps> = React.memo(({ value, decimals = 0 }) => {
-  const numericTarget = Number(value) || 0;
-  const spanRef = useRef<HTMLSpanElement | null>(null);
-  const prevValRef = useRef<number>(numericTarget);
+  const formatted = formatOdometer(Number(value) || 0, decimals);
+  const chars = formatted.split('');
 
-  useEffect(() => {
-    const el = spanRef.current;
-    const startVal = prevValRef.current;
-    const endVal = numericTarget;
-
-    if (!el || Math.abs(endVal - startVal) < 0.01) {
-      if (el) el.textContent = formatNum(endVal, endVal, decimals);
-      prevValRef.current = endVal;
-      return;
-    }
-
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReduced) {
-      el.textContent = formatNum(endVal, endVal, decimals);
-      prevValRef.current = endVal;
-      return;
-    }
-
-    const duration = 260;
-    const startTime = performance.now();
-    let frameId = 0;
-
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - startTime) / duration);
-      const easeOut = 1 - Math.pow(1 - t, 3);
-      const current = startVal + (endVal - startVal) * easeOut;
-      if (spanRef.current) {
-        spanRef.current.textContent = formatNum(current, endVal, decimals);
-      }
-      if (t < 1) {
-        frameId = requestAnimationFrame(tick);
-      } else {
-        if (spanRef.current) {
-          spanRef.current.textContent = formatNum(endVal, endVal, decimals);
+  return (
+    <span className="ic-odometer inline-flex items-baseline tabular-nums" aria-label={formatted}>
+      {chars.map((ch, idx) => {
+        const digit = ch >= '0' && ch <= '9' ? Number(ch) : -1;
+        // Anchor key from right so adding/removing leading digits keeps lower places rolling smoothly
+        const placeKey = `p-${chars.length - idx}`;
+        if (digit === -1) {
+          return (
+            <span key={placeKey} className="inline-block">
+              {ch}
+            </span>
+          );
         }
-        prevValRef.current = endVal;
-      }
-    };
-
-    frameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameId);
-  }, [numericTarget, decimals]);
-
-  return <span ref={spanRef}>{formatNum(numericTarget, numericTarget, decimals)}</span>;
+        return (
+          <span
+            key={placeKey}
+            className="ic-odometer-col relative inline-block overflow-hidden align-bottom h-[1.15em] leading-[1.15em]"
+          >
+            <span
+              style={{ transform: `translate3d(0, ${-digit * 10}%, 0)` }}
+              className="ic-odometer-strip flex flex-col will-change-transform"
+            >
+              {DIGITS.map((d) => (
+                <span key={d} className="block h-[1.15em] leading-[1.15em] text-center">
+                  {d}
+                </span>
+              ))}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
 });

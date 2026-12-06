@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CameraIcon,
   CartIcon,
+  CloseIcon,
   HeartIcon,
   PlayIcon,
   PlusIcon,
@@ -9,7 +10,7 @@ import {
 } from '../../components/Icons';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { IOSSettings, MealTemplate } from '../../types';
-import { RECIPE_CATEGORIES, type RecipeSortMode } from '../../utils/appHelpers';
+import { type RecipeSortMode } from '../../utils/appHelpers';
 
 export interface RecipesTabProps {
   recipeSearch: string;
@@ -32,6 +33,46 @@ export interface RecipesTabProps {
   showToast: (msg: string, ms?: number) => void;
 }
 
+const CATEGORIES = ['Все', 'Завтрак', 'Обед', 'Ужин', 'Перекус', 'Десерт'];
+
+const EDITORIAL_COLLECTIONS = [
+  {
+    id: 'high-protein',
+    eyebrow: '30+ г белка',
+    title: 'Высокобелковые',
+    apply: (setCat: (c: string) => void, setSort: (s: RecipeSortMode) => void) => {
+      setCat('Все');
+      setSort('protein');
+    },
+  },
+  {
+    id: 'light-cut',
+    eyebrow: 'До 420 ккал',
+    title: 'Лёгкий ужин',
+    apply: (setCat: (c: string) => void, setSort: (s: RecipeSortMode) => void) => {
+      setCat('Все');
+      setSort('light');
+    },
+  },
+  {
+    id: 'power-breakfast',
+    eyebrow: 'Утро',
+    title: 'Завтраки',
+    apply: (setCat: (c: string) => void, setSort: (s: RecipeSortMode) => void) => {
+      setCat('Завтрак');
+      setSort('default');
+    },
+  },
+];
+
+type CalorieBucket = 'all' | 'under300' | '300to450' | 'over450';
+
+const CALORIE_BUCKETS: { id: CalorieBucket; range: string; unit: string }[] = [
+  { id: 'under300', range: '≤ 300', unit: 'ккал' },
+  { id: '300to450', range: '300–450', unit: 'ккал' },
+  { id: 'over450', range: '450+', unit: 'ккал' },
+];
+
 export const RecipesTab: React.FC<RecipesTabProps> = ({
   recipeSearch,
   setRecipeSearch,
@@ -53,241 +94,347 @@ export const RecipesTab: React.FC<RecipesTabProps> = ({
   showToast,
 }) => {
   const foodPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const [calorieBucket, setCalorieBucket] = useState<CalorieBucket>('all');
+
+  const isFavoritesTab = recipeCategory === 'Избранное';
+
+  const visibleRecipes = useMemo(() => {
+    if (calorieBucket === 'all') return filteredRecipes;
+    return filteredRecipes.filter((m) => {
+      if (calorieBucket === 'under300') return m.kcal <= 300;
+      if (calorieBucket === '300to450') return m.kcal > 300 && m.kcal <= 450;
+      return m.kcal > 450;
+    });
+  }, [filteredRecipes, calorieBucket]);
 
   return (
-          <div className="mt-1 space-y-3.5">
-            {/* Search & Action Header */}
-            <div
-              className="animate-cascade slate-card rounded-[20px] p-3.5 space-y-3"
-              style={{ animationDelay: '35ms' }}
-            >
-              <div className="flex items-center gap-2">
-                <div className="flex-1 relative flex items-center slate-well rounded-xl px-3 py-2">
-                  <SearchIcon className="w-4 h-4 text-slate-400 shrink-0 mr-2" />
-                  <input
-                    type="text"
-                    placeholder="Поиск рецепта или ингредиента..."
-                    value={recipeSearch}
-                    onChange={(e) => setRecipeSearch(e.target.value)}
-                    className="w-full bg-transparent text-xs text-slate-50 placeholder:text-slate-500 focus:outline-none"
-                  />
-                  {recipeSearch && (
-                    <button
-                      onClick={() => setRecipeSearch('')}
-                      className="text-slate-400 hover:text-white font-mono text-xs px-1"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
+    <div className="max-w-3xl mx-auto mt-1 space-y-5">
+      {/* Top Bar: Обзор / Избранные + Свой */}
+      <div className="flex items-center justify-between gap-3 px-1 border-b border-white/[0.06]">
+        <div className="flex items-center gap-6">
+          <button
+            type="button"
+            onClick={() => {
+              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+              if (isFavoritesTab) setRecipeCategory('Все');
+            }}
+            className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              !isFavoritesTab
+                ? 'border-[var(--ic-ink)] luma-title'
+                : 'border-transparent luma-muted hover:opacity-100'
+            }`}
+          >
+            Обзор
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+              setRecipeCategory('Избранное');
+            }}
+            className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+              isFavoritesTab
+                ? 'border-[var(--ic-ink)] luma-title'
+                : 'border-transparent luma-muted hover:opacity-100'
+            }`}
+          >
+            <span>Избранные</span>
+            {favoriteRecipes.length > 0 && (
+              <span className="font-mono tabular text-[10px] luma-muted">
+                {favoriteRecipes.length}
+              </span>
+            )}
+          </button>
+        </div>
 
-                <input
-                  ref={foodPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => void handleFoodPhotoUpload(e.target.files?.[0])}
-                />
+        <button
+          type="button"
+          onClick={() => {
+            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+            setIsAddRecipeSheetOpen(true);
+          }}
+          className="mb-2 luma-primary-btn h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1 active:scale-95 transition-transform"
+        >
+          <PlusIcon className="w-3.5 h-3.5" />
+          <span>Свой</span>
+        </button>
+      </div>
+
+      {/* Native iOS Search Field with Embedded Photo Scanner */}
+      <div className="flex items-center gap-2 slate-card rounded-2xl px-3.5 h-11">
+        <SearchIcon className="w-4 h-4 luma-muted shrink-0" />
+        <input
+          type="text"
+          placeholder="Поиск рецепта или продукта..."
+          value={recipeSearch}
+          onChange={(e) => setRecipeSearch(e.target.value)}
+          className="w-full bg-transparent text-xs luma-title placeholder:opacity-50 focus:outline-none"
+        />
+        {recipeSearch && (
+          <button
+            type="button"
+            onClick={() => setRecipeSearch('')}
+            aria-label="Очистить"
+            className="w-6 h-6 rounded-full hover:bg-white/10 luma-muted flex items-center justify-center"
+          >
+            <CloseIcon className="w-3 h-3" />
+          </button>
+        )}
+        <input
+          ref={foodPhotoInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => void handleFoodPhotoUpload(e.target.files?.[0])}
+        />
+        <button
+          type="button"
+          disabled={aiFoodLoading}
+          onClick={() => {
+            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+            foodPhotoInputRef.current?.click();
+          }}
+          className="h-7 px-2.5 rounded-lg luma-surface-tile text-[11px] font-medium inline-flex items-center gap-1 shrink-0 active:scale-95 transition-transform"
+          title="Оценить по фото"
+        >
+          <CameraIcon className="w-3.5 h-3.5" />
+          <span>{aiFoodLoading ? '…' : 'Фото'}</span>
+        </button>
+      </div>
+
+      {!isFavoritesTab && (
+        <>
+          {/* 1. Categories Strip (Clean Typographic Pills) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {CATEGORIES.map((cat) => {
+              const active = recipeCategory === cat;
+              return (
                 <button
-                  disabled={aiFoodLoading}
-                  onClick={() => foodPhotoInputRef.current?.click()}
-                  className="h-9 px-3 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
-                  title="Распознать еду по фото (AI)"
-                >
-                  <CameraIcon className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{aiFoodLoading ? 'AI...' : 'Фото'}</span>
-                </button>
-                <button
+                  key={cat}
+                  type="button"
                   onClick={() => {
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setIsAddRecipeSheetOpen(true);
+                    setRecipeCategory(cat);
                   }}
-                  className="h-9 px-3 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 shrink-0 active:scale-95 transition-transform"
+                  className={`ic-tactile shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                    active ? 'luma-primary-btn font-semibold' : 'luma-surface-pill luma-muted'
+                  }`}
                 >
-                  <PlusIcon className="w-3.5 h-3.5" />
-                  <span>Свой</span>
+                  {cat}
                 </button>
-              </div>
+              );
+            })}
+          </div>
 
-              {/* Live Horizontal Category Strip */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                {RECIPE_CATEGORIES.map((cat) => {
-                  const active = recipeCategory === cat;
-                  return (
-                    <button
-                      key={cat}
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setRecipeCategory(cat);
-                      }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all active:scale-95 inline-flex items-center gap-1 ${
-                        active
-                          ? 'bg-amber-400 text-slate-950 font-bold shadow-md shadow-amber-400/20'
-                          : 'bg-slate-950/75 text-slate-400 hover:text-slate-100'
-                      }`}
-                    >
-                      {cat === 'Избранное' && <HeartIcon className="w-3 h-3" filled={active} />}
-                      <span>{cat}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Quick Sort Pills */}
-              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-400/10">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {(
-                    [
-                      { id: 'default', label: 'Все' },
-                      { id: 'protein', label: 'Топ белок' },
-                      { id: 'light', label: 'До 420 ккал' },
-                      { id: 'video', label: 'С видео' },
-                    ] as { id: RecipeSortMode; label: string }[]
-                  ).map((s) => (
-                    <button
-                      key={s.id}
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setRecipeSort(s.id);
-                      }}
-                      className={`px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold shrink-0 transition-colors ${
-                        recipeSort === s.id
-                          ? 'bg-slate-800 text-amber-300 border border-amber-400/30'
-                          : 'bg-slate-950/60 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-[11px] luma-muted tabular-nums shrink-0">{filteredRecipes.length}</span>
-              </div>
-            </div>
-
-            {filteredRecipes.length === 0 ? (
-              <div className="slate-card rounded-[24px] py-10 px-6 text-center flex flex-col items-center">
-                <div className="w-11 h-11 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-3">
-                  <SearchIcon className="w-5 h-5" />
-                </div>
-                <div className="text-sm font-semibold text-slate-100">Ничего не найдено</div>
-                <p className="text-xs text-slate-400 mt-1 max-w-[260px]">
-                  Попробуй сбросить фильтры или добавь свой рецепт в базу.
-                </p>
-                <div className="flex items-center gap-2 mt-4">
+          {/* 2. Curated Collections (Quiet Architectural Cards, Zero Emojis) */}
+          <div className="space-y-2">
+            <h3 className="text-[14px] font-semibold luma-title px-1">Подборки</h3>
+            <div className="grid grid-cols-3 gap-2.5">
+              {EDITORIAL_COLLECTIONS.map((col) => {
+                const isActive =
+                  (col.id === 'high-protein' && recipeSort === 'protein') ||
+                  (col.id === 'light-cut' && recipeSort === 'light') ||
+                  (col.id === 'power-breakfast' && recipeCategory === 'Завтрак');
+                return (
                   <button
+                    key={col.id}
+                    type="button"
                     onClick={() => {
-                      setRecipeCategory('Все');
-                      setRecipeSearch('');
-                      setRecipeSort('default');
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setCalorieBucket('all');
+                      col.apply(setRecipeCategory, setRecipeSort);
                     }}
-                    className="px-3.5 py-2 rounded-xl slate-well text-xs font-semibold text-slate-200 active:scale-95 transition-transform"
+                    className={`ic-tactile rounded-[18px] p-3.5 text-left flex flex-col justify-between gap-4 transition-colors ${
+                      isActive ? 'slate-card-active' : 'slate-card'
+                    }`}
                   >
-                    Сбросить фильтр
+                    <span className="font-mono tabular text-[10px] luma-muted">
+                      {col.eyebrow}
+                    </span>
+                    <span className="text-[13px] font-semibold luma-title leading-tight">
+                      {col.title}
+                    </span>
                   </button>
-                  <button
-                    onClick={() => setIsAddRecipeSheetOpen(true)}
-                    className="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 active:scale-95 transition-transform"
-                  >
-                    <PlusIcon className="w-3.5 h-3.5" />
-                    <span>Свой рецепт</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {filteredRecipes.map((meal, idx) => {
-                  const isFav = favoriteRecipes.includes(meal.id);
-                  const totalMacros = Math.max(1, meal.p + meal.f + meal.c);
-                  const pW = Math.round((meal.p / totalMacros) * 100);
-                  const fW = Math.round((meal.f / totalMacros) * 100);
-                  const cW = Math.max(0, 100 - pW - fW);
+                );
+              })}
+            </div>
+          </div>
 
-                  return (
-                    <div
-                      key={meal.id}
-                      style={{ animationDelay: `${60 + Math.min(idx, 8) * 30}ms` }}
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setRecipePortionScale(1);
-                        setActiveRecipeSheet(meal);
-                      }}
-                      className="animate-cascade slate-card rounded-[26px] p-4 cursor-pointer transition-transform active:scale-[0.985] flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="px-2.5 py-0.5 text-[10px] font-mono uppercase rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/25">
-                              {meal.category}
-                            </span>
-                            {meal.video && (
-                              <span className="px-2 py-0.5 text-[10px] font-mono rounded-full bg-slate-900/90 text-slate-300 inline-flex items-center gap-1">
-                                <PlayIcon className="w-2.5 h-2.5" />
-                                <span>Видео</span>
-                              </span>
-                            )}
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleFavoriteRecipe(meal.id);
-                            }}
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center active:scale-90 transition-colors ${
-                              isFav ? 'text-rose-400 bg-rose-500/15' : 'text-slate-500 hover:text-slate-200 bg-slate-900/70'
-                            }`}
-                            title="В избранное"
-                          >
-                            <HeartIcon className="w-4 h-4" filled={isFav} />
-                          </button>
-                        </div>
-                        <h3 className="text-sm font-semibold text-slate-50 leading-snug">{meal.name}</h3>
-                        <p className="text-[11px] text-slate-400 mt-1.5 line-clamp-2">{meal.ingredients}</p>
+          {/* 3. Calorie Range Filter (Clean Numeric Telemetry Tiles) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-[14px] font-semibold luma-title">Калорийность</h3>
+              {calorieBucket !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setCalorieBucket('all')}
+                  className="text-xs luma-muted hover:opacity-100 underline"
+                >
+                  Сбросить
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {CALORIE_BUCKETS.map((b) => {
+                const active = calorieBucket === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setCalorieBucket(active ? 'all' : b.id);
+                    }}
+                    className={`ic-tactile rounded-2xl py-2.5 px-3 text-center transition-colors ${
+                      active ? 'luma-primary-btn' : 'slate-card'
+                    }`}
+                  >
+                    <div className="font-mono tabular text-sm font-semibold">{b.range}</div>
+                    <div className={`text-[10px] mt-0.5 ${active ? 'opacity-75' : 'luma-muted'}`}>
+                      {b.unit}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 4. Recipe Feed */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-[14px] font-semibold luma-title">
+            {isFavoritesTab ? 'Избранные' : 'Все рецепты'}
+          </h3>
+          <span className="font-mono tabular text-xs luma-muted">{visibleRecipes.length}</span>
+        </div>
+
+        {visibleRecipes.length === 0 ? (
+          <div className="slate-card rounded-[20px] py-10 px-6 text-center flex flex-col items-center">
+            <div className="text-sm font-semibold luma-title">Ничего не найдено</div>
+            <button
+              type="button"
+              onClick={() => {
+                setRecipeSearch('');
+                setRecipeCategory('Все');
+                setRecipeSort('default');
+                setCalorieBucket('all');
+              }}
+              className="mt-3 px-4 py-2 rounded-xl luma-surface-tile text-xs font-semibold active:scale-95"
+            >
+              Сбросить фильтры
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {visibleRecipes.map((meal, idx) => {
+              const isFav = favoriteRecipes.includes(meal.id);
+              const totalMacroG = Math.max(1, meal.p + meal.f + meal.c);
+              const pShare = Math.round((meal.p / totalMacroG) * 100);
+              const fShare = Math.round((meal.f / totalMacroG) * 100);
+              const cShare = Math.max(0, 100 - pShare - fShare);
+
+              return (
+                <div
+                  key={meal.id}
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setRecipePortionScale(1);
+                    setActiveRecipeSheet(meal);
+                  }}
+                  style={{ animationDelay: `${Math.min(idx, 5) * 24}ms` }}
+                  className="ic-card-stagger slate-card perf-card ic-tactile rounded-[20px] p-4 cursor-pointer flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0 text-[11px] luma-muted">
+                        <span className="truncate">{meal.category}</span>
+                        <span className="opacity-35">·</span>
+                        <span className="font-mono tabular font-semibold luma-title">
+                          {meal.kcal} ккал
+                        </span>
                       </div>
 
-                      <div className="mt-3.5 space-y-2.5">
-                        {/* Unified Carbon & Volt Lime Macro Balance Strip */}
-                        <div className="w-full h-1 rounded-full overflow-hidden flex gap-0.5 bg-white/[0.04]">
-                          <div style={{ width: `${pW}%`, backgroundColor: '#c8f550' }} title={`Белки ${meal.p}г`} />
-                          <div style={{ width: `${fW}%`, backgroundColor: '#e4e4e7' }} title={`Жиры ${meal.f}г`} />
-                          <div style={{ width: `${cW}%`, backgroundColor: '#52525b' }} title={`Углеводы ${meal.c}г`} />
-                        </div>
-
-                        <div className="pt-2 border-t border-slate-400/10 flex items-center justify-between gap-2">
-                          <div className="tabular-nums text-xs">
-                            <span className="font-bold text-amber-300">{meal.kcal} ккал</span>
-                            <span className="text-slate-400 ml-2">
-                              Б {meal.p} · Ж {meal.f} · У {meal.c}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addRecipeIngredientsToShoppingList(meal);
-                              }}
-                              className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 flex items-center justify-center active:scale-90 transition-transform"
-                              title="В список покупок"
-                            >
-                              <CartIcon className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addMealToLog(meal, 1);
-                                showToast(`+ ${meal.name} в рацион ✓`, 2200);
-                              }}
-                              className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono text-xs font-extrabold active:scale-90 transition-transform"
-                            >
-                              + В рацион
-                            </button>
-                          </div>
-                        </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {meal.video && (
+                          <span className="w-6 h-6 rounded-full luma-surface-tile flex items-center justify-center luma-muted">
+                            <PlayIcon className="w-2.5 h-2.5 fill-current" />
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavoriteRecipe(meal.id);
+                          }}
+                          aria-label="В избранное"
+                          className={`w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition-transform ${
+                            isFav ? 'text-[#c8f550]' : 'luma-muted hover:opacity-100'
+                          }`}
+                        >
+                          <HeartIcon className="w-3.5 h-3.5" filled={isFav} />
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+
+                    <h4 className="text-[15px] font-semibold tracking-[-0.015em] luma-title leading-snug">
+                      {meal.name}
+                    </h4>
+                    {meal.portionNote && (
+                      <p className="text-[11px] luma-muted line-clamp-1">{meal.portionNote}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5 pt-2.5 border-t border-white/[0.06]">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 font-mono tabular text-[11px]">
+                        <span className="text-[#c8f550] font-semibold">Б {meal.p}</span>
+                        <span className="luma-title opacity-80">Ж {meal.f}</span>
+                        <span className="luma-muted">У {meal.c}</span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addRecipeIngredientsToShoppingList(meal);
+                          }}
+                          aria-label="В покупки"
+                          className="w-8 h-8 rounded-xl luma-surface-tile flex items-center justify-center active:scale-90"
+                        >
+                          <CartIcon className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addMealToLog(meal, 1);
+                            showToast(`+ ${meal.name}`, 2000);
+                          }}
+                          className="luma-primary-btn h-8 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 active:scale-95"
+                        >
+                          <PlusIcon className="w-3 h-3" />
+                          <span>В дневник</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Restrained 3-Segment P/F/C Bar */}
+                    <div className="w-full h-1 rounded-full overflow-hidden flex gap-[2px] bg-white/[0.05]">
+                      <div style={{ width: `${pShare}%`, backgroundColor: '#c8f550' }} className="h-full" />
+                      <div style={{ width: `${fShare}%`, backgroundColor: 'rgba(255, 255, 255, 0.72)' }} className="h-full" />
+                      <div style={{ width: `${cShare}%`, backgroundColor: 'rgba(255, 255, 255, 0.28)' }} className="h-full" />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
+        )}
+      </div>
+    </div>
   );
 };

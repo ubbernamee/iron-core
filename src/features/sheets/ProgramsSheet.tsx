@@ -103,56 +103,60 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
         </div>
 
         {programsSheetMode === 'list' ? (
-          <div className="space-y-2.5 mt-2">
-            {programs.map((prog) => {
-              const isActive = prog.id === activeProgram.id;
-              const pos = programPositions[prog.id] || { week: 1, dayIdx: 0 };
-              return (
-                <div
-                  key={prog.id}
-                  onClick={() => handleSwitchProgram(prog.id)}
-                  className={`p-3.5 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 active:scale-[0.985] ${
-                    isActive ? 'bg-sky-400/15 border border-sky-400/40 shadow-lg' : 'slate-well hover:bg-slate-900/80'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-semibold shrink-0 ${
-                        isActive ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-200'
-                      }`}
-                    >
-                      {prog.badge}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-slate-50 truncate">{prog.title}</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {prog.description} · сейчас Нед {pos.week}
+          <div className="mt-2">
+            <div className="ic-grouped-label">Доступные циклы</div>
+            <div className="ic-grouped-section">
+              {programs.map((prog) => {
+                const isActive = prog.id === activeProgram.id;
+                const pos = programPositions[prog.id] || { week: 1, dayIdx: 0 };
+                return (
+                  <div
+                    key={prog.id}
+                    onClick={() => handleSwitchProgram(prog.id)}
+                    className={`ic-grouped-row ic-tactile cursor-pointer transition-colors flex items-center justify-between gap-3 ${
+                      isActive ? 'bg-white/[0.04]' : 'hover:bg-white/[0.025]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-[11px] font-semibold shrink-0 ${
+                          isActive ? 'luma-primary-btn' : 'luma-surface-tile'
+                        }`}
+                      >
+                        {prog.badge}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold luma-title truncate">{prog.title}</div>
+                        <div className="text-[11px] luma-muted mt-0.5 truncate">
+                          {prog.description} · Нед. {pos.week}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    {isActive && (
-                      <span className="px-2 py-0.5 rounded-full bg-sky-400 text-slate-950 text-[11px] font-extrabold">
-                        АКТИВНА
-                      </span>
-                    )}
-                    {!prog.isBuiltIn && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleDeleteProgram(prog.id);
-                        }}
-                        className="w-8 h-8 rounded-lg bg-slate-900 text-slate-300 hover:text-white font-mono text-xs flex items-center justify-center"
-                        title="Удалить программу"
-                      >
-                        <TrashIcon className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {isActive && (
+                        <span className="luma-primary-btn px-2.5 py-0.5 rounded-full text-[10px] font-semibold">
+                          Активна
+                        </span>
+                      )}
+                      {!prog.isBuiltIn && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteProgram(prog.id);
+                          }}
+                          className="w-8 h-8 rounded-lg luma-surface-tile flex items-center justify-center"
+                          title="Удалить программу"
+                        >
+                          <TrashIcon className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         ) : (
           <div className="space-y-3 mt-2 text-xs">
@@ -169,7 +173,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                       setNewProgRawText(pr.text);
                       setPdfImportStatus('');
                     }}
-                    className="px-2.5 py-1.5 rounded-lg slate-well hover:bg-slate-900 text-[11px] text-sky-300 font-medium active:scale-95"
+                    className="px-2.5 py-1.5 rounded-lg slate-well hover:bg-slate-900 text-[11px] luma-title font-medium active:scale-95"
                   >
                     {pr.label}
                   </button>
@@ -196,7 +200,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                   placeholder="5×5"
                   value={newProgBadge}
                   onChange={(e) => setNewProgBadge(e.target.value)}
-                  className="w-full slate-well rounded-xl px-3 py-2 font-mono text-xs text-sky-300 uppercase focus:outline-none"
+                  className="w-full slate-well rounded-xl px-3 py-2 font-mono text-xs luma-title uppercase focus:outline-none"
                 />
               </div>
             </div>
@@ -213,7 +217,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                 onChange={(e) => void handlePdfProgramUpload(e.target.files?.[0])}
               />
               <div className="flex items-center justify-center gap-3">
-                <span className="text-xs font-medium text-slate-100 inline-flex items-center gap-1.5"><FileTextIcon className="w-3.5 h-3.5 text-sky-300" /><span>Загрузить PDF</span></span>
+                <span className="text-xs font-medium text-slate-100 inline-flex items-center gap-1.5"><FileTextIcon className="w-3.5 h-3.5 luma-title" /><span>Загрузить PDF</span></span>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -235,7 +239,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
               <div className="text-[10px] text-slate-400 mt-0.5">
                 Или вставь текст в любом формате: «Жим 5х5 @ 80%» или «Жим 75х3х5»
               </div>
-              {pdfImportStatus && <div className="mt-1.5 text-[11px] font-mono text-sky-300">{pdfImportStatus}</div>}
+              {pdfImportStatus && <div className="mt-1.5 text-[11px] font-mono luma-title">{pdfImportStatus}</div>}
             </div>
 
             <div>
@@ -257,7 +261,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
             <div className="p-3 rounded-xl slate-well flex items-center justify-between">
               <span className="text-[11px] text-slate-400">Распознано парсером:</span>
               {parsedNewStats.wCount > 0 ? (
-                <span className="text-xs font-semibold text-sky-300">
+                <span className="text-xs font-semibold luma-title">
                   {parsedNewStats.wCount} нед · {parsedNewStats.dCount} дн · {parsedNewStats.exCount} упр
                 </span>
               ) : (

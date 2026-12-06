@@ -18,6 +18,9 @@ interface MusclePillItem {
   muscles: MuscleGroupId[];
   bestAngle: number;
   side: BodySide;
+  cameraY: number;
+  cameraZ: number;
+  anchor: [number, number, number];
 }
 
 const ALL_MUSCLE_IDS: MuscleGroupId[] = [
@@ -38,22 +41,22 @@ const ALL_MUSCLE_IDS: MuscleGroupId[] = [
 ];
 
 const FRONT_PILLS: MusclePillItem[] = [
-  { id: 'shoulders', label: 'Плечи', muscles: ['front_delts', 'side_delts'], bestAngle: 0.42, side: 'front' },
-  { id: 'chest', label: 'Грудь', muscles: ['chest'], bestAngle: 0.16, side: 'front' },
-  { id: 'biceps', label: 'Бицепс', muscles: ['biceps'], bestAngle: -0.58, side: 'front' },
-  { id: 'core', label: 'Пресс', muscles: ['core'], bestAngle: 0.0, side: 'front' },
-  { id: 'quads', label: 'Ноги', muscles: ['quads'], bestAngle: 0.22, side: 'front' },
-  { id: 'calves_f', label: 'Икры', muscles: ['calves'], bestAngle: 0.48, side: 'front' },
+  { id: 'shoulders', label: 'Плечи', muscles: ['front_delts', 'side_delts'], bestAngle: 0.42, side: 'front', cameraY: 0.46, cameraZ: 2.95, anchor: [0.26, 0.60, 0.04] },
+  { id: 'chest', label: 'Грудь', muscles: ['chest'], bestAngle: 0.16, side: 'front', cameraY: 0.44, cameraZ: 2.95, anchor: [0.10, 0.54, 0.12] },
+  { id: 'biceps', label: 'Бицепс', muscles: ['biceps'], bestAngle: -0.58, side: 'front', cameraY: 0.38, cameraZ: 3.05, anchor: [0.31, 0.44, 0.05] },
+  { id: 'core', label: 'Пресс', muscles: ['core'], bestAngle: 0.0, side: 'front', cameraY: 0.24, cameraZ: 3.05, anchor: [0.0, 0.31, 0.11] },
+  { id: 'quads', label: 'Ноги', muscles: ['quads'], bestAngle: 0.22, side: 'front', cameraY: -0.22, cameraZ: 3.15, anchor: [0.13, -0.20, 0.09] },
+  { id: 'calves_f', label: 'Икры', muscles: ['calves'], bestAngle: 0.48, side: 'front', cameraY: -0.56, cameraZ: 3.10, anchor: [0.14, -0.62, -0.04] },
 ];
 
 const BACK_PILLS: MusclePillItem[] = [
-  { id: 'upper_back', label: 'Верх спины', muscles: ['upper_back', 'rear_delts'], bestAngle: Math.PI - 0.12, side: 'back' },
-  { id: 'lats', label: 'Широчайшие', muscles: ['lats'], bestAngle: Math.PI + 0.32, side: 'back' },
-  { id: 'triceps', label: 'Трицепс', muscles: ['triceps'], bestAngle: Math.PI - 0.65, side: 'back' },
-  { id: 'lower_back', label: 'Поясница', muscles: ['lower_back'], bestAngle: Math.PI, side: 'back' },
-  { id: 'glutes', label: 'Ягодицы', muscles: ['glutes'], bestAngle: Math.PI + 0.24, side: 'back' },
-  { id: 'hamstrings', label: 'Задн. бедра', muscles: ['hamstrings'], bestAngle: Math.PI - 0.22, side: 'back' },
-  { id: 'calves_b', label: 'Икры', muscles: ['calves'], bestAngle: Math.PI + 0.18, side: 'back' },
+  { id: 'upper_back', label: 'Верх спины', muscles: ['upper_back', 'rear_delts'], bestAngle: Math.PI - 0.12, side: 'back', cameraY: 0.48, cameraZ: 2.95, anchor: [0.08, 0.62, -0.11] },
+  { id: 'lats', label: 'Широчайшие', muscles: ['lats'], bestAngle: Math.PI + 0.32, side: 'back', cameraY: 0.38, cameraZ: 3.05, anchor: [0.16, 0.46, -0.10] },
+  { id: 'triceps', label: 'Трицепс', muscles: ['triceps'], bestAngle: Math.PI - 0.65, side: 'back', cameraY: 0.38, cameraZ: 3.05, anchor: [0.31, 0.44, -0.07] },
+  { id: 'lower_back', label: 'Поясница', muscles: ['lower_back'], bestAngle: Math.PI, side: 'back', cameraY: 0.22, cameraZ: 3.05, anchor: [0.0, 0.26, -0.10] },
+  { id: 'glutes', label: 'Ягодицы', muscles: ['glutes'], bestAngle: Math.PI + 0.24, side: 'back', cameraY: 0.04, cameraZ: 3.05, anchor: [0.09, 0.05, -0.12] },
+  { id: 'hamstrings', label: 'Задн. бедра', muscles: ['hamstrings'], bestAngle: Math.PI - 0.22, side: 'back', cameraY: -0.24, cameraZ: 3.15, anchor: [0.12, -0.22, -0.09] },
+  { id: 'calves_b', label: 'Икры', muscles: ['calves'], bestAngle: Math.PI + 0.18, side: 'back', cameraY: -0.56, cameraZ: 3.10, anchor: [0.14, -0.62, -0.08] },
 ];
 
 const ALL_PILLS: MusclePillItem[] = [...FRONT_PILLS, ...BACK_PILLS];
@@ -70,16 +73,40 @@ interface DecodedSculpture {
 // Module-level cache so tab switches never re-fetch or re-decode the sculpture
 let cachedSculpturePromise: Promise<DecodedSculpture> | null = null;
 
+async function fetchSculptureBuffer(): Promise<ArrayBuffer> {
+  const baseUrl = import.meta.env.BASE_URL || '/';
+  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  const candidates = [
+    `${normalizedBase}models/athlete-sculpture.bin?v=3`,
+    '/models/athlete-sculpture.bin?v=3',
+    './models/athlete-sculpture.bin',
+  ];
+
+  let lastErr: unknown = new Error('Model fetch failed');
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { cache: 'default' });
+      if (!res.ok) {
+        lastErr = new Error(`HTTP ${res.status}`);
+        continue;
+      }
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength >= 16) {
+        const magic = new Uint32Array(buf, 0, 1)[0];
+        if (magic === 0x49433344) return buf;
+      }
+      lastErr = new Error('Invalid binary header');
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
+}
+
 function loadAthleteSculpture(): Promise<DecodedSculpture> {
   if (cachedSculpturePromise) return cachedSculpturePromise;
-  const baseUrl = import.meta.env.BASE_URL || '/';
-  const url = `${baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`}models/athlete-sculpture.bin?v=3`;
 
-  cachedSculpturePromise = fetch(url)
-    .then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.arrayBuffer();
-    })
+  cachedSculpturePromise = fetchSculptureBuffer()
     .then((buf) => {
       const header = new Uint32Array(buf, 0, 4);
       if (header[0] !== 0x49433344) throw new Error('Invalid sculpture binary');
@@ -126,6 +153,10 @@ function loadAthleteSculpture(): Promise<DecodedSculpture> {
         indices: new Uint16Array(indices),
         numVerts,
       };
+    })
+    .catch((err) => {
+      cachedSculpturePromise = null;
+      throw err;
     });
 
   return cachedSculpturePromise;
@@ -166,10 +197,17 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   );
   const [side, setSide] = useState<BodySide>('front');
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'webgl-error' | 'model-error'>('loading');
+  const [retryTick, setRetryTick] = useState<number>(0);
 
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const calloutElRef = useRef<HTMLDivElement | null>(null);
   const targetAngleRef = useRef<number>(0.24);
+  const targetCamYRef = useRef<number>(0.03);
+  const targetCamZRef = useRef<number>(4.35);
+  const currentCamYRef = useRef<number>(0.03);
+  const currentCamZRef = useRef<number>(4.35);
+  const focusedAnchorRef = useRef<[number, number, number] | null>(null);
   const currentAngleRef = useRef<number>(0.24);
   const targetPitchRef = useRef<number>(0.03);
   const currentPitchRef = useRef<number>(0.03);
@@ -210,6 +248,15 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       }
     }
     focusedIndicesRef.current = idxSet;
+    if (focusedItem) {
+      targetCamYRef.current = focusedItem.cameraY;
+      targetCamZRef.current = focusedItem.cameraZ;
+      focusedAnchorRef.current = focusedItem.anchor;
+    } else {
+      targetCamYRef.current = 0.03;
+      targetCamZRef.current = 4.35;
+      focusedAnchorRef.current = null;
+    }
     dirtyColorsRef.current = true;
   }, [focusedItem]);
 
@@ -249,7 +296,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         powerPreference: 'high-performance',
       });
     } catch {
-      setStatus('error');
+      setStatus('webgl-error');
       return;
     }
 
@@ -461,7 +508,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         setStatus('ready');
       })
       .catch(() => {
-        if (!cancelled) setStatus('error');
+        if (!cancelled) setStatus('model-error');
       });
 
     // ================= POINTER ORBIT + DIRECT SKIN RAYCAST =================
@@ -556,6 +603,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
     let frameId = 0;
     const clock = new THREE.Clock();
+    const projVec = new THREE.Vector3();
 
     const animate = () => {
       frameId = requestAnimationFrame(animate);
@@ -570,8 +618,24 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       currentAngleRef.current += (targetAngleRef.current - currentAngleRef.current) * 0.11;
       currentPitchRef.current += (targetPitchRef.current - currentPitchRef.current) * 0.11;
 
+      // Subtle living-metal scroll parallax tilt (±3.5°) when not dragging
+      let scrollTiltX = 0;
+      if (!isDraggingRef.current && host) {
+        const rect = host.getBoundingClientRect();
+        const vh = window.innerHeight || 800;
+        const centerOffset = ((rect.top + rect.height * 0.5) / vh - 0.5) * 2;
+        scrollTiltX = Math.max(-0.06, Math.min(0.06, centerOffset * 0.055));
+      }
+
       athleteGroup.rotation.y = currentAngleRef.current;
-      athleteGroup.rotation.x = currentPitchRef.current;
+      athleteGroup.rotation.x = currentPitchRef.current + scrollTiltX;
+
+      // Smooth cinematic camera framing onto focused muscle group
+      currentCamYRef.current += (targetCamYRef.current - currentCamYRef.current) * 0.09;
+      currentCamZRef.current += (targetCamZRef.current - currentCamZRef.current) * 0.09;
+      camera.position.y = currentCamYRef.current;
+      camera.position.z = currentCamZRef.current;
+      camera.lookAt(0, currentCamYRef.current * 0.88 - 0.02, 0);
 
       // Update skin heatmap only when dirty or when a muscle is focused (for smooth pulse)
       if (dirtyColorsRef.current || focusedIndicesRef.current.size > 0) {
@@ -581,6 +645,26 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       }
 
       renderer.render(scene, camera);
+
+      // Project 3D muscle anchor to 2D HUD callout without React re-renders
+      const calloutEl = calloutElRef.current;
+      const anchor = focusedAnchorRef.current;
+      if (calloutEl) {
+        if (anchor && host.clientWidth > 0 && host.clientHeight > 0) {
+          projVec.set(anchor[0], anchor[1], anchor[2]);
+          athleteGroup.updateMatrixWorld();
+          projVec.applyMatrix4(athleteGroup.matrixWorld);
+          projVec.project(camera);
+          const sx = (projVec.x * 0.5 + 0.5) * host.clientWidth;
+          const sy = (-projVec.y * 0.5 + 0.5) * host.clientHeight;
+          const clampedX = Math.max(16, Math.min(host.clientWidth - 16, sx));
+          const clampedY = Math.max(24, Math.min(host.clientHeight - 28, sy));
+          calloutEl.style.opacity = '1';
+          calloutEl.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
+        } else {
+          calloutEl.style.opacity = '0';
+        }
+      }
     };
 
     frameId = requestAnimationFrame(animate);
@@ -602,7 +686,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       bodyMat?.dispose();
       renderer.dispose();
     };
-  }, []);
+  }, [retryTick]);
 
   const totalActiveGroups = pillMetrics.filter((p) => p.pct > 0).length;
   const focusedPct = focusedItem ? getGroupLoad(activeLoad, focusedItem.muscles) : 0;
@@ -724,7 +808,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         </div>
 
         {/* Right: Unified Seamless 3D Human Sculpture */}
-        <div className="relative h-[330px] sm:h-[360px] rounded-2xl overflow-hidden bg-gradient-to-b from-white/[0.03] to-transparent border border-white/[0.06]">
+        <div className="ic-studio-stage relative h-[330px] sm:h-[360px] rounded-2xl overflow-hidden">
           <div
             ref={canvasHostRef}
             className="w-full h-full cursor-grab active:cursor-grabbing select-none"
@@ -741,14 +825,52 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             </div>
           )}
 
-          {status === 'error' && (
+          {status === 'webgl-error' && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs luma-muted">
-              WebGL 3D недоступен в этом браузере
+              WebGL 3D отключён в настройках Safari
             </div>
           )}
 
+          {status === 'model-error' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
+              <span className="text-xs luma-muted">Не удалось загрузить 3D-модель</span>
+              <button
+                type="button"
+                onClick={() => {
+                  cachedSculpturePromise = null;
+                  setStatus('loading');
+                  setRetryTick((t) => t + 1);
+                }}
+                className="luma-surface-pill px-3.5 py-1.5 rounded-full text-xs font-medium luma-title active:scale-95 transition-transform"
+              >
+                Повторить
+              </button>
+            </div>
+          )}
+
+          {/* 3D-Projected Floating HUD Callout */}
+          <div
+            ref={calloutElRef}
+            style={{ opacity: 0, transition: 'opacity 0.22s ease' }}
+            className="pointer-events-none absolute top-0 left-0 z-20 will-change-transform"
+          >
+            {focusedItem && (
+              <div className="-translate-x-1/2 -translate-y-full pb-2 flex flex-col items-center">
+                <div className="px-2.5 py-1 rounded-full bg-[#0b0d11]/90 border border-[#c8f550]/50 shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#c8f550]" />
+                  <span className="text-[11px] font-semibold text-white">{focusedItem.label}</span>
+                  <span className="font-mono tabular text-[11px] font-bold text-[#c8f550]">
+                    {focusedPct}%
+                  </span>
+                </div>
+                <div className="w-[1px] h-3 bg-gradient-to-b from-[#c8f550]/80 to-transparent" />
+                <div className="w-2 h-2 rounded-full bg-[#c8f550] shadow-[0_0_8px_#c8f550]" />
+              </div>
+            )}
+          </div>
+
           <div className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/45 border border-white/10 text-[10px] font-mono text-white/65">
-            360° 3D
+            {focusedItem ? 'ZOOM · 3D' : '360° 3D'}
           </div>
 
           <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2.5 px-2.5 py-1 rounded-full bg-black/45 border border-white/10 text-[10px] text-white/70">

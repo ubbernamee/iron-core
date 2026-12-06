@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useState } from 'react';
 import { Sparkline1RM, StreakHeatmap } from '../../components/AnalyticsWidgets';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { PrecisionDial } from '../../components/PrecisionDial';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { calculateE1RM, calculatePlatesPerSide, roundToStep } from '../../engine/math';
 import {
@@ -286,28 +287,29 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                       ))}
                     </select>
                   </div>
-                  <div className="grid grid-cols-2 gap-3 mt-3">
-                    <div className="slate-well rounded-xl p-3">
-                      <label className="text-[11px] text-slate-400 block">Вес (кг)</label>
-                      <input
-                        type="number"
-                        step="2.5"
-                        value={calcWeight}
-                        onChange={(e) => setCalcWeight(parseFloat(e.target.value) || 0)}
-                        className="w-full mt-1 bg-transparent font-mono tabular text-lg font-bold text-slate-50 focus:outline-none"
-                      />
-                    </div>
-                    <div className="slate-well rounded-xl p-3">
-                      <label className="text-[11px] text-slate-400 block">Повторения</label>
-                      <input
-                        type="number"
-                        min="1"
-                        max="20"
-                        value={calcReps}
-                        onChange={(e) => setCalcReps(parseInt(e.target.value, 10) || 1)}
-                        className="w-full mt-1 bg-transparent font-mono tabular text-lg font-bold text-slate-50 focus:outline-none"
-                      />
-                    </div>
+                  <div className="space-y-2.5 mt-3">
+                    <PrecisionDial
+                      label="Рабочий вес"
+                      value={calcWeight}
+                      min={20}
+                      max={300}
+                      step={2.5}
+                      unit="кг"
+                      onChange={setCalcWeight}
+                      hapticsEnabled={iosSettings.hapticsEnabled}
+                      soundEnabled={iosSettings.soundEffectsEnabled}
+                    />
+                    <PrecisionDial
+                      label="Повторения"
+                      value={calcReps}
+                      min={1}
+                      max={20}
+                      step={1}
+                      unit="повт."
+                      onChange={setCalcReps}
+                      hapticsEnabled={iosSettings.hapticsEnabled}
+                      soundEnabled={iosSettings.soundEffectsEnabled}
+                    />
                   </div>
                   <div className="mt-4 p-4 rounded-2xl slate-well flex items-center justify-between">
                     <div>

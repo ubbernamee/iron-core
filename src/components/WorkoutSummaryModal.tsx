@@ -1,0 +1,205 @@
+import React, { useMemo } from 'react';
+import { MuscleGroupId } from '../types';
+import { NativeiOSBridge } from '../engine/iosBridge';
+import { AnimatedNumber } from './AnimatedNumber';
+import { CheckIcon, CloseIcon, ShareIcon } from './Icons';
+
+interface WorkoutSummaryModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  programTitle: string;
+  dayTitle: string;
+  dayTonnage: number;
+  tonnageDelta: { diff: number; pct: number } | null;
+  completedSetsCount: number;
+  totalSetsCount: number;
+  recoveryScore: number;
+  todayMuscleLoad: Partial<Record<MuscleGroupId, number>>;
+  hapticsEnabled: boolean;
+  onShareWorkout: () => void;
+}
+
+const MUSCLE_LABELS: Record<MuscleGroupId, string> = {
+  chest: 'Грудь',
+  front_delts: 'Передние дельты',
+  side_delts: 'Средние дельты',
+  rear_delts: 'Задние дельты',
+  triceps: 'Трицепс',
+  biceps: 'Бицепс',
+  lats: 'Широчайшие',
+  upper_back: 'Верх спины',
+  lower_back: 'Поясница',
+  quads: 'Квадрицепсы',
+  hamstrings: 'Задн. бедра',
+  glutes: 'Ягодицы',
+  calves: 'Икры',
+  core: 'Пресс и кор',
+};
+
+export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.memo(({
+  isOpen,
+  onClose,
+  programTitle,
+  dayTitle,
+  dayTonnage,
+  tonnageDelta,
+  completedSetsCount,
+  totalSetsCount,
+  recoveryScore,
+  todayMuscleLoad,
+  hapticsEnabled,
+  onShareWorkout,
+}) => {
+  const topMuscles = useMemo(() => {
+    return (Object.entries(todayMuscleLoad) as [MuscleGroupId, number][])
+      .filter(([, v]) => (v || 0) > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+  }, [todayMuscleLoad]);
+
+  if (!isOpen) return null;
+
+  const dateLabel = new Date().toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+  });
+
+  return (
+    <div
+      className="ic-summary-overlay fixed inset-0 z-[105] flex flex-col justify-between p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] overflow-y-auto"
+    >
+      {/* Top Bar */}
+      <div className="max-w-md w-full mx-auto flex items-center justify-between">
+        <span className="text-[11px] font-medium uppercase tracking-[0.12em] luma-muted">
+          {dateLabel}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            NativeiOSBridge.haptic('light', hapticsEnabled);
+            onClose();
+          }}
+          aria-label="Закрыть итоги"
+          className="w-9 h-9 rounded-full luma-surface-pill flex items-center justify-center active:scale-90 transition-transform"
+        >
+          <CloseIcon className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Main Cinematic Report */}
+      <div className="max-w-md w-full mx-auto my-auto py-6 space-y-5">
+        {/* Emblem + Title */}
+        <div className="text-center space-y-2.5 ic-summary-item" style={{ animationDelay: '40ms' }}>
+          <div className="mx-auto w-14 h-14 rounded-full bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 flex items-center justify-center ic-summary-badge">
+            <CheckIcon className="w-7 h-7" />
+          </div>
+          <div className="text-xs font-medium luma-muted">{programTitle}</div>
+          <h2 className="text-[24px] font-semibold tracking-[-0.025em] luma-title leading-tight">
+            Тренировка завершена
+          </h2>
+          <p className="text-xs luma-muted">{dayTitle}</p>
+        </div>
+
+        {/* Hero Tonnage Telemetry Card */}
+        <div
+          className="slate-card rounded-[22px] p-5 text-center space-y-1.5 ic-summary-item"
+          style={{ animationDelay: '110ms' }}
+        >
+          <div className="text-[11px] uppercase tracking-[0.1em] luma-muted">Общий тоннаж</div>
+          <div className="font-mono tabular text-[42px] font-bold tracking-[-0.04em] luma-title leading-none">
+            <AnimatedNumber value={dayTonnage} />
+            <span className="font-sans text-base font-medium luma-muted ml-1.5">кг</span>
+          </div>
+          {tonnageDelta && (
+            <div
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold ${
+                tonnageDelta.diff >= 0
+                  ? 'bg-emerald-400/12 text-emerald-400'
+                  : 'bg-white/[0.06] luma-muted'
+              }`}
+            >
+              {tonnageDelta.diff >= 0 ? `+${tonnageDelta.diff}` : tonnageDelta.diff} кг к прошлой сессии
+            </div>
+          )}
+        </div>
+
+        {/* 3-Column Metrics */}
+        <div
+          className="grid grid-cols-3 gap-2.5 ic-summary-item"
+          style={{ animationDelay: '170ms' }}
+        >
+          <div className="slate-card rounded-[18px] p-3.5 text-center">
+            <div className="font-mono tabular text-lg font-bold luma-title">
+              {completedSetsCount}/{totalSetsCount}
+            </div>
+            <div className="text-[11px] luma-muted mt-0.5">Подходы</div>
+          </div>
+          <div className="slate-card rounded-[18px] p-3.5 text-center">
+            <div className="font-mono tabular text-lg font-bold luma-title">{topMuscles.length}</div>
+            <div className="text-[11px] luma-muted mt-0.5">Зон мышц</div>
+          </div>
+          <div className="slate-card rounded-[18px] p-3.5 text-center">
+            <div className="font-mono tabular text-lg font-bold luma-title">{recoveryScore}%</div>
+            <div className="text-[11px] luma-muted mt-0.5">Тонус</div>
+          </div>
+        </div>
+
+        {/* Worked Muscles Breakdown */}
+        {topMuscles.length > 0 && (
+          <div
+            className="slate-card rounded-[20px] p-4 space-y-2.5 ic-summary-item"
+            style={{ animationDelay: '230ms' }}
+          >
+            <div className="text-xs font-semibold luma-title">Нагруженные мышцы</div>
+            <div className="space-y-2">
+              {topMuscles.map(([mId, pct]) => (
+                <div key={mId} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="luma-title">{MUSCLE_LABELS[mId] || mId}</span>
+                    <span className="font-mono tabular text-[11px] text-[#c8f550] font-semibold">
+                      {Math.round(pct)}%
+                    </span>
+                  </div>
+                  <div className="ic-telemetry-track w-full">
+                    <div
+                      style={{ width: `${Math.min(100, Math.round(pct))}%`, backgroundColor: '#c8f550' }}
+                      className="h-full rounded-full ic-bar-spring"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Footer Actions */}
+      <div
+        className="max-w-md w-full mx-auto space-y-2.5 ic-summary-item"
+        style={{ animationDelay: '290ms' }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            NativeiOSBridge.haptic('medium', hapticsEnabled);
+            onShareWorkout();
+          }}
+          className="luma-primary-btn w-full h-12 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+        >
+          <ShareIcon className="w-4 h-4" />
+          <span>Поделиться карточкой 9:16</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            NativeiOSBridge.haptic('light', hapticsEnabled);
+            onClose();
+          }}
+          className="luma-surface-tile w-full h-11 rounded-2xl text-xs font-semibold active:scale-[0.98] transition-transform"
+        >
+          Готово
+        </button>
+      </div>
+    </div>
+  );
+});

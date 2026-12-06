@@ -129,18 +129,18 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="px-2 py-0.5 rounded-full bg-slate-900/95 font-mono tabular text-[10px] text-sky-300 font-semibold">
+              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono tabular text-[10px] luma-title font-semibold">
                 {completedCount}/{totalCount}
               </span>
-              {(isNativeApp || shortcutsEnabled) && <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />}
+              {(isNativeApp || shortcutsEnabled) && <span className="w-1.5 h-1.5 rounded-full bg-white/45" />}
             </div>
           </div>
         ) : (
           <div className="ic-island-content-in space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-sky-300">
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 " />
+                <div className="flex items-center gap-1.5 text-[11px] font-medium luma-muted">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white/50" />
                   {activeProgramTitle} · {completedCount}/{totalCount}
                 </div>
                 <div className="text-sm font-bold text-slate-50 mt-0.5 truncate">
@@ -175,7 +175,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                 >
                   {formatTime(timerSec)}
                 </span>
-                <div className="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden">
+                <div className="ic-telemetry-track flex-1">
                   <div
                     style={{ width: `${progressPct}%` }}
                     className="h-full bg-emerald-400 transition-all duration-500 linear"
@@ -210,7 +210,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
               {nextPendingSet && (
                 <button
                   onClick={onCompleteNext}
-                  className="flex-1 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
+                  className="luma-primary-btn flex-1 py-2.5 rounded-xl text-xs font-semibold active:scale-95 transition-all"
                 >
                   Следующий подход ✓
                 </button>
@@ -221,7 +221,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   setExpanded(false);
                   onOpenPrograms();
                 }}
-                className="px-3 py-2.5 rounded-xl bg-slate-900 text-slate-100 text-xs font-medium active:scale-95"
+                className="luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium active:scale-95"
               >
                 Циклы
               </button>
@@ -231,7 +231,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   setExpanded(false);
                   onOpenSettings();
                 }}
-                className="px-3 py-2.5 rounded-xl bg-slate-900 text-slate-100 text-xs font-medium active:scale-95"
+                className="luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium active:scale-95"
               >
                 Настройки
               </button>

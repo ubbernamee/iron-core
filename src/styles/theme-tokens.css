@@ -146,6 +146,23 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
+/* Tactile brushed-titanium matte micro-grain (static, zero GPU repaint cost) */
+.ic-app-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.024;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 140px 140px;
+}
+
+[data-theme="luma-light"] .ic-app-shell::before {
+  opacity: 0.014;
+}
+
 .ic-app-shell .aurora-canvas {
   display: none !important;
 }
@@ -300,12 +317,26 @@ body {
 
 /* ================= 2. ELEVATED CARDS & WELLS ================= */
 .ic-app-shell .slate-card {
-  background: var(--ic-card-bg) !important;
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0) 42%),
+    var(--ic-card-bg) !important;
   border: 1px solid var(--ic-card-border) !important;
-  box-shadow: var(--ic-card-shadow) !important;
+  border-top-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    0 10px 28px rgba(0, 0, 0, 0.3) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-radius: 20px !important;
+}
+
+[data-theme="luma-light"] .ic-app-shell .slate-card {
+  background: var(--ic-card-bg) !important;
+  border-top-color: rgba(0, 0, 0, 0.06) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 12px rgba(0, 0, 0, 0.045) !important;
 }
 
 .ic-app-shell .slate-card-active {
@@ -337,10 +368,21 @@ body {
 }
 
 .ic-app-shell .app-stage .ic-active-exercise {
-  background: var(--ic-card-active-bg) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0) 45%),
+    var(--ic-card-active-bg) !important;
   border: 1px solid var(--ic-card-active-border) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 28px rgba(0, 0, 0, 0.34) !important;
+  border-top-color: rgba(255, 255, 255, 0.2) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 14px 34px rgba(0, 0, 0, 0.38) !important;
   outline: none !important;
+}
+
+[data-theme="luma-light"] .ic-app-shell .app-stage .ic-active-exercise {
+  background: var(--ic-card-active-bg) !important;
+  border-top-color: rgba(17, 18, 20, 0.24) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.07) !important;
 }
 
 .perf-card {
@@ -363,7 +405,21 @@ body {
 
 /* ================= 3. DYNAMIC ISLAND & FLOATING ACTION BAR ================= */
 .ic-app-shell .top-fade-cap {
-  background: linear-gradient(180deg, var(--ic-surface) 0%, transparent 100%) !important;
+  background: linear-gradient(
+    180deg,
+    var(--ic-surface) 0%,
+    color-mix(in srgb, var(--ic-surface) 82%, transparent) 52%,
+    transparent 100%
+  ) !important;
+}
+
+.ic-bottom-fade-cap {
+  background: linear-gradient(
+    0deg,
+    var(--ic-surface) 0%,
+    color-mix(in srgb, var(--ic-surface) 85%, transparent) 48%,
+    transparent 100%
+  );
 }
 
 .ic-app-shell .island-pill {
@@ -1338,6 +1394,299 @@ body {
   .ic-ring-progress,
   .ic-bar-spring,
   .ic-strike-text::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* ================= 10. TITANIUM-INSTRUMENT TELEMETRY & iOS INSET GROUPED ================= */
+/* Calibrated watch-dial ticks for progress bars & rest timers */
+.ic-telemetry-track {
+  position: relative;
+  height: 5px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.ic-telemetry-track::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 15px,
+    rgba(15, 17, 21, 0.55) 15px,
+    rgba(15, 17, 21, 0.55) 16.5px
+  );
+}
+
+[data-theme="luma-light"] .ic-telemetry-track {
+  background: rgba(17, 18, 20, 0.08);
+}
+
+[data-theme="luma-light"] .ic-telemetry-track::before {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 15px,
+    rgba(255, 255, 255, 0.72) 15px,
+    rgba(255, 255, 255, 0.72) 16.5px
+  );
+}
+
+/* Precision Readiness Dial */
+.ic-readiness-dial {
+  position: relative;
+  background: var(--ic-well-bg);
+  border: 1px solid var(--ic-well-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme="luma-light"] .ic-readiness-dial {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* Studio 3D Stage (borderless vignette directly inside card) */
+.ic-studio-stage {
+  position: relative;
+  background:
+    radial-gradient(68% 54% at 50% 48%, rgba(255, 255, 255, 0.045) 0%, transparent 72%),
+    radial-gradient(58% 22% at 50% 92%, rgba(200, 245, 80, 0.07) 0%, transparent 75%);
+}
+
+[data-theme="luma-light"] .ic-studio-stage {
+  background:
+    radial-gradient(68% 54% at 50% 48%, rgba(17, 18, 20, 0.05) 0%, transparent 72%),
+    radial-gradient(58% 22% at 50% 92%, rgba(17, 18, 20, 0.04) 0%, transparent 75%);
+}
+
+/* Native iOS InsetGrouped Settings & Sheet Sections */
+.ic-grouped-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ic-ink-muted);
+  padding: 0 6px 6px;
+}
+
+.ic-grouped-section {
+  background: var(--ic-well-bg);
+  border: 1px solid var(--ic-well-border);
+  border-top-color: rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+[data-theme="luma-light"] .ic-grouped-section {
+  border-top-color: rgba(0, 0, 0, 0.06);
+}
+
+.ic-grouped-section > .ic-grouped-row + .ic-grouped-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.065);
+}
+
+[data-theme="luma-light"] .ic-grouped-section > .ic-grouped-row + .ic-grouped-row {
+  border-top: 1px solid rgba(0, 0, 0, 0.065);
+}
+
+.ic-grouped-row {
+  padding: 12px 14px;
+}
+
+/* Native iOS Switch (Monochrome / Accent discipline) */
+.ic-ios-switch {
+  width: 44px;
+  height: 26px;
+  border-radius: 9999px;
+  padding: 3px;
+  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  background: rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+
+[data-theme="luma-light"] .ic-ios-switch {
+  background: rgba(17, 18, 20, 0.14);
+}
+
+.ic-ios-switch.is-on {
+  background: var(--ic-accent);
+}
+
+.ic-ios-switch-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ic-ios-switch.is-on .ic-ios-switch-thumb {
+  background: var(--ic-accent-fg);
+  transform: translateX(18px);
+}
+
+
+/* ================= 11. FLAGSHIP INTERACTIONS (PRECISION DIAL, SLIDER, STICKY HEADER, SUMMARY) ================= */
+/* Calibrated Precision Dial Track */
+.ic-dial-track {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="luma-light"] .ic-dial-track {
+  background: rgba(17, 18, 20, 0.05);
+  border-color: rgba(17, 18, 20, 0.08);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+/* Tactile Slide-to-Complete Track */
+.ic-slide-track {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* Collapsing Compact Header Pill */
+.ic-compact-header {
+  opacity: 0;
+  transform: translate3d(-50%, -10px, 0) scale(0.97);
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ic-compact-header.is-visible {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+.ic-compact-header-pill {
+  background: var(--ic-nav-bg);
+  border: 1px solid var(--ic-nav-border);
+  box-shadow: var(--ic-nav-shadow);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+/* Cinematic Post-Workout Summary Overlay */
+.ic-summary-overlay {
+  background:
+    radial-gradient(75% 40% at 50% 0%, rgba(200, 245, 80, 0.1) 0%, transparent 65%),
+    var(--ic-canvas);
+  animation: icSummaryFadeIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes icSummaryFadeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes icSummaryItemUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ic-summary-item {
+  opacity: 0;
+  animation: icSummaryItemUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes icSummaryBadgePop {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.ic-summary-badge {
+  animation: icSummaryBadgePop 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) 0.08s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ic-summary-overlay,
+  .ic-summary-item,
+  .ic-summary-badge {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  .ic-compact-header {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* ================= 12. PHYSICS SUITE: SPLASH-TO-ISLAND MORPH & ROLLING ODOMETER ================= */
+/* Splash-to-Dynamic-Island Shared Exit Morph */
+.ic-splash-core {
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  transition:
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.ic-splash-overlay.ic-splash-exit {
+  opacity: 0;
+  transform: scale(1);
+  filter: blur(0px);
+  transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.04s;
+}
+
+.ic-splash-overlay.ic-splash-exit .ic-splash-core {
+  transform: translate3d(0, -42vh, 0) scale(0.46);
+  opacity: 0;
+}
+
+/* Warm-Start Accelerated Timing */
+.ic-splash-warm .ic-splash-shaft,
+.ic-splash-warm .ic-splash-plate-l1,
+.ic-splash-warm .ic-splash-plate-l2,
+.ic-splash-warm .ic-splash-plate-r1,
+.ic-splash-warm .ic-splash-plate-r2,
+.ic-splash-warm .ic-splash-char {
+  animation-duration: 0.22s !important;
+}
+
+.ic-splash-warm .ic-splash-bar {
+  animation-duration: 0.32s !important;
+}
+
+/* Mechanical Rolling Odometer Digits (Apple Fitness / Split-Flap style) */
+.ic-odometer-strip {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ic-splash-core,
+  .ic-odometer-strip {
     transition-duration: 0.01ms !important;
   }
 }

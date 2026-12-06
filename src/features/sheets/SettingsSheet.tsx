@@ -47,218 +47,231 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const importJsonRef = useRef<HTMLInputElement | null>(null);
 
   return (
-      <BottomSheet
-        isOpen={isSettingsSheetOpen}
-        onClose={() => setIsSettingsSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
-        title="Настройки"
-        subtitle={isNativeApp ? 'Режим: Native Capacitor + ActivityKit' : 'Режим: iOS PWA + Three.js WebGL'}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        <div className="space-y-3 mt-2 text-xs">
-          {/* Theme & OLED Mode */}
-          <div className="p-3.5 rounded-2xl slate-well space-y-2.5">
-            <div>
-              <div className="font-semibold text-slate-50">Тема оформления</div>
-              <div className="text-[11px] luma-muted mt-0.5">Тёмная и светлая палитра интерфейса</div>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  { id: 'graphite', label: 'Тёмная (Luma)' },
-                  { id: 'luma-light', label: 'Светлая (Luma)' },
-                  { id: 'ios-dark', label: 'OLED Чёрная' },
-                  { id: 'titanium', label: 'Титан' },
-                ] as { id: VisualTheme; label: string }[]
-              ).map((th) => (
-                <button
-                  key={th.id}
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setVisualTheme(th.id);
-                  }}
-                  className={`py-2 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
-                    visualTheme === th.id
-                      ? 'bg-sky-400 text-slate-950'
-                      : 'bg-slate-900 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {th.label}
-                </button>
-              ))}
+    <BottomSheet
+      isOpen={isSettingsSheetOpen}
+      onClose={() => setIsSettingsSheetOpen(false)}
+      onDragProgress={setSheetDragRatio}
+      title="Настройки"
+      subtitle={isNativeApp ? 'Capacitor · ActivityKit' : 'iOS PWA · WebGL'}
+      hapticsEnabled={iosSettings.hapticsEnabled}
+    >
+      <div className="space-y-4 mt-2 text-xs">
+        {/* Section 1: Appearance (InsetGrouped) */}
+        <div>
+          <div className="ic-grouped-label">Оформление</div>
+          <div className="ic-grouped-section">
+            <div className="ic-grouped-row space-y-2.5">
+              <div>
+                <div className="font-semibold luma-title">Поверхность и тема</div>
+                <div className="text-[11px] luma-muted mt-0.5">Тёмная и светлая палитра интерфейса</div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { id: 'graphite', label: 'Графит' },
+                    { id: 'luma-light', label: 'Светлая' },
+                    { id: 'ios-dark', label: 'OLED Чёрная' },
+                    { id: 'titanium', label: 'Титан' },
+                  ] as { id: VisualTheme; label: string }[]
+                ).map((th) => (
+                  <button
+                    key={th.id}
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setVisualTheme(th.id);
+                    }}
+                    className={`py-2 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
+                      visualTheme === th.id
+                        ? 'luma-primary-btn'
+                        : 'luma-surface-tile'
+                    }`}
+                  >
+                    {th.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-400/10 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-400">Акцент:</span>
-              <div className="flex items-center gap-1.5">
+            <div className="ic-grouped-row flex items-center justify-between gap-2">
+              <span className="font-medium luma-title">Сигнальный акцент</span>
+              <div className="flex items-center gap-2">
                 {ACCENT_PRESETS.map((ap) => (
                   <button
                     key={ap.id}
+                    type="button"
                     onClick={() => {
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       setAccentPreset(ap.id);
                     }}
                     title={ap.label}
                     style={{ backgroundColor: ap.hex }}
-                    className={`w-6 h-6 rounded-full transition-transform active:scale-90 ${
-                      accentPreset === ap.id ? 'ring-2 ring-white ring-offset-2 ring-offset-[#161619] scale-110' : 'opacity-70'
+                    className={`w-5 h-5 rounded-full transition-transform active:scale-90 ${
+                      accentPreset === ap.id
+                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#14161b] scale-110'
+                        : 'opacity-65 hover:opacity-100'
                     }`}
                   />
                 ))}
               </div>
             </div>
           </div>
+        </div>
 
-          <div className="p-3.5 rounded-2xl slate-well flex items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold text-slate-50">Тактильный отклик (Taptic Engine)</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Микровибрация iOS 18+ при кликах и подходах</div>
-            </div>
-            <button
-              onClick={() => {
-                const next = !iosSettings.hapticsEnabled;
-                setIosSettings((s) => ({ ...s, hapticsEnabled: next }));
-                NativeiOSBridge.haptic('medium', next);
-              }}
-              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                iosSettings.hapticsEnabled ? 'bg-sky-400' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                  iosSettings.hapticsEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-2xl slate-well flex items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold text-slate-50">Звук железа и таймера (Web Audio)</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Лёгкий лязг блинов в 3D-сцене и сигнал отдыха</div>
-            </div>
-            <button
-              onClick={() => {
-                const next = !iosSettings.soundEffectsEnabled;
-                setIosSettings((s) => ({ ...s, soundEffectsEnabled: next }));
-                if (next) NativeiOSBridge.playPlateClank(true, 1.0);
-              }}
-              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                iosSettings.soundEffectsEnabled ? 'bg-sky-400' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                  iosSettings.soundEffectsEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-2xl slate-well flex items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold text-slate-50">Не гасить экран (Wake Lock)</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Держит экран активным между подходами и на кухне</div>
-            </div>
-            <button
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                setIosSettings((s) => ({ ...s, wakeLockEnabled: !s.wakeLockEnabled }));
-              }}
-              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                iosSettings.wakeLockEnabled ? 'bg-sky-400' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                  iosSettings.wakeLockEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-2xl slate-well space-y-2">
-            <div className="flex items-center justify-between gap-2">
+        {/* Section 2: Hardware & Haptics (InsetGrouped) */}
+        <div>
+          <div className="ic-grouped-label">Отклик и устройство</div>
+          <div className="ic-grouped-section">
+            <div className="ic-grouped-row flex items-center justify-between gap-3">
               <div>
-                <div className="font-semibold text-slate-50">Фоновые Push-уведомления (Web Push)</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Сигнал об окончании отдыха на экране блокировки</div>
+                <div className="font-medium luma-title">Тактильный отклик (Taptic)</div>
+                <div className="text-[11px] luma-muted mt-0.5">Микровибрация при кликах и подходах</div>
               </div>
               <button
-                onClick={async () => {
-                  const res = await enableBackgroundPush();
-                  setPushStatus(res.message);
+                type="button"
+                role="switch"
+                aria-checked={iosSettings.hapticsEnabled}
+                onClick={() => {
+                  const next = !iosSettings.hapticsEnabled;
+                  setIosSettings((s) => ({ ...s, hapticsEnabled: next }));
+                  NativeiOSBridge.haptic('medium', next);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-sky-400 text-slate-950 font-bold shrink-0 active:scale-90"
+                className={`ic-ios-switch ${iosSettings.hapticsEnabled ? 'is-on' : ''}`}
               >
-                Включить
+                <div className="ic-ios-switch-thumb" />
               </button>
             </div>
-            {pushStatus && <div className="text-[11px] text-sky-300">{pushStatus}</div>}
-          </div>
 
-          <div className="p-3.5 rounded-2xl slate-well space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
+            <div className="ic-grouped-row flex items-center justify-between gap-3">
               <div>
-                <div className="font-semibold text-slate-50">Системный Dynamic Island (Команды)</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Запускает родной таймер iPhone прямо в вырезе и на экране блокировки
-                </div>
+                <div className="font-medium luma-title">Звук железа и таймера</div>
+                <div className="text-[11px] luma-muted mt-0.5">Лёгкий лязг блинов в 3D и сигнал отдыха</div>
               </div>
               <button
+                type="button"
+                role="switch"
+                aria-checked={iosSettings.soundEffectsEnabled}
+                onClick={() => {
+                  const next = !iosSettings.soundEffectsEnabled;
+                  setIosSettings((s) => ({ ...s, soundEffectsEnabled: next }));
+                  if (next) NativeiOSBridge.playPlateClank(true, 1.0);
+                }}
+                className={`ic-ios-switch ${iosSettings.soundEffectsEnabled ? 'is-on' : ''}`}
+              >
+                <div className="ic-ios-switch-thumb" />
+              </button>
+            </div>
+
+            <div className="ic-grouped-row flex items-center justify-between gap-3">
+              <div>
+                <div className="font-medium luma-title">Не гасить экран</div>
+                <div className="text-[11px] luma-muted mt-0.5">Держит экран активным между подходами</div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={iosSettings.wakeLockEnabled}
                 onClick={() => {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  setIosSettings((s) => ({ ...s, shortcutsIslandEnabled: !s.shortcutsIslandEnabled }));
+                  setIosSettings((s) => ({ ...s, wakeLockEnabled: !s.wakeLockEnabled }));
                 }}
-                className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                  iosSettings.shortcutsIslandEnabled ? 'bg-sky-400' : 'bg-slate-800'
-                }`}
+                className={`ic-ios-switch ${iosSettings.wakeLockEnabled ? 'is-on' : ''}`}
               >
-                <div
-                  className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                    iosSettings.shortcutsIslandEnabled ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
+                <div className="ic-ios-switch-thumb" />
               </button>
             </div>
+          </div>
+        </div>
 
-            {iosSettings.shortcutsIslandEnabled && (
-              <div className="pt-2.5 border-t border-slate-400/10 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-400">Имя команды в iOS:</span>
-                  <input
-                    type="text"
-                    value={iosSettings.shortcutName}
-                    onChange={(e) => setIosSettings((s) => ({ ...s, shortcutName: e.target.value }))}
-                    className="w-36 bg-slate-900 rounded-lg px-2 py-1 font-mono text-xs text-slate-50"
-                  />
+        {/* Section 3: Notifications & Dynamic Island (InsetGrouped) */}
+        <div>
+          <div className="ic-grouped-label">Уведомления и остров</div>
+          <div className="ic-grouped-section">
+            <div className="ic-grouped-row space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-medium luma-title">Фоновые Push-уведомления</div>
+                  <div className="text-[11px] luma-muted mt-0.5">Сигнал окончания отдыха на экране блокировки</div>
                 </div>
                 <button
-                  onClick={() => NativeiOSBridge.triggerShortcutsDynamicIslandTimer(60, iosSettings.shortcutName)}
-                  className="w-full py-2 rounded-lg bg-slate-900 text-sky-300 font-semibold"
+                  type="button"
+                  onClick={async () => {
+                    const res = await enableBackgroundPush();
+                    setPushStatus(res.message);
+                  }}
+                  className="luma-primary-btn px-3 py-1.5 rounded-xl font-semibold shrink-0 active:scale-95 transition-transform"
                 >
-                  Проверить таймер 60с в Dynamic Island ↗
+                  Включить
                 </button>
               </div>
-            )}
-          </div>
+              {pushStatus && <div className="text-[11px] luma-muted">{pushStatus}</div>}
+            </div>
 
-          {/* IndexedDB JSON Backup & Safety Snapshots */}
-          <div className="p-3.5 rounded-2xl slate-well space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="ic-grouped-row space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-medium luma-title">Системный Dynamic Island</div>
+                  <div className="text-[11px] luma-muted mt-0.5">Запуск родного таймера iPhone через Команды</div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={iosSettings.shortcutsIslandEnabled}
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setIosSettings((s) => ({ ...s, shortcutsIslandEnabled: !s.shortcutsIslandEnabled }));
+                  }}
+                  className={`ic-ios-switch ${iosSettings.shortcutsIslandEnabled ? 'is-on' : ''}`}
+                >
+                  <div className="ic-ios-switch-thumb" />
+                </button>
+              </div>
+
+              {iosSettings.shortcutsIslandEnabled && (
+                <div className="pt-2.5 border-t border-white/[0.06] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] luma-muted">Имя команды iOS</span>
+                    <input
+                      type="text"
+                      value={iosSettings.shortcutName}
+                      onChange={(e) => setIosSettings((s) => ({ ...s, shortcutName: e.target.value }))}
+                      className="w-36 luma-surface-tile rounded-lg px-2.5 py-1 font-mono text-xs luma-title focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => NativeiOSBridge.triggerShortcutsDynamicIslandTimer(60, iosSettings.shortcutName)}
+                    className="w-full py-2 rounded-xl luma-surface-tile text-xs font-medium active:scale-[0.98] transition-transform"
+                  >
+                    Проверить таймер 60с в Dynamic Island ↗
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Section 4: Data & Snapshots (InsetGrouped) */}
+        <div>
+          <div className="ic-grouped-label">Данные и резервные копии</div>
+          <div className="ic-grouped-section">
+            <div className="ic-grouped-row flex items-center justify-between gap-2">
               <div>
-                <div className="font-semibold text-slate-50">Бэкап данных (JSON)</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Локальный экспорт и восстановление базы</div>
+                <div className="font-medium luma-title">Бэкап базы (JSON)</div>
+                <div className="text-[11px] luma-muted mt-0.5">Локальный экспорт и восстановление</div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
+                  type="button"
                   onClick={handleExportBackup}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-950 text-xs font-semibold active:scale-95"
+                  className="luma-primary-btn px-3 py-1.5 rounded-xl text-xs font-semibold active:scale-95 transition-transform"
                 >
                   Экспорт
                 </button>
                 <button
+                  type="button"
                   onClick={() => importJsonRef.current?.click()}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-slate-200 text-xs active:scale-95"
+                  className="luma-surface-tile px-3 py-1.5 rounded-xl text-xs font-medium active:scale-95 transition-transform"
                 >
                   Импорт
                 </button>
@@ -273,20 +286,19 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
 
             {snapshots.length > 0 && (
-              <div className="pt-2.5 border-t border-slate-400/10">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                  Автоснимки базы ({snapshots.length}):
-                </div>
+              <div className="ic-grouped-row space-y-1.5">
+                <div className="text-[11px] luma-muted">Автоснимки ({snapshots.length})</div>
                 <div className="space-y-1.5 max-h-28 overflow-y-auto">
                   {snapshots.slice(0, 3).map((snap) => (
                     <div
                       key={snap.id}
-                      className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-950/70 text-[11px]"
+                      className="flex items-center justify-between py-1 text-[11px]"
                     >
-                      <span className="text-slate-300 truncate pr-2">{snap.reason}</span>
+                      <span className="luma-title truncate pr-2">{snap.reason}</span>
                       <button
+                        type="button"
                         onClick={() => void applyBackupPayload(snap.payload, 'Откат к снимку')}
-                        className="text-sky-300 hover:underline font-mono shrink-0"
+                        className="luma-muted hover:opacity-100 underline shrink-0"
                       >
                         Откатить
                       </button>
@@ -297,8 +309,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             )}
           </div>
         </div>
-      </BottomSheet>
-
-      
+      </div>
+    </BottomSheet>
   );
 };

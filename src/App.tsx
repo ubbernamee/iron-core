@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedNumber } from './components/AnimatedNumber';
+import { PrecisionDial } from './components/PrecisionDial';
 const BarbellWebGL3D = lazy(() => import('./components/BarbellWebGL3D').then((m) => ({ default: m.BarbellWebGL3D })));
 const RecipesTab = lazy(() => import('./features/recipes/RecipesTab').then((m) => ({ default: m.RecipesTab })));
 const KitchenTab = lazy(() => import('./features/kitchen/KitchenTab').then((m) => ({ default: m.KitchenTab })));
@@ -15,6 +16,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { SplashScreen } from './components/SplashScreen';
+const WorkoutSummaryModal = lazy(() => import('./components/WorkoutSummaryModal').then((m) => ({ default: m.WorkoutSummaryModal })));
 const FormCheckVision = lazy(() => import('./components/FormCheckVision').then((m) => ({ default: m.FormCheckVision })));
 const GymFocusModal = lazy(() => import('./components/GymFocusModal').then((m) => ({ default: m.GymFocusModal })));
 import type { HudTelemetryTarget } from './components/HudVideoRecorder';
@@ -177,6 +179,8 @@ export default function App() {
   const [navMorphKey, setNavMorphKey] = useState<number>(0);
   const [tabDir, setTabDir] = useState<'none' | 'left' | 'right'>('none');
   const [splashExiting, setSplashExiting] = useState<boolean>(false);
+  const [isSummaryOpen, setIsSummaryOpen] = useState<boolean>(false);
+  const summaryShownKeyRef = useRef<string>('');
   const [readinessShift, setReadinessShift] = useState<number>(0);
   const [recipeCategory, setRecipeCategory] = useState<string>('Все');
   const [checkedIngredients, setCheckedIngredients] = useState<Record<string, boolean>>({});
@@ -2105,6 +2109,19 @@ export default function App() {
     dayTonnage,
   ]);
 
+  const prevAllSetsDoneRef = useRef<boolean>(false);
+  useEffect(() => {
+    const allDone = flatDaySets.length > 0 && completedSetsCount === flatDaySets.length;
+    const dayKey = `${currentDayStorageKey}-${flatDaySets.length}`;
+    if (isHydrated && allDone && !prevAllSetsDoneRef.current && summaryShownKeyRef.current !== dayKey) {
+      summaryShownKeyRef.current = dayKey;
+      const t = window.setTimeout(() => setIsSummaryOpen(true), 650);
+      prevAllSetsDoneRef.current = allDone;
+      return () => window.clearTimeout(t);
+    }
+    prevAllSetsDoneRef.current = allDone;
+  }, [isHydrated, completedSetsCount, flatDaySets.length, currentDayStorageKey]);
+
   const handleShareWorkout = async () => {
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
     const titleText = isFreestyleMode ? 'Свободная тренировка' : `${activeProgram.title} · ${dayObj.title}`;
@@ -2282,6 +2299,7 @@ export default function App() {
               readinessShift={readinessShift}
               hapticsEnabled={iosSettings.hapticsEnabled}
               soundEnabled={iosSettings.soundEffectsEnabled}
+              onOpenSummary={() => setIsSummaryOpen(true)}
             />
           </Suspense>
         </ErrorBoundary>
@@ -2318,6 +2336,30 @@ export default function App() {
                 }
               }
               hapticsEnabled={iosSettings.hapticsEnabled}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ================= CINEMATIC POST-WORKOUT SUMMARY MODAL ================= */}
+      {isSummaryOpen && (
+        <ErrorBoundary moduleName="Итоги тренировки" compact>
+          <Suspense fallback={null}>
+            <WorkoutSummaryModal
+              isOpen={isSummaryOpen}
+              onClose={() => setIsSummaryOpen(false)}
+              programTitle={isFreestyleMode ? 'Свободная тренировка' : activeProgram.title}
+              dayTitle={isFreestyleMode ? 'Свободная сессия' : `Нед. ${weekObj.week} · ${dayObj.title}`}
+              dayTonnage={dayTonnage}
+              tonnageDelta={tonnageDelta}
+              completedSetsCount={completedSetsCount}
+              totalSetsCount={flatDaySets.length}
+              recoveryScore={recoveryIndex.score}
+              todayMuscleLoad={todayMuscleLoad}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              onShareWorkout={() => {
+                void handleShareWorkout();
+              }}
             />
           </Suspense>
         </ErrorBoundary>
@@ -2571,6 +2613,7 @@ export default function App() {
               }}
               onOpenFormCheck={() => setIsFormCheckOpen(true)}
               onShareWorkout={() => void handleShareWorkout()}
+              onOpenSummary={() => setIsSummaryOpen(true)}
               voiceActive={voiceActive}
               onToggleVoiceCoach={handleToggleVoiceCoach}
             />
@@ -2714,84 +2757,84 @@ export default function App() {
         subtitle={
           activeRecipeSheet
             ? isCookMode
-              ? 'Режим «Готовлю» · Экран не гаснет'
+              ? 'Режим «Готовлю» · Экран активен'
               : `${activeRecipeSheet.category} · ${activeRecipeSheet.portionNote}`
             : ''
         }
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         {activeRecipeSheet && (
-          <div>
-            {/* Cook Mode Toggle */}
-            <div className="flex items-center justify-between slate-well rounded-xl p-2 mb-3">
-              <span className="text-[11px] font-semibold text-slate-200 pl-2 inline-flex items-center gap-1.5">
-                <FlameIcon className="w-3.5 h-3.5 text-sky-300" />
-                <span>Режим «Готовлю»</span>
-              </span>
-              <button
-                onClick={() => {
-                  NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                  setIsCookMode((v) => !v);
-                }}
-                className={`px-3 py-1 rounded-lg font-mono text-[11px] font-bold transition-all active:scale-95 ${
-                  isCookMode ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-300'
-                }`}
-              >
-                {isCookMode ? 'Вкл · Экран активен' : 'Включить'}
-              </button>
+          <div className="space-y-3.5 mt-1">
+            {/* Cook Mode Native iOS Switch */}
+            <div className="ic-grouped-section">
+              <div className="ic-grouped-row flex items-center justify-between gap-3">
+                <span className="text-xs font-medium luma-title inline-flex items-center gap-2">
+                  <FlameIcon className="w-3.5 h-3.5 luma-muted" />
+                  <span>Режим «Готовлю» (не гасить экран)</span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isCookMode}
+                  onClick={() => {
+                    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                    setIsCookMode((v) => !v);
+                  }}
+                  className={`ic-ios-switch ${isCookMode ? 'is-on' : ''}`}
+                >
+                  <div className="ic-ios-switch-thumb" />
+                </button>
+              </div>
             </div>
 
             {!isCookMode && (
               <>
-                <div className="flex items-center justify-between slate-well rounded-xl p-2 mb-3">
-                  <span className="text-[11px] text-slate-400 pl-2">Размер порции:</span>
-                  <div className="flex gap-1">
-                    {[0.5, 1, 1.5, 2].map((sc) => (
-                      <button
-                        key={sc}
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setRecipePortionScale(sc);
-                        }}
-                        className={`px-2.5 py-1 rounded-lg font-mono text-xs font-semibold transition-all ${
-                          recipePortionScale === sc ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300'
-                        }`}
-                      >
-                        {sc}×
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {/* Tactile Precision Dial for Portion Scaling (0.5x — 3.0x) */}
+                <PrecisionDial
+                  label="Масштаб порции"
+                  value={recipePortionScale}
+                  min={0.5}
+                  max={3}
+                  step={0.25}
+                  unit="×"
+                  onChange={setRecipePortionScale}
+                  hapticsEnabled={iosSettings.hapticsEnabled}
+                  soundEnabled={iosSettings.soundEffectsEnabled}
+                />
 
-                <div className="grid grid-cols-4 gap-2 my-3">
+                {/* Rolling Odometer Macro Telemetry */}
+                <div className="grid grid-cols-4 gap-2">
                   <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] text-slate-400">Калории</div>
-                    <div className="font-mono tabular text-sm font-bold text-amber-300">
+                    <div className="text-[10px] luma-muted">Ккал</div>
+                    <div className="font-mono tabular text-sm font-bold text-[#c8f550] mt-0.5">
                       <AnimatedNumber value={Math.round(activeRecipeSheet.kcal * recipePortionScale)} />
                     </div>
                   </div>
                   <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] text-slate-400">Белки</div>
-                    <div className="font-mono tabular text-sm font-bold text-slate-50">
-                      <AnimatedNumber value={Math.round(activeRecipeSheet.p * recipePortionScale)} /> г
+                    <div className="text-[10px] luma-muted">Белки</div>
+                    <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
+                      <AnimatedNumber value={Math.round(activeRecipeSheet.p * recipePortionScale)} />
+                      <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
                     </div>
                   </div>
                   <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] text-slate-400">Жиры</div>
-                    <div className="font-mono tabular text-sm font-bold text-slate-50">
-                      <AnimatedNumber value={Math.round(activeRecipeSheet.f * recipePortionScale)} /> г
+                    <div className="text-[10px] luma-muted">Жиры</div>
+                    <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
+                      <AnimatedNumber value={Math.round(activeRecipeSheet.f * recipePortionScale)} />
+                      <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
                     </div>
                   </div>
                   <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] text-slate-400">Углеводы</div>
-                    <div className="font-mono tabular text-sm font-bold text-slate-50">
-                      <AnimatedNumber value={Math.round(activeRecipeSheet.c * recipePortionScale)} /> г
+                    <div className="text-[10px] luma-muted">Углеводы</div>
+                    <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
+                      <AnimatedNumber value={Math.round(activeRecipeSheet.c * recipePortionScale)} />
+                      <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
                     </div>
                   </div>
                 </div>
 
                 {activeRecipeSheet.video && (
-                  <div className="my-3 rounded-2xl overflow-hidden bg-slate-950">
+                  <div className="rounded-2xl overflow-hidden bg-black">
                     <video
                       src={activeRecipeSheet.video}
                       controls
@@ -2804,17 +2847,20 @@ export default function App() {
               </>
             )}
 
-            <div className="mt-3 p-3.5 rounded-2xl slate-well">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-semibold text-slate-200">Ингредиенты (отмечай тапом):</span>
+            {/* Interactive InsetGrouped Ingredient Checklist */}
+            <div>
+              <div className="flex items-center justify-between px-1 pb-1.5">
+                <span className="ic-grouped-label !p-0">Ингредиенты</span>
                 <button
+                  type="button"
                   onClick={() => addRecipeIngredientsToShoppingList(activeRecipeSheet)}
-                  className="text-[11px] font-mono text-amber-300 hover:underline"
+                  className="text-[11px] font-medium luma-title hover:underline inline-flex items-center gap-1"
                 >
-                  + В список покупок
+                  <CartIcon className="w-3 h-3" />
+                  <span>В покупки</span>
                 </button>
               </div>
-              <div className="space-y-1.5">
+              <div className="ic-grouped-section">
                 {activeRecipeSheet.ingredients.split(',').map((ing, i) => {
                   const cleanIng = ing.trim().replace(/\.$/, '');
                   if (!cleanIng) return null;
@@ -2822,28 +2868,42 @@ export default function App() {
                   return (
                     <button
                       key={i}
+                      type="button"
                       onClick={() => toggleIngredientCheck(activeRecipeSheet.id, i)}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-                        isChecked ? 'bg-slate-950/60 text-slate-500 line-through' : 'bg-slate-900/90 text-slate-100'
+                      className={`ic-grouped-row w-full text-left text-xs flex items-center gap-2.5 transition-opacity ${
+                        isChecked ? 'opacity-45' : 'opacity-100'
                       }`}
                     >
                       <span
-                        className={`w-4 h-4 rounded flex items-center justify-center font-mono text-[10px] ${
-                          isChecked ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-800'
+                        className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition-colors ${
+                          isChecked ? 'bg-[#c8f550] text-[#0f1115]' : 'border border-white/25'
                         }`}
                       >
-                        {isChecked ? '✓' : ''}
+                        {isChecked && <CheckIcon className="w-2.5 h-2.5" />}
                       </span>
-                      <span>{scaleIngredientText(cleanIng, recipePortionScale)}</span>
+                      <span className={`ic-strike-text luma-title ${isChecked ? 'is-done' : ''}`}>
+                        {scaleIngredientText(cleanIng, recipePortionScale)}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="mt-3 p-3.5 rounded-2xl slate-well text-xs space-y-2.5">
-              <div className="text-[11px] font-semibold text-slate-200">Приготовление:</div>
-              <p className={isCookMode ? "text-base text-slate-100 leading-relaxed font-medium" : "text-slate-300 leading-relaxed"}>{activeRecipeSheet.steps}</p>
+            {/* Steps & Extracted Kitchen Timers */}
+            <div className="ic-grouped-section p-3.5 text-xs space-y-2.5">
+              <div className="text-[11px] font-medium uppercase tracking-wider luma-muted">
+                Приготовление
+              </div>
+              <p
+                className={
+                  isCookMode
+                    ? 'text-base luma-title leading-relaxed font-medium'
+                    : 'luma-title opacity-85 leading-relaxed'
+                }
+              >
+                {activeRecipeSheet.steps}
+              </p>
               {(() => {
                 const mins = extractCookMinutes(activeRecipeSheet.steps);
                 if (mins.length === 0) return null;
@@ -2852,11 +2912,12 @@ export default function App() {
                     {mins.map((m) => (
                       <button
                         key={m}
+                        type="button"
                         onClick={() => {
                           startTimer(m * 60);
                           showToast(`Кухонный таймер на ${m} мин запущен ✓`);
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-400/35 text-amber-200 font-mono text-[11px] font-bold inline-flex items-center gap-1.5 active:scale-95"
+                        className="luma-surface-tile px-3 py-1.5 rounded-xl font-mono text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform"
                       >
                         <ClockIcon className="w-3.5 h-3.5" />
                         <span>Таймер {m} мин</span>
@@ -2868,13 +2929,14 @@ export default function App() {
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 addMealToLog(activeRecipeSheet, recipePortionScale);
                 setActiveRecipeSheet(null);
               }}
-              className="w-full mt-4 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-lg shadow-amber-400/20 active:scale-95 transition-transform"
+              className="luma-primary-btn w-full h-12 rounded-2xl text-xs font-semibold active:scale-[0.98] transition-transform"
             >
-              + В рацион ({Math.round(activeRecipeSheet.kcal * recipePortionScale)} ккал)
+              Съел · +{Math.round(activeRecipeSheet.kcal * recipePortionScale)} ккал в дневник
             </button>
           </div>
         )}
@@ -3789,6 +3851,12 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* ================= BOTTOM EDGE FADE MASK ================= */}
+      <div
+        aria-hidden="true"
+        className="ic-bottom-fade-cap fixed bottom-0 left-0 right-0 h-28 z-30 pointer-events-none"
+      />
 
       {/* ================= CRAFTED APPLE / LINEAR FLOATING DOCK ================= */}
       <div className="fixed bottom-[calc(0.85rem+env(safe-area-inset-bottom))] left-0 right-0 px-4 z-50 pointer-events-none flex justify-center">

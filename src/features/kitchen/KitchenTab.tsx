@@ -1,13 +1,14 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import {
   CartIcon,
   CheckIcon,
+  CloseIcon,
   DropletIcon,
   PlusIcon,
   RotateCcwIcon,
-  SaladIcon,
   SparklesIcon,
+  TrashIcon,
 } from '../../components/Icons';
 import { FRIDGE_PRODUCTS } from '../../data/defaults';
 import { NativeiOSBridge } from '../../engine/iosBridge';
@@ -65,6 +66,57 @@ export interface KitchenTabProps {
   showToast: (msg: string, ms?: number) => void;
 }
 
+const MEAL_SLOT_SHARE: Record<MealSlot, number> = {
+  Завтрак: 0.25,
+  Обед: 0.35,
+  Ужин: 0.28,
+  Перекус: 0.12,
+};
+
+const MealSlotGlyph: React.FC<{ slot: MealSlot; className?: string }> = ({
+  slot,
+  className = 'w-4 h-4',
+}) => {
+  if (slot === 'Завтрак') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+        <path d="M12 3v3" />
+        <path d="m4.93 10.93 2.12 2.12" />
+        <path d="M2 18h20" />
+        <path d="M19.07 10.93l-2.12 2.12" />
+        <path d="M16 18a4 4 0 0 0-8 0" />
+      </svg>
+    );
+  }
+  if (slot === 'Обед') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2" />
+        <path d="M12 20v2" />
+        <path d="m4.93 4.93 1.41 1.41" />
+        <path d="m17.66 17.66 1.41 1.41" />
+        <path d="M2 12h2" />
+        <path d="M20 12h2" />
+      </svg>
+    );
+  }
+  if (slot === 'Ужин') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="7" />
+      <path d="M12 9v6" />
+      <path d="M9 12h6" />
+    </svg>
+  );
+};
+
 export const KitchenTab: React.FC<KitchenTabProps> = ({
   kitchenSubTab,
   setKitchenSubTab,
@@ -99,680 +151,819 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
   iosSettings,
   showToast,
 }) => {
-          const remainKcal = Math.max(0, targetKcal - Math.round(nutritionTotals.kcal));
-          const remainProt = Math.max(0, targetProtein - Math.round(nutritionTotals.p));
-          const waterTargetMl = Math.max(2000, Math.round((nutritionLog.bodyweight || 78) * 35 / 50) * 50);
-          const waterPct = Math.min(100, Math.round((waterMl / waterTargetMl) * 100));
+  const [subDir, setSubDir] = useState<'left' | 'right'>('right');
+  const [expandedSlot, setExpandedSlot] = useState<MealSlot | null>(null);
+  const prevWaterPctRef = useRef<number>(0);
 
-          const sniperPicks =
-            remainKcal >= 80
-              ? [...mealTemplates]
-                  .filter((m) => m.kcal <= remainKcal + 120)
-                  .sort((a, b) => {
-                    const aScore = Math.abs(remainKcal - a.kcal) - (remainProt > 15 ? a.p * 4 : 0);
-                    const bScore = Math.abs(remainKcal - b.kcal) - (remainProt > 15 ? b.p * 4 : 0);
-                    return aScore - bScore;
-                  })
-                  .slice(0, 2)
-              : [];
+  const eatenKcal = Math.round(nutritionTotals.kcal);
+  const remainKcal = Math.max(0, targetKcal - eatenKcal);
+  const remainProt = Math.max(0, targetProtein - Math.round(nutritionTotals.p));
+  const targetFat = Math.max(45, Math.round((nutritionLog.bodyweight || 78) * 0.9));
+  const targetCarbs = Math.max(80, Math.round((targetKcal - targetProtein * 4 - targetFat * 9) / 4));
 
-          const kitchenSubTabs: { id: KitchenSubTab; label: string; badge?: number }[] = [
-            { id: 'ration', label: 'Рацион' },
-            { id: 'fridge', label: 'Холодильник', badge: fridgeMatchedRecipes.length },
-            { id: 'shopping', label: 'Покупки', badge: shoppingList.filter((i) => !i.done).length },
-          ];
-          const activeSubIdx = Math.max(0, kitchenSubTabs.findIndex((t) => t.id === kitchenSubTab));
+  const kcalRatio = Math.min(1, eatenKcal / Math.max(1, targetKcal));
+  const protPct = Math.min(100, Math.round((nutritionTotals.p / Math.max(1, targetProtein)) * 100));
+  const fatPct = Math.min(100, Math.round((nutritionTotals.f / Math.max(1, targetFat)) * 100));
+  const carbPct = Math.min(100, Math.round((nutritionTotals.c / Math.max(1, targetCarbs)) * 100));
 
-          const groupedEntries: Record<MealSlot, { item: MealTemplate; origIdx: number }[]> = {
-            Завтрак: [],
-            Обед: [],
-            Ужин: [],
-            Перекус: [],
-          };
-          nutritionLog.entries.forEach((item, origIdx) => {
-            groupedEntries[getMealSlot(item.category)].push({ item, origIdx });
+  const waterTargetMl = Math.max(2000, Math.round(((nutritionLog.bodyweight || 78) * 35) / 50) * 50);
+  const waterPct = Math.min(100, Math.round((waterMl / waterTargetMl) * 100));
+
+  useEffect(() => {
+    if (prevWaterPctRef.current < 100 && waterPct >= 100) {
+      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+      showToast('Норма воды выполнена', 2200);
+    }
+    prevWaterPctRef.current = waterPct;
+  }, [waterPct, iosSettings.hapticsEnabled, showToast]);
+
+  const kitchenSubTabs: { id: KitchenSubTab; label: string; badge?: number }[] = [
+    { id: 'ration', label: 'Дневник' },
+    { id: 'fridge', label: 'Холодильник', badge: fridgeMatchedRecipes.length },
+    { id: 'shopping', label: 'Покупки', badge: shoppingList.filter((i) => !i.done).length },
+  ];
+  const activeSubIdx = Math.max(
+    0,
+    kitchenSubTabs.findIndex((t) => t.id === kitchenSubTab)
+  );
+
+  const groupedEntries: Record<MealSlot, { item: MealTemplate; origIdx: number }[]> = {
+    Завтрак: [],
+    Обед: [],
+    Ужин: [],
+    Перекус: [],
+  };
+  nutritionLog.entries.forEach((item, origIdx) => {
+    groupedEntries[getMealSlot(item.category)].push({ item, origIdx });
+  });
+
+  const handleSelectSubTab = (nextId: KitchenSubTab) => {
+    const nextIdx = kitchenSubTabs.findIndex((t) => t.id === nextId);
+    if (nextId === kitchenSubTab) return;
+    setSubDir(nextIdx > activeSubIdx ? 'right' : 'left');
+    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+    NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
+    setKitchenSubTab(nextId);
+  };
+
+  const removeEntryByIndex = (origIdx: number) => {
+    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+    setNutritionLog((prev) => ({
+      ...prev,
+      entries: prev.entries.filter((_, i) => i !== origIdx),
+    }));
+  };
+
+  const getMissingIngredients = (meal: MealTemplate): { total: number; missing: string[] } => {
+    const parts = meal.ingredients
+      .split(',')
+      .map((s) => s.trim().replace(/\.$/, ''))
+      .filter(Boolean);
+    const activeKeywords = FRIDGE_PRODUCTS.filter((p) => selectedFridgeItems.includes(p.id)).flatMap((p) =>
+      p.keywords.map((k) => k.toLowerCase())
+    );
+    const missing = parts.filter((part) => {
+      const low = part.toLowerCase();
+      return !activeKeywords.some((kw) => low.includes(kw));
+    });
+    return { total: parts.length, missing };
+  };
+
+  const addMissingToShopping = (meal: MealTemplate, missing: string[]) => {
+    if (missing.length === 0) return;
+    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+    setShoppingList((prev) => {
+      const existing = new Set(prev.map((i) => i.text.toLowerCase()));
+      const additions: ShoppingItem[] = [];
+      missing.forEach((txt, idx) => {
+        if (!existing.has(txt.toLowerCase())) {
+          additions.push({
+            id: `shop-miss-${Date.now()}-${idx}`,
+            text: txt,
+            recipeName: meal.name,
+            done: false,
           });
+        }
+      });
+      return [...additions, ...prev];
+    });
+    showToast(`В покупки: +${missing.length}`, 2000);
+  };
 
-          return (
-            <div className="max-w-3xl mx-auto space-y-4 mt-1">
-              {/* iOS Segmented Control */}
-              <div className="animate-cascade slate-card rounded-2xl p-1.5" style={{ animationDelay: '30ms' }}>
-                <div className="relative grid grid-cols-3">
-                  <div
-                    style={{
-                      width: '33.3333%',
-                      transform: `translateX(${activeSubIdx * 100}%)`,
-                    }}
-                    className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
+  // Open 260-degree Arc Gauge Geometry
+  const arcR = 54;
+  const arcCircumference = 2 * Math.PI * arcR;
+  const arcSpan = arcCircumference * 0.72;
+  const arcFill = arcSpan * kcalRatio;
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-5 mt-1">
+      {/* Native Segmented Control */}
+      <div className="slate-card rounded-2xl p-1">
+        <div className="relative grid grid-cols-3">
+          <div
+            style={{
+              width: '33.3333%',
+              transform: `translate3d(${activeSubIdx * 100}%, 0, 0)`,
+            }}
+            className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
+          >
+            <div className="w-full h-full rounded-xl luma-primary-btn shadow-sm" />
+          </div>
+          {kitchenSubTabs.map((st) => {
+            const active = kitchenSubTab === st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => handleSelectSubTab(st.id)}
+                className={`relative z-10 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                  active ? 'text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
+                }`}
+              >
+                <span>{st.label}</span>
+                {st.badge !== undefined && st.badge > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full font-mono tabular text-[10px] ${
+                      active ? 'bg-black/15 text-current' : 'bg-white/[0.07] luma-title'
+                    }`}
                   >
-                    <div className="w-full h-full rounded-xl bg-teal-400 shadow-lg shadow-teal-400/25" />
-                  </div>
-                  {kitchenSubTabs.map((st) => {
-                    const active = kitchenSubTab === st.id;
+                    {st.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ================= SUB-TAB 1: ДНЕВНИК ================= */}
+      {kitchenSubTab === 'ration' && (
+        <div
+          key="ration"
+          className={`space-y-5 ${subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'}`}
+        >
+          {/* 1. СВОДКА (Clean Open Arc + Monochrome Telemetry) */}
+          <div className="slate-card rounded-[20px] p-5 space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[16px] font-semibold tracking-[-0.02em] luma-title">Сводка</h2>
+              <div className="flex items-center gap-1.5">
+                <div className="ic-readiness-dial inline-flex items-center gap-0.5 p-0.5 rounded-full">
+                  {(
+                    [
+                      { id: 'workout', label: 'Тренировка' },
+                      { id: 'rest', label: 'Отдых' },
+                    ] as const
+                  ).map((mode) => {
+                    const active = nutritionLog.dayType === mode.id;
                     return (
                       <button
-                        key={st.id}
+                        key={mode.id}
+                        type="button"
                         onClick={() => {
                           NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setKitchenSubTab(st.id);
+                          setNutritionLog((p) => ({ ...p, dayType: mode.id }));
                         }}
-                        className={`relative z-10 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${
-                          active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all active:scale-95 ${
+                          active ? 'luma-primary-btn font-semibold' : 'luma-muted hover:opacity-100'
                         }`}
                       >
-                        <span>{st.label}</span>
-                        {st.badge !== undefined && st.badge > 0 && (
-                          <span
-                            className={`px-1.5 py-0.2 rounded-full font-mono text-[10px] ${
-                              active ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-teal-300'
-                            }`}
-                          >
-                            {st.badge}
-                          </span>
-                        )}
+                        {mode.label}
                       </button>
                     );
                   })}
                 </div>
+                {prevNutritionDay && prevNutritionDay.entries.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRepeatYesterdayMeals}
+                    className="luma-surface-pill w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+                    title="Повторить вчерашний день"
+                  >
+                    <RotateCcwIcon className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Open 260° Arc Gauge */}
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              <div className="text-center">
+                <div className="font-mono tabular text-[17px] font-semibold luma-title">
+                  <AnimatedNumber value={eatenKcal} />
+                </div>
+                <div className="text-[11px] luma-muted mt-0.5">Съедено</div>
               </div>
 
-              {/* SUB-TAB 1: РАЦИОН (КОЛЬЦА КБЖУ + СНАЙПЕР + ВОДА/БАДЫ + ПРИЁМЫ ПИЩИ) */}
-              {kitchenSubTab === 'ration' && (
-                <div className="space-y-4 animate-cascade" style={{ animationDelay: '50ms' }}>
-                  <div className="slate-card rounded-[20px] p-4 sm:p-5 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs text-slate-400">Рацион за сегодня</div>
-                        <div className="font-mono tabular text-2xl font-bold text-slate-50 mt-0.5">
-                          <AnimatedNumber value={nutritionTotals.kcal} />{' '}
-                          <span className="text-sm font-normal text-slate-400">/ {targetKcal} ккал</span>
+              <div className="relative w-36 h-36 flex items-center justify-center">
+                <svg className="w-36 h-36" viewBox="0 0 132 132">
+                  <g transform="rotate(140 66 66)">
+                    <circle
+                      cx="66"
+                      cy="66"
+                      r={arcR}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.08)"
+                      strokeWidth="7.5"
+                      strokeLinecap="round"
+                      strokeDasharray={`${arcSpan} ${arcCircumference}`}
+                    />
+                    <circle
+                      cx="66"
+                      cy="66"
+                      r={arcR}
+                      fill="none"
+                      stroke="#c8f550"
+                      strokeWidth="7.5"
+                      strokeLinecap="round"
+                      strokeDasharray={`${arcFill} ${arcCircumference}`}
+                      className="ic-ring-progress"
+                    />
+                  </g>
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pt-1">
+                  <span className="font-mono tabular text-[28px] font-bold tracking-[-0.03em] luma-title leading-none">
+                    <AnimatedNumber value={remainKcal} />
+                  </span>
+                  <span className="text-[11px] luma-muted mt-1">Осталось</span>
+                </div>
+              </div>
+
+              <div className="text-center">
+                <div className="font-mono tabular text-[17px] font-semibold luma-title">
+                  {targetKcal}
+                </div>
+                <div className="text-[11px] luma-muted mt-0.5">Цель</div>
+              </div>
+            </div>
+
+            {/* 3 Restrained Macro Columns */}
+            <div className="grid grid-cols-3 gap-4 pt-2 border-t border-white/[0.06]">
+              {[
+                {
+                  label: 'Углеводы',
+                  cur: Math.round(nutritionTotals.c),
+                  target: targetCarbs,
+                  pct: carbPct,
+                  color: 'rgba(255, 255, 255, 0.45)',
+                },
+                {
+                  label: 'Белки',
+                  cur: Math.round(nutritionTotals.p),
+                  target: targetProtein,
+                  pct: protPct,
+                  color: '#c8f550',
+                },
+                {
+                  label: 'Жиры',
+                  cur: Math.round(nutritionTotals.f),
+                  target: targetFat,
+                  pct: fatPct,
+                  color: 'rgba(255, 255, 255, 0.78)',
+                },
+              ].map((m) => (
+                <div key={m.label} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-[11px] luma-muted">{m.label}</span>
+                  </div>
+                  <div className="ic-telemetry-track w-full">
+                    <div
+                      style={{ width: `${m.pct}%`, backgroundColor: m.color }}
+                      className="ic-bar-spring h-full rounded-full"
+                    />
+                  </div>
+                  <div className="font-mono tabular text-[11px] luma-title font-medium">
+                    {m.cur} <span className="luma-muted font-normal">/ {m.target} г</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. ПИТАНИЕ (Clean InsetGrouped Rows with Minimal Vector Ring + Monochrome "+") */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-[15px] font-semibold tracking-[-0.015em] luma-title">Питание</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  setIsQuickAddMealOpen(true);
+                }}
+                className="text-xs font-medium luma-muted hover:opacity-100 transition-opacity"
+              >
+                + Записать
+              </button>
+            </div>
+
+            <div className="slate-card rounded-[20px] divide-y divide-white/[0.06] overflow-hidden">
+              {(['Завтрак', 'Обед', 'Ужин', 'Перекус'] as MealSlot[]).map((slot) => {
+                const rows = groupedEntries[slot];
+                const slotKcal = rows.reduce((s, r) => s + r.item.kcal, 0);
+                const slotTarget = Math.round(targetKcal * MEAL_SLOT_SHARE[slot]);
+                const slotRatio = Math.min(1, slotKcal / Math.max(1, slotTarget));
+                const miniR = 18;
+                const miniC = 2 * Math.PI * miniR;
+                const isExpanded = expandedSlot === slot;
+                const previewText = rows.length > 0 ? rows.map((r) => r.item.name).join(', ') : null;
+
+                return (
+                  <div key={slot}>
+                    <div
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setExpandedSlot(isExpanded ? null : slot);
+                      }}
+                      className="px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="relative w-10 h-10 shrink-0 flex items-center justify-center">
+                          <svg className="w-10 h-10 -rotate-90" viewBox="0 0 42 42">
+                            <circle
+                              cx="21"
+                              cy="21"
+                              r={miniR}
+                              fill="none"
+                              stroke="rgba(255,255,255,0.08)"
+                              strokeWidth="2.5"
+                            />
+                            <circle
+                              cx="21"
+                              cy="21"
+                              r={miniR}
+                              fill="none"
+                              stroke={slotKcal > 0 ? '#c8f550' : 'transparent'}
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeDasharray={miniC}
+                              strokeDashoffset={miniC * (1 - slotRatio)}
+                              className="ic-ring-progress"
+                            />
+                          </svg>
+                          <span className={`absolute ${slotKcal > 0 ? 'luma-title' : 'luma-muted'}`}>
+                            <MealSlotGlyph slot={slot} className="w-4 h-4" />
+                          </span>
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-[14px] font-semibold luma-title">{slot}</span>
+                            <span className="font-mono tabular text-[11px] luma-muted">
+                              {slotKcal} / {slotTarget} ккал
+                            </span>
+                          </div>
+                          {previewText && (
+                            <div className="text-xs luma-muted truncate mt-0.5">{previewText}</div>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setIsQuickAddMealOpen(true);
+                        }}
+                        aria-label={`Добавить в ${slot}`}
+                        className="w-8 h-8 rounded-full luma-surface-pill flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        <PlusIcon className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {isExpanded && rows.length > 0 && (
+                      <div className="px-4 pb-3 pt-0.5 space-y-1 bg-black/15">
+                        {rows.map(({ item, origIdx }) => (
+                          <div
+                            key={item.uid || `${item.id}-${origIdx}`}
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] text-xs"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-medium luma-title truncate">{item.name}</div>
+                              <div className="font-mono tabular text-[10px] luma-muted">
+                                Б {item.p} · Ж {item.f} · У {item.c}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-mono tabular font-medium luma-title">
+                                {item.kcal} ккал
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removeEntryByIndex(origIdx)}
+                                aria-label="Удалить"
+                                className="w-6 h-6 rounded-full hover:bg-white/10 luma-muted flex items-center justify-center"
+                              >
+                                <TrashIcon className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. ВЕС И ВОДА (Two Balanced Matte Titanium Instrument Cards) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Weight Stepper */}
+            <div className="slate-card rounded-[20px] p-4 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold luma-title">Вес тела</span>
+                <span className="font-mono tabular text-[11px] luma-muted">
+                  Б {targetProtein} г
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setNutritionLog((prev) => ({
+                      ...prev,
+                      bodyweight: Math.max(35, Number(((prev.bodyweight || 78) - 0.5).toFixed(1))),
+                    }));
+                  }}
+                  aria-label="Уменьшить вес"
+                  className="w-9 h-9 rounded-full luma-surface-pill text-base font-medium flex items-center justify-center active:scale-90 transition-transform"
+                >
+                  −
+                </button>
+                <div className="font-mono tabular text-[26px] font-bold luma-title tracking-[-0.03em]">
+                  <AnimatedNumber value={nutritionLog.bodyweight || 78} decimals={1} />
+                  <span className="font-sans text-xs font-normal luma-muted ml-1">кг</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setNutritionLog((prev) => ({
+                      ...prev,
+                      bodyweight: Math.min(200, Number(((prev.bodyweight || 78) + 0.5).toFixed(1))),
+                    }));
+                  }}
+                  aria-label="Увеличить вес"
+                  className="w-9 h-9 rounded-full luma-surface-pill text-base font-medium flex items-center justify-center active:scale-90 transition-transform"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            {/* Water Tracker (Clean Matte Surface, No Neon Cyan) */}
+            <div className="slate-card rounded-[20px] p-4 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold luma-title">
+                  <DropletIcon className="w-3.5 h-3.5 luma-muted" />
+                  <span>Вода</span>
+                </span>
+                <span className="font-mono tabular text-[11px] luma-muted">
+                  {(waterTargetMl / 1000).toFixed(2)} л
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setWaterMl((w) => Math.max(0, w - 250));
+                  }}
+                  disabled={waterMl <= 0}
+                  aria-label="Убавить 250 мл"
+                  className="w-9 h-9 rounded-full luma-surface-pill text-base font-medium flex items-center justify-center disabled:opacity-35 active:scale-90 transition-transform"
+                >
+                  −
+                </button>
+                <div className="text-center">
+                  <div className="font-mono tabular text-[22px] font-bold luma-title leading-none">
+                    <AnimatedNumber value={waterMl} />
+                    <span className="font-sans text-xs font-normal luma-muted ml-1">мл</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                    setWaterMl((w) => w + 250);
+                  }}
+                  aria-label="Добавить 250 мл"
+                  className="w-9 h-9 rounded-full luma-primary-btn flex items-center justify-center active:scale-90 transition-transform"
+                >
+                  <PlusIcon className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="ic-telemetry-track w-full">
+                <div
+                  style={{ width: `${waterPct}%`, backgroundColor: waterPct >= 100 ? '#c8f550' : '#ffffff' }}
+                  className="ic-bar-spring h-full rounded-full"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 4. БАДы (Clean Monochrome Toggle Grid) */}
+          <div className="slate-card rounded-[20px] p-4 space-y-2.5">
+            <div className="text-xs font-semibold luma-title">БАДы</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              {DAILY_SUPPLEMENTS.map((sup) => {
+                const done = Boolean(supplementsDone[sup.id]);
+                return (
+                  <button
+                    key={sup.id}
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setSupplementsDone((prev) => ({ ...prev, [sup.id]: !done }));
+                    }}
+                    className={`ic-tactile px-3 py-2 rounded-xl text-left flex items-center gap-2 transition-colors ${
+                      done ? 'bg-white/[0.08] border border-white/20' : 'luma-surface-tile'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 ${
+                        done ? 'bg-[#c8f550] text-[#0f1115]' : 'border border-white/20'
+                      }`}
+                    >
+                      {done && <CheckIcon className="w-2.5 h-2.5" />}
+                    </span>
+                    <span className={`text-xs font-medium truncate ${done ? 'luma-title' : 'luma-muted'}`}>
+                      {sup.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SUB-TAB 2: ХОЛОДИЛЬНИК ================= */}
+      {kitchenSubTab === 'fridge' && (
+        <div
+          key="fridge"
+          className={`space-y-4 ${subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'}`}
+        >
+          <div className="slate-card rounded-[20px] p-4 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold luma-title">Продукты под рукой</h2>
+              {selectedFridgeItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setSelectedFridgeItems([]);
+                    setChefRecipe(null);
+                  }}
+                  className="text-xs luma-muted hover:opacity-100 underline"
+                >
+                  Сбросить
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {FRIDGE_PRODUCTS.map((prod) => {
+                const active = selectedFridgeItems.includes(prod.id);
+                return (
+                  <button
+                    key={prod.id}
+                    type="button"
+                    onClick={() => toggleFridgeItem(prod.id)}
+                    className={`ic-tactile px-3 py-1.5 rounded-full text-xs font-medium transition-colors inline-flex items-center gap-1.5 ${
+                      active ? 'luma-primary-btn font-semibold' : 'luma-surface-pill luma-muted'
+                    }`}
+                  >
+                    {active && <CheckIcon className="w-3 h-3" />}
+                    <span>{prod.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                const generated = generateChefRecipe(selectedFridgeItems, remainKcal, remainProt);
+                setChefRecipe(generated);
+              }}
+              className="luma-primary-btn w-full h-11 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+            >
+              <SparklesIcon className="w-4 h-4" />
+              <span>Подобрать блюдо из выбранного</span>
+            </button>
+
+            {chefRecipe && (
+              <div className="ic-grouped-section p-3.5 space-y-2.5 ic-collapse-in">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono tabular text-[11px] luma-muted">
+                      {chefRecipe.kcal} ккал · Б {chefRecipe.p} · Ж {chefRecipe.f} · У {chefRecipe.c}
+                    </div>
+                    <div className="text-sm font-semibold luma-title mt-0.5">{chefRecipe.name}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChefRecipe(null)}
+                    aria-label="Скрыть"
+                    className="w-7 h-7 rounded-full luma-surface-pill flex items-center justify-center shrink-0"
+                  >
+                    <CloseIcon className="w-3 h-3" />
+                  </button>
+                </div>
+                <p className="text-xs luma-title opacity-85">{chefRecipe.ingredients}</p>
+                <p className="text-[11px] luma-muted leading-relaxed">{chefRecipe.steps}</p>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMealTemplates((prev) => [chefRecipe, ...prev]);
+                      showToast('Сохранено в рецепты');
+                    }}
+                    className="luma-surface-tile py-2 rounded-xl text-xs font-semibold active:scale-95"
+                  >
+                    В рецепты
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addMealToLog(chefRecipe, 1);
+                      showToast(`+ ${chefRecipe.name}`);
+                    }}
+                    className="luma-primary-btn py-2 rounded-xl text-xs font-semibold active:scale-95"
+                  >
+                    + В дневник
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-white/[0.06] space-y-2">
+              <div className="ic-grouped-label !px-0">
+                Подходящие рецепты ({fridgeMatchedRecipes.length})
+              </div>
+              <div className="ic-grouped-section">
+                {fridgeMatchedRecipes.map((m) => {
+                  const { total, missing } = getMissingIngredients(m);
+                  const haveCount = Math.max(m.hits, total - missing.length);
+                  return (
+                    <div
+                      key={m.id}
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setRecipePortionScale(1);
+                        setActiveRecipeSheet(m);
+                      }}
+                      className="ic-grouped-row ic-tactile cursor-pointer flex items-center justify-between gap-2.5 hover:bg-white/[0.02]"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold luma-title truncate">{m.name}</div>
+                        <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono tabular">
+                          <span className="text-[#c8f550] font-semibold">
+                            {haveCount}/{Math.max(haveCount, total)}
+                          </span>
+                          <span className="luma-muted">· {m.kcal} ккал · Б {m.p} г</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {prevNutritionDay && (
+                        {missing.length > 0 && (
                           <button
-                            onClick={handleRepeatYesterdayMeals}
-                            className="px-2.5 py-2 rounded-xl slate-well text-[11px] font-semibold text-slate-200 hover:text-white inline-flex items-center gap-1 active:scale-95 transition-transform"
-                            title={`Скопировать рацион за ${prevNutritionDay.date}`}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              addMissingToShopping(m, missing);
+                            }}
+                            className="h-7 px-2.5 rounded-lg luma-surface-tile text-[10px] font-medium inline-flex items-center gap-1 active:scale-95"
                           >
-                            <RotateCcwIcon className="w-3.5 h-3.5 text-sky-300" />
-                            <span>Вчера</span>
+                            <CartIcon className="w-3 h-3" />
+                            <span>+{missing.length}</span>
                           </button>
                         )}
                         <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setIsQuickAddMealOpen(true);
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addMealToLog(m, 1);
+                            showToast(`+ ${m.name}`, 2000);
                           }}
-                          className="px-3.5 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 shadow-md shadow-teal-400/20 active:scale-95 transition-transform"
+                          className="w-7 h-7 rounded-lg luma-primary-btn flex items-center justify-center active:scale-90"
                         >
                           <PlusIcon className="w-3.5 h-3.5" />
-                          <span>Быстро</span>
                         </button>
                       </div>
                     </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setNutritionLog((p) => ({ ...p, dayType: 'workout' }));
-                        }}
-                        className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all ${
-                          nutritionLog.dayType === 'workout'
-                            ? 'bg-teal-400/20 border border-teal-400/40 text-teal-200 font-bold'
-                            : 'slate-well text-slate-400'
-                        }`}
-                      >
-                        Тренировочный (3000)
-                      </button>
-                      <button
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setNutritionLog((p) => ({ ...p, dayType: 'rest' }));
-                        }}
-                        className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all ${
-                          nutritionLog.dayType === 'rest'
-                            ? 'bg-teal-400/20 border border-teal-400/40 text-teal-200 font-bold'
-                            : 'slate-well text-slate-400'
-                        }`}
-                      >
-                        День отдыха (2500)
-                      </button>
-                    </div>
-
-                    {/* Apple Activity Rings: Калории / Белки / Углеводы */}
-                    {(() => {
-                      const targetCarbs = Math.round((targetKcal * 0.45) / 4);
-                      const kcalPct = Math.min(1, nutritionTotals.kcal / Math.max(1, targetKcal));
-                      const protPct = Math.min(1, nutritionTotals.p / Math.max(1, targetProtein));
-                      const carbPct = Math.min(1, nutritionTotals.c / Math.max(1, targetCarbs));
-                      const r1 = 50;
-                      const r2 = 38;
-                      const r3 = 26;
-                      const c1 = 2 * Math.PI * r1;
-                      const c2 = 2 * Math.PI * r2;
-                      const c3 = 2 * Math.PI * r3;
-                      return (
-                        <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl slate-well">
-                          <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
-                            <svg className="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
-                              <circle cx="60" cy="60" r={r1} fill="none" stroke="rgba(200,245,80,0.12)" strokeWidth="8" />
-                              <circle
-                                cx="60"
-                                cy="60"
-                                r={r1}
-                                fill="none"
-                                stroke="#C8F550"
-                                strokeWidth="8"
-                                strokeLinecap="round"
-                                strokeDasharray={c1}
-                                strokeDashoffset={c1 * (1 - kcalPct)}
-                                className="ic-ring-progress"
-                              />
-                              <circle cx="60" cy="60" r={r2} fill="none" stroke="rgba(244,244,245,0.12)" strokeWidth="8" />
-                              <circle
-                                cx="60"
-                                cy="60"
-                                r={r2}
-                                fill="none"
-                                stroke="#F4F4F5"
-                                strokeWidth="8"
-                                strokeLinecap="round"
-                                strokeDasharray={c2}
-                                strokeDashoffset={c2 * (1 - protPct)}
-                                className="ic-ring-progress"
-                              />
-                              <circle cx="60" cy="60" r={r3} fill="none" stroke="rgba(161,161,170,0.14)" strokeWidth="8" />
-                              <circle
-                                cx="60"
-                                cy="60"
-                                r={r3}
-                                fill="none"
-                                stroke="#71717A"
-                                strokeWidth="8"
-                                strokeLinecap="round"
-                                strokeDasharray={c3}
-                                strokeDashoffset={c3 * (1 - carbPct)}
-                                className="ic-ring-progress"
-                              />
-                            </svg>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center">
-                              <span className="font-mono tabular text-sm font-extrabold text-slate-50">
-                                {Math.round(kcalPct * 100)}%
-                              </span>
-                              <span className="text-[9px] uppercase tracking-wider text-slate-400">цель</span>
-                            </div>
-                          </div>
-
-                          <div className="flex-1 space-y-2 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: '#C8F550' }} />
-                                Калории
-                              </span>
-                              <span className="font-mono tabular font-bold text-sky-300">
-                                {Math.round(nutritionTotals.kcal)} / {targetKcal}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                                <span className="w-2 h-2 rounded-full bg-zinc-100" />
-                                Белки
-                              </span>
-                              <span className="font-mono tabular font-bold text-slate-100">
-                                {Math.round(nutritionTotals.p)} / {targetProtein} г
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                                <span className="w-2 h-2 rounded-full bg-zinc-500" />
-                                Углеводы
-                              </span>
-                              <span className="font-mono tabular font-bold text-slate-300">
-                                {Math.round(nutritionTotals.c)} / {targetCarbs} г
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-400/10">
-                              <span className="text-slate-400 text-[11px]">Жиры</span>
-                              <span className="font-mono tabular text-[11px] font-bold text-slate-300">
-                                {Math.round(nutritionTotals.f)} г
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Снайпер КБЖУ */}
-                    {sniperPicks.length > 0 && (
-                      <div className="p-3.5 rounded-2xl bg-sky-400/[0.06] border border-sky-400/20 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold text-sky-300 inline-flex items-center gap-1.5">
-                            <SparklesIcon className="w-3.5 h-3.5" />
-                            <span>Снайпер КБЖУ · Добить норму</span>
-                          </span>
-                          <span className="text-[11px] luma-muted">
-                            ост. {remainKcal} ккал · Б {remainProt}г
-                          </span>
-                        </div>
-                        <div className="space-y-1.5">
-                          {sniperPicks.map((pick) => (
-                            <div
-                              key={pick.id}
-                              onClick={() => {
-                                setRecipePortionScale(1);
-                                setActiveRecipeSheet(pick);
-                              }}
-                              className="p-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-900 flex items-center justify-between gap-2 cursor-pointer"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-slate-100 truncate">{pick.name}</div>
-                                <div className="text-[11px] font-medium luma-muted">
-                                  {pick.kcal} ккал · Б {pick.p}г · У {pick.c}г
-                                </div>
-                              </div>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  addMealToLog(pick, 1);
-                                  showToast(`+ ${pick.name} ✓`, 2000);
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-sky-400/20 text-sky-200 font-mono text-xs font-bold shrink-0 active:scale-90"
-                              >
-                                +
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Вода и БАДы (Креатин / Витамины) */}
-                  <div className="slate-card rounded-[20px] p-4 space-y-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-8 h-8 rounded-xl bg-sky-400/15 text-sky-300 flex items-center justify-center">
-                          <DropletIcon className="w-4 h-4" />
-                        </span>
-                        <div>
-                          <div className="text-xs font-bold text-slate-50">Вода за сегодня</div>
-                          <div className="text-xs font-medium luma-muted">
-                            {(waterMl / 1000).toFixed(2)} / {(waterTargetMl / 1000).toFixed(2)} л ({waterPct}%)
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setWaterMl((w) => Math.max(0, w - 250));
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-slate-900 text-slate-400 font-mono text-xs font-bold active:scale-90"
-                        >
-                          -250
-                        </button>
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                            setWaterMl((w) => w + 250);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-sky-400/20 border border-sky-400/35 text-sky-200 font-mono text-xs font-bold active:scale-90"
-                        >
-                          +250
-                        </button>
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                            setWaterMl((w) => w + 500);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-sky-400 text-slate-950 font-mono text-xs font-extrabold active:scale-90"
-                        >
-                          +500
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="w-full h-1.5 rounded-full bg-slate-950/90 overflow-hidden">
-                      <div
-                        style={{ width: `${waterPct}%` }}
-                        className="ic-bar-spring h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300"
-                      />
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-400/10">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-2">
-                        Ежедневные БАДы:
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {DAILY_SUPPLEMENTS.map((sup) => {
-                          const done = Boolean(supplementsDone[sup.id]);
-                          return (
-                            <button
-                              key={sup.id}
-                              onClick={() => {
-                                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                setSupplementsDone((prev) => ({ ...prev, [sup.id]: !prev[sup.id] }));
-                              }}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all active:scale-95 inline-flex items-center gap-1.5 ${
-                                done
-                                  ? 'bg-emerald-400/20 border border-emerald-400/40 text-emerald-200'
-                                  : 'slate-well text-slate-400 hover:text-slate-100'
-                              }`}
-                            >
-                              {done && <CheckIcon className="w-3 h-3" />}
-                              <span>{sup.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Съедено сегодня (сгруппировано по приёмам пищи) */}
-                  <div className="slate-card rounded-[20px] p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-slate-50">Приёмы пищи</h3>
-                      {nutritionLog.entries.length > 0 && (
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setNutritionLog((p) => ({ ...p, entries: [] }));
-                          }}
-                          className="text-[11px] text-slate-400 hover:text-slate-200 underline"
-                        >
-                          Очистить день
-                        </button>
-                      )}
-                    </div>
-
-                    {nutritionLog.entries.length === 0 ? (
-                      <div className="py-8 px-4 text-center flex flex-col items-center">
-                        <div className="w-10 h-10 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-2.5">
-                          <SaladIcon className="w-5 h-5" />
-                        </div>
-                        <div className="text-xs font-semibold text-slate-200">Рацион на сегодня пуст</div>
-                        <p className="text-[11px] text-slate-400 mt-1">
-                          Запиши перекус или добавь блюдо из базы рецептов.
-                        </p>
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setIsQuickAddMealOpen(true);
-                          }}
-                          className="mt-3.5 px-3.5 py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 active:scale-95 transition-transform"
-                        >
-                          <PlusIcon className="w-3.5 h-3.5" />
-                          <span>Быстрая запись</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {(['Завтрак', 'Обед', 'Ужин', 'Перекус'] as MealSlot[]).map((slot) => {
-                          const slotItems = groupedEntries[slot];
-                          if (slotItems.length === 0) return null;
-                          const slotKcal = slotItems.reduce((s, x) => s + (Number(x.item.kcal) || 0), 0);
-                          return (
-                            <div key={slot} className="space-y-1.5">
-                              <div className="flex items-center justify-between px-1">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-teal-300">
-                                  {slot}
-                                </span>
-                                <span className="text-xs luma-muted tabular-nums">{slotKcal} ккал</span>
-                              </div>
-                              {slotItems.map(({ item, origIdx }) => (
-                                <div
-                                  key={item.uid || origIdx}
-                                  className="flex items-center justify-between px-3 py-2.5 rounded-xl slate-well text-xs"
-                                >
-                                  <div className="min-w-0 pr-2">
-                                    <div className="text-slate-100 truncate font-medium">{item.name}</div>
-                                    <div className="text-[11px] luma-muted">
-                                      Б {item.p} · Ж {item.f} · У {item.c}
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-3 shrink-0">
-                                    <span className="font-mono tabular text-slate-200 font-bold">{item.kcal} ккал</span>
-                                    <button
-                                      onClick={() => {
-                                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                        setNutritionLog((p) => ({
-                                          ...p,
-                                          entries: p.entries.filter((_, i) => i !== origIdx),
-                                        }));
-                                      }}
-                                      className="text-slate-400 hover:text-rose-300 font-mono text-sm px-1"
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-TAB 2: ХОЛОДИЛЬНИК + AI-ШЕФ */}
-              {kitchenSubTab === 'fridge' && (
-                <div className="space-y-4 animate-cascade" style={{ animationDelay: '50ms' }}>
-                  <div className="slate-card rounded-[20px] p-4 space-y-3.5">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-semibold text-slate-50">Что есть в холодильнике?</h2>
-                      <button
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setSelectedFridgeItems([]);
-                          setChefRecipe(null);
-                        }}
-                        className="text-[11px] text-slate-400 hover:text-slate-200 underline"
-                      >
-                        Сбросить
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {FRIDGE_PRODUCTS.map((prod) => {
-                        const active = selectedFridgeItems.includes(prod.id);
-                        return (
-                          <button
-                            key={prod.id}
-                            onClick={() => toggleFridgeItem(prod.id)}
-                            className={`px-3 py-2 rounded-xl text-xs font-medium transition-all active:scale-90 ${
-                              active
-                                ? 'bg-teal-400 text-slate-950 font-bold shadow-md shadow-teal-400/20'
-                                : 'slate-well text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {active ? '✓ ' : '+ '}
-                            {prod.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* AI-Chef Generator Button */}
-                    <button
-                      onClick={() => {
-                        NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                        const generated = generateChefRecipe(selectedFridgeItems, remainKcal, remainProt);
-                        setChefRecipe(generated);
-                      }}
-                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-teal-400 to-sky-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-teal-400/20 active:scale-95 transition-transform"
-                    >
-                      <SparklesIcon className="w-4 h-4" />
-                      <span>AI-Шеф: придумать блюдо из выбранного</span>
-                    </button>
-
-                    {chefRecipe && (
-                      <div className="p-3.5 rounded-2xl bg-teal-400/10 border border-teal-400/35 space-y-2.5 animate-cascade">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="text-xs font-semibold luma-title">
-                              AI-Шеф · {chefRecipe.kcal} ккал (Б {chefRecipe.p} · Ж {chefRecipe.f} · У {chefRecipe.c})
-                            </div>
-                            <div className="text-sm font-bold text-slate-50 mt-0.5">{chefRecipe.name}</div>
-                          </div>
-                          <button
-                            onClick={() => setChefRecipe(null)}
-                            className="text-slate-400 hover:text-white font-mono px-1"
-                          >
-                            ×
-                          </button>
-                        </div>
-                        <p className="text-[11px] text-slate-300">{chefRecipe.ingredients}</p>
-                        <p className="text-[11px] text-slate-400 leading-relaxed">{chefRecipe.steps}</p>
-                        <div className="grid grid-cols-2 gap-2 pt-1">
-                          <button
-                            onClick={() => {
-                              setMealTemplates((prev) => [chefRecipe, ...prev]);
-                              showToast('Рецепт от AI-Шефа сохранён в базу ✓');
-                            }}
-                            className="py-2 rounded-xl bg-slate-900 text-teal-200 text-xs font-bold active:scale-95"
-                          >
-                            Сохранить в рецепты
-                          </button>
-                          <button
-                            onClick={() => {
-                              addMealToLog(chefRecipe, 1);
-                              showToast(`+ ${chefRecipe.name} в рацион ✓`);
-                            }}
-                            className="py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold active:scale-95"
-                          >
-                            + В рацион
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="pt-3 border-t border-slate-400/10 space-y-2">
-                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
-                        Подходящие рецепты из базы ({fridgeMatchedRecipes.length}):
-                      </div>
-                      {fridgeMatchedRecipes.map((m) => (
-                        <div
-                          key={m.id}
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setRecipePortionScale(1);
-                            setActiveRecipeSheet(m);
-                          }}
-                          className="p-3 rounded-2xl slate-well cursor-pointer flex items-center justify-between gap-2 active:scale-[0.99] transition-transform"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-50 truncate">{m.name}</div>
-                            <div className="text-[11px] luma-muted mt-0.5">
-                              Совпадений: {m.hits} · {m.kcal} ккал (Б {m.p}г)
-                            </div>
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              addMealToLog(m, 1);
-                              showToast(`+ ${m.name} ✓`, 2000);
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-teal-400/20 text-teal-200 font-mono text-xs font-bold shrink-0 active:scale-90"
-                          >
-                            +
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-TAB 3: СПИСОК ПОКУПОК */}
-              {kitchenSubTab === 'shopping' && (
-                <div className="slate-card rounded-[20px] p-4 space-y-3 animate-cascade" style={{ animationDelay: '50ms' }}>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-slate-50">
-                      Список покупок ({shoppingList.filter((i) => !i.done).length})
-                    </h3>
-                    {shoppingList.length > 0 && (
-                      <button
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setShoppingList((prev) => prev.filter((i) => !i.done));
-                        }}
-                        className="text-[11px] text-slate-400 hover:text-slate-200 underline"
-                      >
-                        Убрать купленное
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Добавить продукт (напр. Творог 500 г)..."
-                      value={newShoppingInput}
-                      onChange={(e) => setNewShoppingInput(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleAddManualShoppingItem()}
-                      className="flex-1 slate-well rounded-xl px-3 py-2.5 text-xs text-slate-50 focus:outline-none"
-                    />
-                    <button
-                      onClick={handleAddManualShoppingItem}
-                      className="px-4 py-2.5 rounded-xl bg-teal-400 text-slate-950 font-mono text-xs font-extrabold active:scale-90"
-                    >
-                      +
-                    </button>
-                  </div>
-
-                  {shoppingList.length === 0 ? (
-                    <div className="py-9 px-4 text-center flex flex-col items-center">
-                      <div className="w-10 h-10 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-2.5">
-                        <CartIcon className="w-5 h-5" />
-                      </div>
-                      <div className="text-xs font-semibold text-slate-200">Список покупок пуст</div>
-                      <p className="text-[11px] text-slate-400 mt-1 max-w-[250px]">
-                        Введи продукт выше или нажми на иконку корзины в любом рецепте.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {[...shoppingList].sort((a, b) => Number(a.done) - Number(b.done)).map((item) => (
-                        <div
-                          key={item.id}
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setShoppingList((prev) =>
-                              prev.map((it) => (it.id === item.id ? { ...it, done: !it.done } : it))
-                            );
-                          }}
-                          className={`ic-tactile px-3 py-2.5 rounded-xl slate-well text-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-300 ${
-                            item.done ? 'opacity-45' : 'opacity-100'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className={`w-4 h-4 rounded flex items-center justify-center font-mono text-[10px] shrink-0 ${
-                                item.done ? 'bg-teal-400 text-slate-950 font-bold' : 'bg-slate-800'
-                              }`}
-                            >
-                              {item.done ? '✓' : ''}
-                            </span>
-                            <span className={`ic-strike-text text-slate-100 truncate ${item.done ? 'is-done' : ''}`}>{item.text}</span>
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShoppingList((prev) => prev.filter((it) => it.id !== item.id));
-                            }}
-                            className="text-slate-500 hover:text-white font-mono px-1"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
-          );
+          </div>
+        </div>
+      )}
+
+      {/* ================= SUB-TAB 3: ПОКУПКИ ================= */}
+      {kitchenSubTab === 'shopping' && (
+        <div
+          key="shopping"
+          className={`slate-card rounded-[20px] p-4 space-y-3.5 ${
+            subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold luma-title">
+              Список покупок ({shoppingList.filter((i) => !i.done).length})
+            </h3>
+            {shoppingList.some((i) => i.done) && (
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  setShoppingList((prev) => prev.filter((i) => !i.done));
+                }}
+                className="text-xs luma-muted hover:opacity-100 underline"
+              >
+                Убрать купленное
+              </button>
+            )}
+          </div>
+
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Добавить продукт..."
+              value={newShoppingInput}
+              onChange={(e) => setNewShoppingInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleAddManualShoppingItem()}
+              className="flex-1 slate-well rounded-xl px-3 py-2.5 text-xs luma-title placeholder:opacity-50 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleAddManualShoppingItem}
+              aria-label="Добавить"
+              className="luma-primary-btn w-10 rounded-xl flex items-center justify-center active:scale-90 shrink-0"
+            >
+              <PlusIcon className="w-4 h-4" />
+            </button>
+          </div>
+
+          {shoppingList.length === 0 ? (
+            <div className="py-8 px-4 text-center text-xs luma-muted">Список пуст</div>
+          ) : (
+            <div className="ic-grouped-section">
+              {[...shoppingList]
+                .sort((a, b) => Number(a.done) - Number(b.done))
+                .map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setShoppingList((prev) =>
+                        prev.map((it) => (it.id === item.id ? { ...it, done: !it.done } : it))
+                      );
+                    }}
+                    className={`ic-grouped-row ic-tactile text-xs flex items-center justify-between gap-2.5 cursor-pointer transition-opacity duration-300 ${
+                      item.done ? 'opacity-45' : 'opacity-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 ${
+                          item.done ? 'bg-[#c8f550] text-[#0f1115]' : 'border border-white/25'
+                        }`}
+                      >
+                        {item.done && <CheckIcon className="w-2.5 h-2.5" />}
+                      </span>
+                      <div className="min-w-0">
+                        <span className={`ic-strike-text luma-title truncate block ${item.done ? 'is-done' : ''}`}>
+                          {item.text}
+                        </span>
+                        {item.recipeName && (
+                          <span className="text-[10px] luma-muted truncate block">{item.recipeName}</span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShoppingList((prev) => prev.filter((it) => it.id !== item.id));
+                      }}
+                      aria-label="Удалить"
+                      className="w-6 h-6 rounded-full hover:bg-white/10 luma-muted flex items-center justify-center shrink-0"
+                    >
+                      <CloseIcon className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 };

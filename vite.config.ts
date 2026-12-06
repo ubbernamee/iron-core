@@ -21,7 +21,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'models/athlete-sculpture.bin'],
       manifest: {
         name: 'IRON CORE',
         short_name: 'IRON CORE',
@@ -41,7 +41,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,bin}'],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         importScripts: ['push-sw.js'],

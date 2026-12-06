@@ -143,9 +143,125 @@ export interface WorkoutTabProps {
   onToggleFreestyle: () => void;
   onOpenFormCheck: () => void;
   onShareWorkout: () => void;
+  onOpenSummary?: () => void;
   voiceActive: boolean;
   onToggleVoiceCoach: () => void;
 }
+
+interface SwipeableSetRowProps {
+  done: boolean;
+  canOpenPlates: boolean;
+  hapticsEnabled: boolean;
+  onSwipeComplete: () => void;
+  onSwipeSecondary: () => void;
+  className: string;
+  children: React.ReactNode;
+}
+
+const SwipeableSetRow: React.FC<SwipeableSetRowProps> = ({
+  done,
+  canOpenPlates,
+  hapticsEnabled,
+  onSwipeComplete,
+  onSwipeSecondary,
+  className,
+  children,
+}) => {
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const startRef = useRef<{ x: number; y: number; locked: 'none' | 'h' | 'v' }>({
+    x: 0,
+    y: 0,
+    locked: 'none',
+  });
+  const firedHapticRef = useRef(false);
+
+  const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    startRef.current = { x: t.clientX, y: t.clientY, locked: 'none' };
+    firedHapticRef.current = false;
+  };
+
+  const onTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    const dx = t.clientX - startRef.current.x;
+    const dy = t.clientY - startRef.current.y;
+
+    if (startRef.current.locked === 'none') {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+        startRef.current.locked = 'h';
+        setDragging(true);
+      } else {
+        startRef.current.locked = 'v';
+        return;
+      }
+    }
+
+    if (startRef.current.locked !== 'h') return;
+    e.stopPropagation();
+    const clamped = Math.max(-76, Math.min(82, dx * 0.85));
+    setOffsetX(clamped);
+
+    if (Math.abs(clamped) >= 54 && !firedHapticRef.current) {
+      firedHapticRef.current = true;
+      NativeiOSBridge.haptic('medium', hapticsEnabled);
+    } else if (Math.abs(clamped) < 44) {
+      firedHapticRef.current = false;
+    }
+  };
+
+  const onTouchEnd = () => {
+    if (startRef.current.locked === 'h') {
+      if (offsetX >= 54) {
+        onSwipeComplete();
+      } else if (offsetX <= -54) {
+        onSwipeSecondary();
+      }
+    }
+    startRef.current.locked = 'none';
+    setDragging(false);
+    setOffsetX(0);
+  };
+
+  return (
+    <div className="relative overflow-hidden rounded-xl">
+      {/* Left-to-right green complete backdrop */}
+      {offsetX > 4 && (
+        <div
+          style={{ opacity: Math.min(1, offsetX / 54) }}
+          className="pointer-events-none absolute inset-0 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center pl-3 text-[11px] font-semibold text-emerald-300"
+        >
+          {done ? 'Снять ✓' : 'Готово ✓'}
+        </div>
+      )}
+
+      {/* Right-to-left quick action backdrop */}
+      {offsetX < -4 && (
+        <div
+          style={{ opacity: Math.min(1, Math.abs(offsetX) / 54) }}
+          className="pointer-events-none absolute inset-0 rounded-xl bg-white/[0.08] border border-white/15 flex items-center justify-end pr-3 text-[11px] font-semibold luma-title"
+        >
+          {canOpenPlates ? '3D блины' : 'Изм.'}
+        </div>
+      )}
+
+      <div
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
+        style={{
+          transform: offsetX !== 0 ? `translate3d(${offsetX}px, 0, 0)` : undefined,
+          transition: dragging ? 'none' : 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+        className={className}
+      >
+        {children}
+      </div>
+    </div>
+  );
+};
 
 export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
   isFreestyleMode,
@@ -216,11 +332,14 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
   onToggleFreestyle,
   onOpenFormCheck,
   onShareWorkout,
+  onOpenSummary,
   voiceActive,
   onToggleVoiceCoach,
 }) => {
   const [showWarmup, setShowWarmup] = useState(false);
   const [showMoreTools, setShowMoreTools] = useState(false);
+  const [headerCollapsed, setHeaderCollapsed] = useState(false);
+  const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
 
   const rawDayTitle = isFreestyleMode ? 'Свободная тренировка' : dayObj.title;
   const parenMatch = rawDayTitle.match(/\(([^)]+)\)/);
@@ -229,6 +348,19 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
     : parenMatch
     ? parenMatch[1].replace(/\s*\|\s*/g, ' · ')
     : rawDayTitle;
+
+  useEffect(() => {
+    const el = heroTitleRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        setHeaderCollapsed(!entries[0]?.isIntersecting);
+      },
+      { threshold: 0, rootMargin: '-64px 0px 0px 0px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [heroTitle]);
   const hasWarmup = !isFreestyleMode && Boolean(dayObj.warmup && dayObj.warmup.length > 0);
   const progressPct = flatDaySets.length > 0 ? Math.round((completedSetsCount / flatDaySets.length) * 100) : 0;
   const prevProgressRef = useRef<number>(progressPct);
@@ -253,6 +385,40 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
 
   return (
           <div className="max-w-3xl mx-auto space-y-3 mt-1">
+            {/* Collapsing Large Title -> Compact Floating Header */}
+            <div
+              aria-hidden={!headerCollapsed}
+              className={`ic-compact-header fixed top-[calc(3.45rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xl pointer-events-none ${
+                headerCollapsed ? 'is-visible' : ''
+              }`}
+            >
+              <div className="pointer-events-auto ic-compact-header-pill rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold luma-title truncate">{heroTitle}</div>
+                  <div className="ic-telemetry-track w-24 mt-1">
+                    <div
+                      style={{ width: `${progressPct}%` }}
+                      className="luma-progress-fill h-full rounded-full transition-[width] duration-300"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono tabular text-[11px] font-semibold text-emerald-400">
+                    {completedSetsCount}/{flatDaySets.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      onOpenFocus();
+                    }}
+                    className="luma-primary-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold active:scale-95"
+                  >
+                    Зал
+                  </button>
+                </div>
+              </div>
+            </div>
             {/* Collapsible Freestyle Builder */}
             {isFreestyleMode && isFreestyleBuilderOpen && (
               <div className="animate-cascade slate-card rounded-[24px] p-4 space-y-3">
@@ -388,7 +554,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   </span>
                 </div>
 
-                <h2 className="luma-title text-[24px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-tight">
+                <h2 ref={heroTitleRef} className="luma-title text-[24px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-tight">
                   {heroTitle}
                 </h2>
 
@@ -410,7 +576,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   </div>
 
                   {!isFreestyleMode && (
-                    <div className="luma-surface-pill inline-flex items-center gap-0.5 p-0.5 rounded-full">
+                    <div className="ic-readiness-dial inline-flex items-center gap-0.5 p-0.5 rounded-full">
                       {(
                         [
                           { label: '-2.5%', val: -2.5 },
@@ -443,7 +609,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                 </div>
 
                 {/* Subtle progress bar with restrained 100% completion sheen */}
-                <div className={`luma-progress-track relative w-full h-1 rounded-full overflow-hidden mt-2 ${completionPulse ? 'ic-progress-complete' : ''}`}>
+                <div className={`ic-telemetry-track w-full mt-2.5 ${completionPulse ? 'ic-progress-complete' : ''}`}>
                   <div
                     style={{ width: `${progressPct}%` }}
                     className="luma-progress-fill h-full rounded-full transition-[width] duration-300 ease-out"
@@ -569,7 +735,8 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     type="button"
                     onClick={() => {
                       setShowMoreTools(false);
-                      void onShareWorkout();
+                      if (onOpenSummary) onOpenSummary();
+                      else void onShareWorkout();
                     }}
                     className="luma-surface-tile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
                   >
@@ -969,8 +1136,24 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                   const isNextFocus = nextPendingSet?.setKey === setKey;
                                   const showBurst = recentBurstSetKey === setKey;
                                   return (
-                                    <div
+                                    <SwipeableSetRow
                                       key={sIdx}
+                                      done={done}
+                                      canOpenPlates={Boolean(b.weightKg && b.weightKg >= 20)}
+                                      hapticsEnabled={iosSettings.hapticsEnabled}
+                                      onSwipeComplete={() => toggleSet(setKey, item.isBase, b.effectivePct)}
+                                      onSwipeSecondary={() => {
+                                        if (b.weightKg && b.weightKg >= 20) {
+                                          setActivePlateTarget({
+                                            weight: b.weightKg,
+                                            barbell: b.barbellWeight || 20,
+                                            title: `${item.name} · Подход #${sIdx + 1}`,
+                                          });
+                                          setIsBarbellSheetOpen(true);
+                                        } else {
+                                          setEditingItemIdx(idx);
+                                        }
+                                      }}
                                       className={`native-set-row relative grid grid-cols-[24px_1fr_1fr_38px] items-center gap-2 px-1 py-1 rounded-xl transition-colors ${
                                         done
                                           ? 'native-set-row-done'
@@ -1034,7 +1217,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                         {showBurst && <span className="set-shockwave" />}
                                         <CheckIcon className="w-4 h-4 relative z-10" />
                                       </button>
-                                    </div>
+                                    </SwipeableSetRow>
                                   );
                                 })}
 

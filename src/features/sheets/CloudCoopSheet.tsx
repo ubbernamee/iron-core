@@ -83,7 +83,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
       >
         <div className="space-y-3.5 mt-2 text-xs">
           {/* Cross-device account linking (Email Magic Link) */}
-          <div className="p-3 rounded-2xl slate-well space-y-2.5">
+          <div className="ic-grouped-section p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-slate-300">Аккаунт между устройствами</span>
               <span className="text-[10px] font-mono text-slate-400">
@@ -126,7 +126,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                     setCloudStatus(res.message);
                     if (res.ok) setCloudLinkEmail('');
                   }}
-                  className="px-3 py-2 rounded-xl bg-sky-400 text-slate-950 font-extrabold text-[11px] active:scale-95 disabled:opacity-50"
+                  className="luma-primary-btn px-3.5 py-2 rounded-xl font-semibold text-[11px] active:scale-95 disabled:opacity-50"
                 >
                   {cloudLinkLoading ? '...' : 'Привязать'}
                 </button>
@@ -134,7 +134,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
             )}
           </div>
 
-          <div className="p-3 rounded-2xl slate-well space-y-2.5">
+          <div className="ic-grouped-section p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-[11px] text-slate-400">Личный код облака (для бэкапа):</label>
               <button
@@ -144,7 +144,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   setUserProfile((p) => ({ ...p, syncCode: nextCode }));
                   setCloudStatus(`Новый личный код: ${nextCode}`);
                 }}
-                className="text-[10px] font-mono text-sky-300 hover:underline"
+                className="text-[11px] luma-muted hover:opacity-100 underline"
               >
                 Сгенерировать
               </button>
@@ -157,7 +157,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                 setUserProfile((p) => ({ ...p, syncCode: e.target.value }));
               }}
               placeholder="iron-xxxxxx"
-              className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 font-mono text-xs text-sky-300 focus:outline-none"
+              className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 font-mono text-xs luma-title focus:outline-none"
             />
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -166,7 +166,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   const res = await pushBackupToCloud(syncCode, buildCurrentPayload());
                   setCloudStatus(res.ok ? 'Сохранено в Supabase ✓' : res.error || 'Ошибка');
                 }}
-                className="py-2.5 rounded-xl bg-sky-400 text-slate-950 font-extrabold active:scale-95"
+                className="luma-primary-btn py-2.5 rounded-xl font-semibold active:scale-95"
               >
                 <span className="inline-flex items-center justify-center gap-1.5"><UploadIcon className="w-3.5 h-3.5" /><span>Выгрузить</span></span>
               </button>
@@ -181,14 +181,14 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                     setCloudStatus(res.error || 'Ошибка');
                   }
                 }}
-                className="py-2.5 rounded-xl bg-slate-900 text-slate-100 font-bold active:scale-95"
+                className="luma-surface-tile py-2.5 rounded-xl font-medium active:scale-95"
               >
                 <span className="inline-flex items-center justify-center gap-1.5"><DownloadIcon className="w-3.5 h-3.5" /><span>Загрузить</span></span>
               </button>
             </div>
           </div>
 
-          <div className="p-3 rounded-2xl slate-well space-y-2.5">
+          <div className="ic-grouped-section p-3.5 space-y-2.5">
             <div>
               <label className="text-[11px] text-slate-400 block mb-1">Код общей Co-op комнаты (с друзьями):</label>
               <input
@@ -226,7 +226,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   return (
                     <div className="p-2.5 rounded-xl bg-slate-950/80 border border-white/[0.06] space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-sky-300 font-bold">Ты · {myT} кг</span>
+                        <span className="luma-title font-bold">Ты · {myT} кг</span>
                         <span className="text-slate-500 uppercase tracking-wider">Дуэль тоннажа</span>
                         <span className="text-slate-200 font-bold">{rival.name.slice(0, 10)} · {rivalT} кг</span>
                       </div>
@@ -290,7 +290,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
           </div>
 
           {cloudStatus && (
-            <div className="p-2.5 rounded-xl slate-well text-xs text-sky-300">{cloudStatus}</div>
+            <div className="p-2.5 rounded-xl slate-well text-xs luma-title">{cloudStatus}</div>
           )}
         </div>
       </BottomSheet>
