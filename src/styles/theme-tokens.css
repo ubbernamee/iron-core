@@ -1690,3 +1690,474 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ================= 13. LIVING STATES: ISLAND TOASTS, PR SHEEN, WATER PULSE & COLLAPSE ================= */
+/* Dynamic Island Toast Morph */
+.ic-island-toast {
+  border-color: rgba(200, 245, 80, 0.32) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(200, 245, 80, 0.14) !important;
+}
+
+@keyframes icIslandToastIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ic-island-toast-in {
+  animation: icIslandToastIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Apple Card-Style Metallic Diagonal PR Sheen */
+@keyframes icPrSheenSweep {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.ic-pr-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(200, 245, 80, 0.18) 45%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(200, 245, 80, 0.14) 55%,
+    transparent 100%
+  );
+  animation: icPrSheenSweep 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+
+@keyframes icPrBadgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ic-pr-badge {
+  animation: icPrBadgePop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Water Track Shimmer Pulse on +250 ml */
+@keyframes icWaterShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(120%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.ic-water-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.85) 50%,
+    transparent 100%
+  );
+  animation: icWaterShimmer 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Completed Exercise Smooth Collapse Pill */
+@keyframes icDoneCollapse {
+  0% {
+    opacity: 0.5;
+    transform: scaleY(1.12);
+    transform-origin: top center;
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+    transform-origin: top center;
+  }
+}
+
+.ic-done-collapse {
+  animation: icDoneCollapse 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ic-island-toast-in,
+  .ic-pr-sheen::after,
+  .ic-pr-badge,
+  .ic-water-shimmer,
+  .ic-done-collapse {
+    animation: none !important;
+  }
+}
+
+
+/* ================= 14. WOW SPLASH: SPOTLIGHT, 3D UNFOLD, IMPACT SHOCKWAVE & TITANIUM SHUTTERS ================= */
+.ic-wow-splash {
+  color: var(--ic-ink);
+}
+
+/* Top & Bottom Matte Titanium Shutters */
+.ic-shutter-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 50.2vh;
+  background: #060709;
+  transition: transform 0.46s cubic-bezier(0.76, 0, 0.24, 1);
+  will-change: transform;
+  z-index: 2;
+}
+
+.ic-shutter-top {
+  top: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  transform: translate3d(0, 0, 0);
+}
+
+.ic-shutter-bottom {
+  bottom: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+  transform: translate3d(0, 0, 0);
+}
+
+[data-theme="luma-light"] .ic-shutter-panel {
+  background: #f6f7f9;
+}
+
+[data-theme="luma-light"] .ic-shutter-top {
+  border-bottom-color: rgba(17, 18, 20, 0.06);
+}
+
+[data-theme="luma-light"] .ic-shutter-bottom {
+  border-top-color: rgba(17, 18, 20, 0.06);
+}
+
+.ic-wow-splash.is-exiting .ic-shutter-top {
+  transform: translate3d(0, -102%, 0);
+}
+
+.ic-wow-splash.is-exiting .ic-shutter-bottom {
+  transform: translate3d(0, 102%, 0);
+}
+
+/* Razor-thin horizontal seam light flash as shutters split */
+@keyframes icShutterSeamFlash {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.15);
+  }
+  35% {
+    opacity: 0.85;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.05);
+  }
+}
+
+.ic-shutter-seam {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  z-index: 15;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.85) 50%, transparent 100%);
+  transform-origin: center;
+}
+
+[data-theme="luma-light"] .ic-shutter-seam {
+  background: linear-gradient(90deg, transparent 0%, rgba(17, 18, 20, 0.45) 50%, transparent 100%);
+}
+
+.ic-wow-splash.is-exiting .ic-shutter-seam {
+  animation: icShutterSeamFlash 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Studio Diagonal Spotlight Reveal */
+@keyframes icSpotlightSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-45%, -15%, 0) rotate(-18deg);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+    transform: translate3d(18%, 4%, 0) rotate(-18deg);
+  }
+}
+
+.ic-wow-spotlight {
+  position: fixed;
+  top: -30vh;
+  left: -20vw;
+  width: 140vw;
+  height: 160vh;
+  z-index: 4;
+  background: radial-gradient(
+    ellipse 34% 48% at 50% 50%,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(255, 255, 255, 0.02) 45%,
+    transparent 72%
+  );
+  animation: icSpotlightSweep 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transition: opacity 0.22s ease;
+  will-change: transform, opacity;
+}
+
+[data-theme="luma-light"] .ic-wow-spotlight {
+  background: radial-gradient(
+    ellipse 34% 48% at 50% 50%,
+    rgba(17, 18, 20, 0.055) 0%,
+    transparent 70%
+  );
+}
+
+.ic-wow-splash.is-exiting .ic-wow-spotlight,
+.ic-wow-splash.is-exiting .ic-wow-telemetry {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+/* Core Stage + Exit Fade */
+.ic-wow-core {
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.ic-wow-splash.is-exiting .ic-wow-core {
+  opacity: 0;
+  transform: scale(0.94);
+}
+
+/* 1.5px Kinetic Impact Micro-Jolt */
+@keyframes icImpactJolt {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  25% {
+    transform: translate3d(0, 1.5px, 0) scale(0.992);
+  }
+  65% {
+    transform: translate3d(0, -0.75px, 0) scale(1.004);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ic-impact-jolt {
+  animation: icImpactJolt 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 1px Crisp Shockwave Ring on Plate Slam */
+@keyframes icImpactRing {
+  0% {
+    width: 36px;
+    height: 36px;
+    opacity: 0.65;
+  }
+  100% {
+    width: 240px;
+    height: 240px;
+    opacity: 0;
+  }
+}
+
+.ic-impact-ring {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  animation: icImpactRing 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: width, height, opacity;
+}
+
+[data-theme="luma-light"] .ic-impact-ring {
+  border-color: rgba(17, 18, 20, 0.35);
+}
+
+/* 3D Perspective Unfold from Vertical Edge-On Line -> Full Barbell */
+.ic-emblem-stage {
+  perspective: 420px;
+}
+
+@keyframes icEmblem3DUnfold {
+  0% {
+    transform: rotateY(88deg) scaleX(0.35);
+    opacity: 0.35;
+  }
+  100% {
+    transform: rotateY(0deg) scaleX(1);
+    opacity: 1;
+  }
+}
+
+.ic-wow-emblem {
+  color: var(--ic-ink);
+  transform-style: preserve-3d;
+  animation: icEmblem3DUnfold 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes icPlateSlamLeft {
+  0% {
+    transform: translate3d(-16px, 0, 0) scaleY(0.84);
+    opacity: 0;
+  }
+  75% {
+    transform: translate3d(1px, 0, 0) scaleY(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes icPlateSlamRight {
+  0% {
+    transform: translate3d(16px, 0, 0) scaleY(0.84);
+    opacity: 0;
+  }
+  75% {
+    transform: translate3d(-1px, 0, 0) scaleY(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 1;
+  }
+}
+
+.ic-wow-plate-l1 {
+  opacity: 0;
+  transform-origin: center;
+  animation: icPlateSlamLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+.ic-wow-plate-l2 {
+  opacity: 0;
+  transform-origin: center;
+  animation: icPlateSlamLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.22s forwards;
+}
+
+.ic-wow-plate-r1 {
+  opacity: 0;
+  transform-origin: center;
+  animation: icPlateSlamRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+.ic-wow-plate-r2 {
+  opacity: 0;
+  transform-origin: center;
+  animation: icPlateSlamRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.22s forwards;
+}
+
+/* Precision Boot Ruler Track */
+.ic-wow-ruler {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ic-wow-ruler::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 11px,
+    rgba(6, 7, 9, 0.65) 11px,
+    rgba(6, 7, 9, 0.65) 12.5px
+  );
+}
+
+[data-theme="luma-light"] .ic-wow-ruler {
+  background: rgba(17, 18, 20, 0.1);
+}
+
+[data-theme="luma-light"] .ic-wow-ruler::after {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 11px,
+    rgba(246, 247, 249, 0.78) 11px,
+    rgba(246, 247, 249, 0.78) 12.5px
+  );
+}
+
+.ic-wow-ruler-fill {
+  background: var(--ic-ink);
+  transform-origin: left center;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* Warm-start faster cadence */
+.ic-wow-warm .ic-wow-emblem {
+  animation-duration: 0.2s !important;
+}
+
+.ic-wow-warm .ic-wow-plate-l1,
+.ic-wow-warm .ic-wow-plate-r1 {
+  animation-delay: 0.06s !important;
+  animation-duration: 0.16s !important;
+}
+
+.ic-wow-warm .ic-wow-plate-l2,
+.ic-wow-warm .ic-wow-plate-r2 {
+  animation-delay: 0.1s !important;
+  animation-duration: 0.16s !important;
+}
+
+.ic-wow-warm .ic-shutter-panel {
+  transition-duration: 0.32s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ic-wow-emblem,
+  .ic-wow-plate-l1,
+  .ic-wow-plate-l2,
+  .ic-wow-plate-r1,
+  .ic-wow-plate-r2,
+  .ic-wow-spotlight,
+  .ic-impact-jolt,
+  .ic-impact-ring,
+  .ic-shutter-seam {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  .ic-shutter-panel,
+  .ic-wow-ruler-fill,
+  .ic-wow-core {
+    transition-duration: 0.01ms !important;
+  }
+}

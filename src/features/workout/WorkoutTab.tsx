@@ -340,6 +340,25 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
   const [showMoreTools, setShowMoreTools] = useState(false);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const exerciseCardRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const prevActiveItemIdxRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const curIdx = nextPendingSet ? nextPendingSet.itemIdx : null;
+    if (
+      curIdx !== null &&
+      prevActiveItemIdxRef.current !== null &&
+      curIdx !== prevActiveItemIdxRef.current
+    ) {
+      const targetEl = exerciseCardRefs.current[curIdx];
+      if (targetEl) {
+        window.setTimeout(() => {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 240);
+      }
+    }
+    prevActiveItemIdxRef.current = curIdx;
+  }, [nextPendingSet?.itemIdx]);
 
   const rawDayTitle = isFreestyleMode ? 'Свободная тренировка' : dayObj.title;
   const parenMatch = rawDayTitle.match(/\(([^)]+)\)/);
@@ -852,7 +871,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                             setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: true }));
                           }}
-                          className="ic-collapse-in ic-tactile w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.08] transition-colors"
+                          className="ic-done-collapse ic-tactile w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.06] transition-all"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="w-5 h-5 rounded-full bg-emerald-400/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
@@ -875,6 +894,9 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     return (
                       <div
                         key={item.extraId || idx}
+                        ref={(el) => {
+                          exerciseCardRefs.current[idx] = el;
+                        }}
                         style={{ animationDelay: `${Math.min(idx, 5) * 32}ms` }}
                         className={`ic-card-stagger slate-card perf-card rounded-[20px] p-4 transition-colors duration-200 ${
                           isCurrentItem

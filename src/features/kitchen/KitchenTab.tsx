@@ -153,6 +153,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
 }) => {
   const [subDir, setSubDir] = useState<'left' | 'right'>('right');
   const [expandedSlot, setExpandedSlot] = useState<MealSlot | null>(null);
+  const [waterPulseKey, setWaterPulseKey] = useState<number>(0);
   const prevWaterPctRef = useRef<number>(0);
 
   const eatenKcal = Math.round(nutritionTotals.kcal);
@@ -277,14 +278,14 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                 key={st.id}
                 type="button"
                 onClick={() => handleSelectSubTab(st.id)}
-                className={`relative z-10 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                className={`relative z-10 min-w-0 px-1.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 ${
                   active ? 'text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
                 }`}
               >
-                <span>{st.label}</span>
+                <span className="truncate">{st.label}</span>
                 {st.badge !== undefined && st.badge > 0 && (
                   <span
-                    className={`px-1.5 py-0.2 rounded-full font-mono tabular text-[10px] ${
+                    className={`shrink-0 px-1.5 py-0.2 rounded-full font-mono tabular text-[10px] ${
                       active ? 'bg-black/15 text-current' : 'bg-white/[0.07] luma-title'
                     }`}
                   >
@@ -398,7 +399,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
             </div>
 
             {/* 3 Restrained Macro Columns */}
-            <div className="grid grid-cols-3 gap-4 pt-2 border-t border-white/[0.06]">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-2 border-t border-white/[0.06]">
               {[
                 {
                   label: 'Углеводы',
@@ -422,9 +423,9 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                   color: 'rgba(255, 255, 255, 0.78)',
                 },
               ].map((m) => (
-                <div key={m.label} className="space-y-1.5">
+                <div key={m.label} className="min-w-0 space-y-1.5">
                   <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-[11px] luma-muted">{m.label}</span>
+                    <span className="text-[11px] luma-muted truncate">{m.label}</span>
                   </div>
                   <div className="ic-telemetry-track w-full">
                     <div
@@ -432,7 +433,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                       className="ic-bar-spring h-full rounded-full"
                     />
                   </div>
-                  <div className="font-mono tabular text-[11px] luma-title font-medium">
+                  <div className="font-mono tabular text-[10.5px] sm:text-[11px] luma-title font-medium whitespace-nowrap">
                     {m.cur} <span className="luma-muted font-normal">/ {m.target} г</span>
                   </div>
                 </div>
@@ -506,7 +507,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                         </div>
 
                         <div className="min-w-0">
-                          <div className="flex items-baseline gap-2">
+                          <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
                             <span className="text-[14px] font-semibold luma-title">{slot}</span>
                             <span className="font-mono tabular text-[11px] luma-muted">
                               {slotKcal} / {slotTarget} ккал
@@ -532,34 +533,38 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                       </button>
                     </div>
 
-                    {isExpanded && rows.length > 0 && (
-                      <div className="px-4 pb-3 pt-0.5 space-y-1 bg-black/15">
-                        {rows.map(({ item, origIdx }) => (
-                          <div
-                            key={item.uid || `${item.id}-${origIdx}`}
-                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] text-xs"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-medium luma-title truncate">{item.name}</div>
-                              <div className="font-mono tabular text-[10px] luma-muted">
-                                Б {item.p} · Ж {item.f} · У {item.c}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="font-mono tabular font-medium luma-title">
-                                {item.kcal} ккал
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => removeEntryByIndex(origIdx)}
-                                aria-label="Удалить"
-                                className="w-6 h-6 rounded-full hover:bg-white/10 luma-muted flex items-center justify-center"
+                    {rows.length > 0 && (
+                      <div className={`ic-accordion !mt-0 ${isExpanded ? 'is-open' : ''}`} aria-hidden={!isExpanded}>
+                        <div className="ic-accordion-inner">
+                          <div className="px-4 pb-3 pt-1 space-y-1 bg-black/15">
+                            {rows.map(({ item, origIdx }) => (
+                              <div
+                                key={item.uid || `${item.id}-${origIdx}`}
+                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] text-xs"
                               >
-                                <TrashIcon className="w-3 h-3" />
-                              </button>
-                            </div>
+                                <div className="min-w-0">
+                                  <div className="font-medium luma-title truncate">{item.name}</div>
+                                  <div className="font-mono tabular text-[10px] luma-muted">
+                                    Б {item.p} · Ж {item.f} · У {item.c}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="font-mono tabular font-medium luma-title">
+                                    {item.kcal} ккал
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeEntryByIndex(origIdx)}
+                                    aria-label="Удалить"
+                                    className="w-6 h-6 rounded-full hover:bg-white/10 luma-muted flex items-center justify-center"
+                                  >
+                                    <TrashIcon className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -650,6 +655,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                   onClick={() => {
                     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
                     setWaterMl((w) => w + 250);
+                    setWaterPulseKey((k) => k + 1);
                   }}
                   aria-label="Добавить 250 мл"
                   className="w-9 h-9 rounded-full luma-primary-btn flex items-center justify-center active:scale-90 transition-transform"
@@ -661,8 +667,12 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
               <div className="ic-telemetry-track w-full">
                 <div
                   style={{ width: `${waterPct}%`, backgroundColor: waterPct >= 100 ? '#c8f550' : '#ffffff' }}
-                  className="ic-bar-spring h-full rounded-full"
-                />
+                  className="ic-bar-spring relative h-full rounded-full overflow-hidden"
+                >
+                  {waterPulseKey > 0 && (
+                    <span key={waterPulseKey} className="ic-water-shimmer pointer-events-none absolute inset-0" />
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -681,7 +691,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       setSupplementsDone((prev) => ({ ...prev, [sup.id]: !done }));
                     }}
-                    className={`ic-tactile px-3 py-2 rounded-xl text-left flex items-center gap-2 transition-colors ${
+                    className={`ic-tactile min-w-0 overflow-hidden px-3 py-2 rounded-xl text-left flex items-center gap-2 transition-colors ${
                       done ? 'bg-white/[0.08] border border-white/20' : 'luma-surface-tile'
                     }`}
                   >

@@ -177,6 +177,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>('workout');
   const [navMorphKey, setNavMorphKey] = useState<number>(0);
+  const [navStretchScale, setNavStretchScale] = useState<number>(1.12);
   const [tabDir, setTabDir] = useState<'none' | 'left' | 'right'>('none');
   const [splashExiting, setSplashExiting] = useState<boolean>(false);
   const [isSummaryOpen, setIsSummaryOpen] = useState<boolean>(false);
@@ -2369,6 +2370,7 @@ export default function App() {
       <SplashScreen
         isReady={isHydrated}
         hapticsEnabled={iosSettings.hapticsEnabled}
+        soundEnabled={iosSettings.soundEffectsEnabled}
         onExitStart={() => setSplashExiting(true)}
       />
 
@@ -2391,6 +2393,7 @@ export default function App() {
         isNativeApp={isNativeApp}
         shortcutsEnabled={iosSettings.shortcutsIslandEnabled}
         hapticsEnabled={iosSettings.hapticsEnabled}
+        toastMessage={storageBanner}
       />
 
       {/* ================= MAIN APP STAGE ================= */}
@@ -2410,11 +2413,7 @@ export default function App() {
         }
         className={`app-stage max-w-xl mx-auto px-4 pt-[calc(4.6rem+env(safe-area-inset-top))] sm:pt-[4.75rem] pb-32 ${splashExiting ? 'ic-stage-reveal' : ''}`}
       >
-        {storageBanner && (
-          <div className="mb-3 px-3 py-1.5 rounded-xl slate-pill text-[11px] font-mono text-emerald-300 text-center animate-cascade">
-            {storageBanner}
-          </div>
-        )}
+
 
         {/* ================= LUMA-STYLE CLEAN TOP BAR ================= */}
         <header className="animate-cascade pb-2" style={{ animationDelay: '0ms' }}>
@@ -2803,29 +2802,29 @@ export default function App() {
                 />
 
                 {/* Rolling Odometer Macro Telemetry */}
-                <div className="grid grid-cols-4 gap-2">
-                  <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] luma-muted">Ккал</div>
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                  <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
+                    <div className="text-[10px] luma-muted truncate">Ккал</div>
                     <div className="font-mono tabular text-sm font-bold text-[#c8f550] mt-0.5">
                       <AnimatedNumber value={Math.round(activeRecipeSheet.kcal * recipePortionScale)} />
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] luma-muted">Белки</div>
+                  <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
+                    <div className="text-[10px] luma-muted truncate">Белки</div>
                     <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
                       <AnimatedNumber value={Math.round(activeRecipeSheet.p * recipePortionScale)} />
                       <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] luma-muted">Жиры</div>
+                  <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
+                    <div className="text-[10px] luma-muted truncate">Жиры</div>
                     <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
                       <AnimatedNumber value={Math.round(activeRecipeSheet.f * recipePortionScale)} />
                       <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] luma-muted">Углеводы</div>
+                  <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
+                    <div className="text-[10px] luma-muted truncate">Углеводы</div>
                     <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
                       <AnimatedNumber value={Math.round(activeRecipeSheet.c * recipePortionScale)} />
                       <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
@@ -3873,6 +3872,7 @@ export default function App() {
             >
               <div
                 key={navMorphKey}
+                style={{ ['--dock-stretch' as string]: String(navStretchScale) }}
                 className={`liquid-nav-capsule w-full h-full rounded-full ${
                   navMorphKey > 0 ? 'liquid-droplet-morph' : ''
                 }`}
@@ -3887,6 +3887,8 @@ export default function App() {
                   onClick={() => {
                     if (tab.id !== activeTab) {
                       const nextIdx = tabsList.findIndex((t) => t.id === tab.id);
+                      const jumpDist = Math.abs(nextIdx - activeTabIdx);
+                      setNavStretchScale(jumpDist >= 3 ? 1.38 : jumpDist === 2 ? 1.24 : 1.12);
                       setTabDir(nextIdx > activeTabIdx ? 'right' : 'left');
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);

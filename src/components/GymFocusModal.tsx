@@ -254,20 +254,20 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                   compact
                 />
                 <div className="grid grid-cols-3 gap-2">
-                  <div className="slate-card rounded-2xl p-3 text-center">
+                  <div className="slate-card min-w-0 overflow-hidden rounded-2xl p-2.5 sm:p-3 text-center">
                     <div className="text-[10px] uppercase tracking-wider luma-muted">Вес</div>
                     <div className="font-mono tabular text-xl font-bold luma-title mt-0.5">
                       <AnimatedNumber value={nextPendingSet.weightKg} />
                       <span className="text-[11px] font-sans font-normal luma-muted ml-0.5">кг</span>
                     </div>
                   </div>
-                  <div className="slate-card rounded-2xl p-3 text-center">
+                  <div className="slate-card min-w-0 overflow-hidden rounded-2xl p-2.5 sm:p-3 text-center">
                     <div className="text-[10px] uppercase tracking-wider luma-muted">Повторы</div>
                     <div className="font-mono tabular text-xl font-bold luma-title mt-0.5">
                       {targetReps}
                     </div>
                   </div>
-                  <div className="slate-card rounded-2xl p-3 text-center">
+                  <div className="slate-card min-w-0 overflow-hidden rounded-2xl p-2.5 sm:p-3 text-center">
                     <div className="text-[10px] uppercase tracking-wider luma-muted">e1RM</div>
                     <div className="font-mono tabular text-xl font-bold text-[#c8f550] mt-0.5">
                       {liveE1RM}
@@ -364,9 +364,9 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
               {/* Centered shimmering instruction */}
               <div
                 style={{ opacity: Math.max(0, 1 - slideProgress * 1.45) }}
-                className="pointer-events-none w-full text-center text-xs font-semibold tracking-[0.02em] text-white/80 pl-10"
+                className="pointer-events-none w-full text-center text-xs font-semibold tracking-[0.01em] text-white/80 pl-14 pr-4 truncate"
               >
-                Проведи, чтобы закрыть подход #{nextPendingSet.setNumber}
+                Свайп — закрыть подход #{nextPendingSet.setNumber}
               </div>
 
               {/* Draggable Thumb */}

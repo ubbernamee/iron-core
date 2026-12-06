@@ -33,13 +33,13 @@ export interface RecipesTabProps {
   showToast: (msg: string, ms?: number) => void;
 }
 
-const CATEGORIES = ['Все', 'Завтрак', 'Обед', 'Ужин', 'Перекус', 'Десерт'];
+const CATEGORIES = ['Все', 'Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'];
 
 const EDITORIAL_COLLECTIONS = [
   {
     id: 'high-protein',
     eyebrow: '30+ г белка',
-    title: 'Высокобелковые',
+    title: 'Топ белок',
     apply: (setCat: (c: string) => void, setSort: (s: RecipeSortMode) => void) => {
       setCat('Все');
       setSort('protein');
@@ -48,7 +48,7 @@ const EDITORIAL_COLLECTIONS = [
   {
     id: 'light-cut',
     eyebrow: 'До 420 ккал',
-    title: 'Лёгкий ужин',
+    title: 'Лёгкие',
     apply: (setCat: (c: string) => void, setSort: (s: RecipeSortMode) => void) => {
       setCat('Все');
       setSort('light');
@@ -245,14 +245,14 @@ export const RecipesTab: React.FC<RecipesTabProps> = ({
                       setCalorieBucket('all');
                       col.apply(setRecipeCategory, setRecipeSort);
                     }}
-                    className={`ic-tactile rounded-[18px] p-3.5 text-left flex flex-col justify-between gap-4 transition-colors ${
+                    className={`ic-tactile min-w-0 overflow-hidden rounded-[18px] p-3 text-left flex flex-col justify-between gap-3.5 transition-colors ${
                       isActive ? 'slate-card-active' : 'slate-card'
                     }`}
                   >
-                    <span className="font-mono tabular text-[10px] luma-muted">
+                    <span className="font-mono tabular text-[10px] luma-muted truncate w-full">
                       {col.eyebrow}
                     </span>
-                    <span className="text-[13px] font-semibold luma-title leading-tight">
+                    <span className="text-[13px] font-semibold luma-title leading-tight truncate w-full">
                       {col.title}
                     </span>
                   </button>
@@ -286,11 +286,11 @@ export const RecipesTab: React.FC<RecipesTabProps> = ({
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       setCalorieBucket(active ? 'all' : b.id);
                     }}
-                    className={`ic-tactile rounded-2xl py-2.5 px-3 text-center transition-colors ${
+                    className={`ic-tactile min-w-0 overflow-hidden rounded-2xl py-2.5 px-2 text-center transition-colors ${
                       active ? 'luma-primary-btn' : 'slate-card'
                     }`}
                   >
-                    <div className="font-mono tabular text-sm font-semibold">{b.range}</div>
+                    <div className="font-mono tabular text-[13px] sm:text-sm font-semibold whitespace-nowrap">{b.range}</div>
                     <div className={`text-[10px] mt-0.5 ${active ? 'opacity-75' : 'luma-muted'}`}>
                       {b.unit}
                     </div>

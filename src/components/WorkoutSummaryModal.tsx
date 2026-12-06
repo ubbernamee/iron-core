@@ -128,17 +128,17 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
           className="grid grid-cols-3 gap-2.5 ic-summary-item"
           style={{ animationDelay: '170ms' }}
         >
-          <div className="slate-card rounded-[18px] p-3.5 text-center">
+          <div className="slate-card min-w-0 overflow-hidden rounded-[18px] p-3 text-center">
             <div className="font-mono tabular text-lg font-bold luma-title">
               {completedSetsCount}/{totalSetsCount}
             </div>
             <div className="text-[11px] luma-muted mt-0.5">Подходы</div>
           </div>
-          <div className="slate-card rounded-[18px] p-3.5 text-center">
+          <div className="slate-card min-w-0 overflow-hidden rounded-[18px] p-3 text-center">
             <div className="font-mono tabular text-lg font-bold luma-title">{topMuscles.length}</div>
             <div className="text-[11px] luma-muted mt-0.5">Зон мышц</div>
           </div>
-          <div className="slate-card rounded-[18px] p-3.5 text-center">
+          <div className="slate-card min-w-0 overflow-hidden rounded-[18px] p-3 text-center">
             <div className="font-mono tabular text-lg font-bold luma-title">{recoveryScore}%</div>
             <div className="text-[11px] luma-muted mt-0.5">Тонус</div>
           </div>

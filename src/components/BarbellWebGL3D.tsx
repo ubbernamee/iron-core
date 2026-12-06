@@ -584,8 +584,20 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     rightEndPivot.add(rSl);
 
     // Competition Sculpted Bumper Plates (Beveled outer lip + Recessed face + Brushed steel hub)
+    interface AnimatedPlatePair {
+      rightP: THREE.Group;
+      leftP: THREE.Group;
+      targetX: number;
+      startX: number;
+      delaySec: number;
+      clanked: boolean;
+    }
+    const animatedPlates: AnimatedPlatePair[] = [];
+    let animatedCollar: { rCol: THREE.Group; lCol: THREE.Group; targetX: number; startX: number; delaySec: number } | null = null;
+    const plateLoadStartMs = performance.now();
+
     let plateOffset = 0.05;
-    plates.forEach((plate: PlateSpec) => {
+    plates.forEach((plate: PlateSpec, plateIdx: number) => {
       const r = PLATE_RADIUS_MAP[plate.weight] || 0.3;
       const th = PLATE_THICKNESS_MAP[plate.weight] || 0.045;
       const lightText = plate.weight !== 5 && plate.weight !== 1.25;
@@ -630,13 +642,23 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         return pg;
       };
 
+      const targetX = plateOffset + th / 2;
+      const startX = targetX + 0.34;
       const rightP = buildPlateMesh();
-      rightP.position.x = plateOffset + th / 2;
+      rightP.position.x = startX;
       const leftP = buildPlateMesh();
-      leftP.position.x = -(plateOffset + th / 2);
+      leftP.position.x = -startX;
 
       rightEndPivot.add(rightP);
       leftEndPivot.add(leftP);
+      animatedPlates.push({
+        rightP,
+        leftP,
+        targetX,
+        startX,
+        delaySec: plateIdx * 0.055,
+        clanked: false,
+      });
       plateOffset += th + 0.008;
     });
 
@@ -657,12 +679,21 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         return cg;
       };
 
+      const colTargetX = plateOffset + 0.03;
+      const colStartX = colTargetX + 0.28;
       const rCol = buildCollar();
-      rCol.position.x = plateOffset + 0.03;
+      rCol.position.x = colStartX;
       const lCol = buildCollar();
-      lCol.position.x = -(plateOffset + 0.03);
+      lCol.position.x = -colStartX;
       rightEndPivot.add(rCol);
       leftEndPivot.add(lCol);
+      animatedCollar = {
+        rCol,
+        lCol,
+        targetX: colTargetX,
+        startX: colStartX,
+        delaySec: plates.length * 0.055 + 0.04,
+      };
     }
 
     // ================= 3D BAR PATH TRAJECTORY TRAIL (VOLT LIME) =================
@@ -1050,6 +1081,36 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       if (curPhase !== lastPhaseRef.current) {
         lastPhaseRef.current = curPhase;
         setPhaseLabel(curPhase);
+      }
+
+      // Staggered plate slide-on choreography with micro-overshoot & synchronized metallic clank
+      const loadElapsedSec = (now - plateLoadStartMs) / 1000;
+      if (loadElapsedSec < 2.0) {
+        for (let pi = 0; pi < animatedPlates.length; pi++) {
+          const ap = animatedPlates[pi];
+          const localT = Math.max(0, Math.min(1, (loadElapsedSec - ap.delaySec) / 0.26));
+          // Ease-out with tiny damped contact bounce at end
+          const ease =
+            localT < 1
+              ? 1 - Math.pow(1 - localT, 3) + Math.sin(localT * Math.PI) * 0.025 * (1 - localT)
+              : 1;
+          const curX = ap.startX + (ap.targetX - ap.startX) * Math.min(1.015, ease);
+          ap.rightP.position.x = curX;
+          ap.leftP.position.x = -curX;
+          if (localT >= 0.96 && !ap.clanked) {
+            ap.clanked = true;
+            if (pi === 0 || pi === animatedPlates.length - 1) {
+              NativeiOSBridge.playPlateClank(soundEnabled, 0.72 + pi * 0.08);
+            }
+          }
+        }
+        if (animatedCollar) {
+          const cT = Math.max(0, Math.min(1, (loadElapsedSec - animatedCollar.delaySec) / 0.22));
+          const cEase = 1 - Math.pow(1 - cT, 3);
+          const colX = animatedCollar.startX + (animatedCollar.targetX - animatedCollar.startX) * cEase;
+          animatedCollar.rCol.position.x = colX;
+          animatedCollar.lCol.position.x = -colX;
+        }
       }
 
       // Heavy-weight barbell whip & sticking-point micro-vibration

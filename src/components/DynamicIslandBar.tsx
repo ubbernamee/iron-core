@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CloseIcon } from './Icons';
+import { CheckIcon, CloseIcon } from './Icons';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { formatTime } from '../engine/math';
 import { useRestTimer } from '../hooks/useRestTimerStore';
@@ -36,6 +36,7 @@ interface DynamicIslandBarProps {
   isNativeApp: boolean;
   shortcutsEnabled: boolean;
   hapticsEnabled: boolean;
+  toastMessage?: string;
 }
 
 export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
@@ -53,6 +54,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
   isNativeApp,
   shortcutsEnabled,
   hapticsEnabled,
+  toastMessage,
 }) => {
   const { timerSec, timerTotal, timerRunning } = useRestTimer();
   const prevRunningRef = useRef<boolean>(timerRunning);
@@ -89,10 +91,20 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
         className={`pointer-events-auto island-pill ic-island-spring cursor-pointer select-none overflow-hidden ${
           isUrgent ? 'island-urgent' : ''
         } ${timerFinishedPulse ? 'ic-island-done-pulse' : ''} ${
+          !expanded && toastMessage ? 'ic-island-toast px-4 py-2 rounded-full max-w-[92vw]' :
           expanded ? 'w-full max-w-md rounded-[20px] p-4' : 'rounded-full px-3.5 py-2 max-w-[92vw]'
         }`}
       >
-        {!expanded ? (
+        {!expanded && toastMessage ? (
+          <div key={toastMessage} className="ic-island-toast-in flex items-center gap-2 min-w-0">
+            <span className="w-4 h-4 rounded-full bg-[#c8f550] text-[#0b0d11] flex items-center justify-center shrink-0">
+              <CheckIcon className="w-2.5 h-2.5" />
+            </span>
+            <span className="text-xs font-medium luma-title truncate max-w-[74vw]">
+              {toastMessage}
+            </span>
+          </div>
+        ) : !expanded ? (
           <div className="ic-island-compact-in flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className={`relative w-5 h-5 flex items-center justify-center shrink-0 ${timerRunning ? 'ic-timer-breathe' : ''}`}>

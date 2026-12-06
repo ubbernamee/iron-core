@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Sparkline1RM, StreakHeatmap } from '../../components/AnalyticsWidgets';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
@@ -57,6 +57,22 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
   const [calcExId, setCalcExId] = useState<ExerciseId>('bench');
   const [calcWeight, setCalcWeight] = useState<number>(85);
   const [calcReps, setCalcReps] = useState<number>(5);
+  const [prSheenKey, setPrSheenKey] = useState<number>(0);
+  const prevIsPrRef = useRef<boolean>(false);
+
+  const selectedCalcEx = exercises.find((e) => e.id === calcExId);
+  const liveCalcE1RM = calculateE1RM(calcWeight, calcReps);
+  const isCalcPR = Boolean(selectedCalcEx && liveCalcE1RM > selectedCalcEx.oneRepMax);
+  const prDeltaKg = selectedCalcEx ? Number((liveCalcE1RM - selectedCalcEx.oneRepMax).toFixed(1)) : 0;
+
+  useEffect(() => {
+    if (isCalcPR && !prevIsPrRef.current) {
+      setPrSheenKey((k) => k + 1);
+      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+      window.setTimeout(() => NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled), 95);
+    }
+    prevIsPrRef.current = isCalcPR;
+  }, [isCalcPR, iosSettings.hapticsEnabled]);
 
   return (
           <div className="max-w-3xl mx-auto space-y-4 mt-1">
@@ -311,18 +327,36 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                       soundEnabled={iosSettings.soundEffectsEnabled}
                     />
                   </div>
-                  <div className="mt-4 p-4 rounded-2xl slate-well flex items-center justify-between">
-                    <div>
-                      <div className="text-[11px] text-slate-400">Расчетный 1ПМ:</div>
-                      <div className="font-mono tabular text-2xl font-bold text-violet-300">
-                        <AnimatedNumber value={calculateE1RM(calcWeight, calcReps)} decimals={1} /> кг
+                  <div
+                    key={isCalcPR ? `pr-${prSheenKey}` : 'base'}
+                    className={`relative overflow-hidden mt-4 p-4 rounded-2xl slate-well flex items-center justify-between gap-3 transition-colors ${
+                      isCalcPR ? 'ic-pr-sheen border-[#c8f550]/40' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] luma-muted">Расчётный 1ПМ</span>
+                        {isCalcPR && (
+                          <span className="ic-pr-badge px-2 py-0.5 rounded-full bg-[#c8f550] text-[#0b0d11] font-mono text-[9px] font-bold tracking-wider uppercase">
+                            NEW PR +{prDeltaKg}
+                          </span>
+                        )}
+                      </div>
+                      <div className={`font-mono tabular text-2xl font-bold mt-0.5 ${isCalcPR ? 'text-[#c8f550]' : 'luma-title'}`}>
+                        <AnimatedNumber value={liveCalcE1RM} decimals={1} />{' '}
+                        <span className="font-sans text-xs font-normal luma-muted">кг</span>
                       </div>
                     </div>
                     <button
-                      onClick={() =>
-                        handleUpdate1RM(calcExId, roundToStep(calculateE1RM(calcWeight, calcReps), 2.5, 20))
-                      }
-                      className="px-3.5 py-2.5 rounded-xl bg-violet-400 hover:bg-violet-300 text-slate-950 text-xs font-extrabold active:scale-90 transition-transform"
+                      type="button"
+                      onClick={() => {
+                        if (isCalcPR) {
+                          setPrSheenKey((k) => k + 1);
+                          NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                        }
+                        handleUpdate1RM(calcExId, roundToStep(liveCalcE1RM, 2.5, 20));
+                      }}
+                      className="luma-primary-btn px-3.5 py-2.5 rounded-xl text-xs font-semibold shrink-0 active:scale-95 transition-transform"
                     >
                       В базу 1ПМ
                     </button>
