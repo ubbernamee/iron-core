@@ -12,6 +12,8 @@ import {
   sanitizeSafeHttpUrl,
   sanitizeUserProfile,
 } from '../utils/security';
+import { decryptBackupEnvelope, encryptBackupEnvelope, isEncryptedBackupEnvelope } from '../utils/cryptoBackup';
+import { redactSensitiveText } from '../utils/crashLogger';
 
 describe('IRON CORE security & input sanitization', () => {
   it('strips HTML/XSS tags and control characters from plain text', () => {
@@ -47,8 +49,8 @@ describe('IRON CORE security & input sanitization', () => {
       syncCode: 'iron-valid123',
       onboarded: true,
     });
-    expect((profile as Record<string, unknown>).role).toBeUndefined();
-    expect((profile as Record<string, unknown>).isAdmin).toBeUndefined();
+    expect((profile as unknown as Record<string, unknown>).role).toBeUndefined();
+    expect((profile as unknown as Record<string, unknown>).isAdmin).toBeUndefined();
   });
 
   it('clamps negative and extreme business numbers safely', () => {
@@ -162,5 +164,46 @@ describe('IRON CORE security & input sanitization', () => {
     expect(clean.mealPrepPlan?.['Пн']).toEqual(['meal-1', 'meal-2']);
     expect(clean.setTags).toEqual({ k1: 'warmup' });
     expect(clean.equipmentNotes?.['Жим лёжа']).toBe('Стойка 5');
+  });
+
+  it('encrypts and decrypts FullBackupPayload with AES-256-GCM E2EE and rejects wrong key or tampering', async () => {
+    const samplePayload = {
+      programs: [],
+      activeProgramId: 'p1',
+      programPositions: {},
+      exercises: [],
+      completedSets: {},
+      mealTemplates: [],
+      nutritionLog: { bodyweight: 82, dayType: 'workout' as const, entries: [] },
+      iosSettings: {
+        hapticsEnabled: true,
+        wakeLockEnabled: true,
+        shortcutsIslandEnabled: false,
+        shortcutName: '',
+        soundEffectsEnabled: true,
+      },
+    };
+
+    const envelope = await encryptBackupEnvelope(samplePayload, 'iron-secret-key1');
+    expect(isEncryptedBackupEnvelope(envelope)).toBe(true);
+    expect(envelope.ciphertext.length).toBeGreaterThan(20);
+
+    const decrypted = await decryptBackupEnvelope(envelope, 'iron-secret-key1');
+    expect(decrypted.activeProgramId).toBe('p1');
+    expect(decrypted.nutritionLog?.bodyweight).toBe(82);
+
+    await expect(decryptBackupEnvelope(envelope, 'wrong-key-9999')).rejects.toThrow();
+
+    const tampered = { ...envelope, sha256: '0'.repeat(64) };
+    await expect(decryptBackupEnvelope(tampered, 'iron-secret-key1')).rejects.toThrow();
+  });
+
+  it('redacts emails, JWTs, sync codes, and IRON-PROG tokens from crash logs', () => {
+    const raw = 'Error for user@example.com Bearer eyJhbGciOiJIUzI1NiJ9.abc.def code iron-abc123-def456 IRON-PROG:AAAA';
+    const clean = redactSensitiveText(raw);
+    expect(clean).not.toContain('user@example.com');
+    expect(clean).not.toContain('eyJhbGci');
+    expect(clean).not.toContain('iron-abc123-def456');
+    expect(clean).not.toContain('IRON-PROG:AAAA');
   });
 });

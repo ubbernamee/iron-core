@@ -29,7 +29,7 @@ export const NativeiOSBridge = {
     };
     return w.Capacitor?.Plugins?.IronCoreLiveActivity || null;
   },
-  haptic(style: 'light' | 'medium' | 'heavy' = 'medium', enabled = true): void {
+  haptic(style: 'light' | 'medium' | 'heavy' | 'success' = 'medium', enabled = true): void {
     if (!enabled) return;
     try {
       const plugin = this.getPlugin();

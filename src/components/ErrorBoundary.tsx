@@ -1,4 +1,5 @@
 import React from 'react';
+import { buildCrashReportText, recordCrashLog } from '../utils/crashLogger';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -48,6 +49,19 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             className="px-4 py-2 rounded-xl bg-[#c8f550] text-[#09090b] text-xs font-extrabold active:scale-95 transition-transform"
           >
             Перезагрузить модуль
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                navigator.clipboard?.writeText(buildCrashReportText());
+              } catch {
+                // ignore
+              }
+            }}
+            className="ml-2 px-3 py-2 rounded-xl text-[11px] font-medium luma-surface-tile luma-muted active:scale-95"
+          >
+            Скопировать отчёт
           </button>
         </div>
       );

@@ -387,6 +387,17 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.replaceChildren();
     container.appendChild(renderer.domElement);
+    let contextLost = false;
+    const onWebglContextLost = (ev: Event) => {
+      ev.preventDefault();
+      contextLost = true;
+    };
+    const onWebglContextRestored = () => {
+      contextLost = false;
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onWebglContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', onWebglContextRestored, false);
+
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x07080a);
@@ -1386,8 +1397,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       const isMacro = cameraPresetRef.current === 'macro';
       athlete.visible = !glbModel;
       const targetCamZ = isMacro ? 3.25 : 4.85;
-      const targetCamY = isMacro ? barbell.position.y + 0.45 : 1.54;
-      const targetLookY = isMacro ? barbell.position.y * 0.65 + 0.25 : 0.86;
+      const targetCamY = isMacro ? barbellGroup.position.y + 0.45 : 1.54;
+      const targetLookY = isMacro ? barbellGroup.position.y * 0.65 + 0.25 : 0.86;
       camera.position.z += (targetCamZ - camera.position.z) * 0.1;
       camera.position.y += (targetCamY - camera.position.y) * 0.1;
       camera.lookAt(0, targetLookY, 0);
@@ -1412,7 +1423,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       if (composer) {
         composer.render();
       } else {
-        renderer.render(scene, camera);
+        if (!contextLost && !document.hidden) renderer.render(scene, camera);
       }
       frameId = requestAnimationFrame(animate);
     };
@@ -1441,6 +1452,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       createdGeos.forEach((g) => g.dispose());
       createdMats.forEach((m) => m.dispose());
       composer?.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onWebglContextRestored);
       renderer.dispose();
     };
   }, [activeStation, plates, localWeight, assemblyTick]);

@@ -1,3 +1,4 @@
+import { checkDistributedRateLimit, getClientIp, verifySupabaseJwt } from './_security';
 declare const process: { env: Record<string, string | undefined> };
 // @ts-ignore
 import webpush from 'web-push';
@@ -73,9 +74,17 @@ export default async function handler(req: any, res: any) {
     return res.status(415).json({ error: 'Unsupported Media Type' });
   }
 
-  const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-  const clientIp = forwarded || req.socket?.remoteAddress || 'unknown';
-  if (isPushRateLimited(clientIp)) {
+  const clientIp = getClientIp(req);
+  const isWebhookSend = req.body?.action === 'send';
+  let rlKey = clientIp;
+  if (!isWebhookSend) {
+    const auth = await verifySupabaseJwt(req);
+    if (!auth.ok) {
+      return res.status(401).json({ error: 'Требуется авторизация.' });
+    }
+    rlKey = auth.userId || clientIp;
+  }
+  if (await checkDistributedRateLimit('push', rlKey, 20, 60)) {
     return res.status(429).json({ error: 'Слишком много push-запросов. Подожди минуту.' });
   }
 

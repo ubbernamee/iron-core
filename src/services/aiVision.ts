@@ -1,4 +1,5 @@
 import { MealTemplate } from '../types';
+import { getCloudAccessToken } from './cloudSync';
 
 async function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
@@ -15,10 +16,10 @@ async function fileToBase64(file: File): Promise<{ base64: string; mimeType: str
 
 export async function analyzeFoodPhotoAI(file: File): Promise<{ meal?: MealTemplate; error?: string }> {
   try {
-    const { base64, mimeType } = await fileToBase64(file);
+    const [{ base64, mimeType }, token] = await Promise.all([fileToBase64(file), getCloudAccessToken()]);
     const res = await fetch('/api/ai-vision', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ mode: 'food', imageBase64: base64, mimeType }),
     });
     const data = await res.json();
@@ -45,10 +46,10 @@ export async function analyzeFoodPhotoAI(file: File): Promise<{ meal?: MealTempl
 
 export async function analyzeProgramPhotoAI(file: File): Promise<{ text?: string; error?: string }> {
   try {
-    const { base64, mimeType } = await fileToBase64(file);
+    const [{ base64, mimeType }, token] = await Promise.all([fileToBase64(file), getCloudAccessToken()]);
     const res = await fetch('/api/ai-vision', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ mode: 'program', imageBase64: base64, mimeType }),
     });
     const data = await res.json();

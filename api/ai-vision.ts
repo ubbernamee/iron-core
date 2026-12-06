@@ -1,3 +1,4 @@
+import { checkDistributedRateLimit, getClientIp, verifySupabaseJwt } from './_security';
 declare const process: { env: Record<string, string | undefined> };
 
 export const config = {
@@ -99,10 +100,14 @@ export default async function handler(req: any, res: any) {
     return res.status(415).json({ error: 'Unsupported Media Type' });
   }
 
-  const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-  const clientIp = forwarded || req.socket?.remoteAddress || 'unknown';
-  if (isRateLimited(clientIp)) {
-    return res.status(429).json({ error: 'Слишком много AI-запросов. Подожди минуту.' });
+  const auth = await verifySupabaseJwt(req);
+  if (!auth.ok) {
+    return res.status(401).json({ error: 'Требуется авторизация.' });
+  }
+
+  const rlKey = auth.userId || getClientIp(req);
+  if (await checkDistributedRateLimit('vision', rlKey, RATE_LIMIT_MAX_REQ, 60)) {
+    return res.status(429).json({ error: 'Слишком много запросов. Подожди минуту.' });
   }
 
   const apiKey = process.env.OPENROUTER_API_KEY;

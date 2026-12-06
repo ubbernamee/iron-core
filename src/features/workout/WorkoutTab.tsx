@@ -22,7 +22,7 @@ import {
 } from '../../components/Icons';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { calculatePlatesPerSide } from '../../engine/math';
-import { ExerciseId, IOSSettings, SetBlock, TrainingProgram, WorkoutDay, WorkoutWeek } from '../../types';
+import { ExerciseId, IOSSettings, MorningCheckIn, SeasonPhase, SetBlock, SetTag, TrainingProgram, WorkoutDay, WorkoutWeek } from '../../types';
 import {
   FREESTYLE_QUICK_EXERCISES,
   type BlockOverride,

@@ -2,6 +2,9 @@ import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { installGlobalCrashHandlers } from './utils/crashLogger';
+
+installGlobalCrashHandlers();
 import './index.css';
 import './styles/ios-optimizations.css';
 import './styles/theme-tokens.css';

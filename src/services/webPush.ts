@@ -1,3 +1,5 @@
+import { getCloudAccessToken } from './cloudSync';
+
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -34,9 +36,10 @@ export async function enableBackgroundPush(): Promise<{ ok: boolean; message: st
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
     });
+    const token = await getCloudAccessToken();
     await fetch('/api/push-notify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ action: 'register', subscription: sub }),
     });
     return { ok: true, message: 'Фоновые Push-уведомления активированы ✓' };
@@ -64,9 +67,10 @@ export async function scheduleBackgroundPush(
     const sub = await reg.pushManager.getSubscription();
     if (!sub) return;
 
+    const token = await getCloudAccessToken();
     await fetch('/api/push-notify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({
         action: 'schedule',
         subscription: sub,

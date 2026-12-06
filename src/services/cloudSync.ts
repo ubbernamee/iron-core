@@ -1,5 +1,6 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { FullBackupPayload, NutritionDayRecord, WorkoutSessionRecord } from '../types';
+import { decryptBackupEnvelope, encryptBackupEnvelope } from '../utils/cryptoBackup';
 import {
   clampFiniteNumber,
   normalizeRoomOrSyncCode,
@@ -45,6 +46,17 @@ export async function ensureCloudAuthSession(): Promise<string | null> {
   }
 }
 
+
+export async function getCloudAccessToken(): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  try {
+    const { data } = await sb.auth.getSession();
+    return data.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
 
 export interface CloudAccountInfo {
   userId: string;
@@ -204,10 +216,17 @@ export async function pushBackupToCloud(
     };
   }
 
+  let storedPayload: unknown = payload;
+  try {
+    storedPayload = await encryptBackupEnvelope(payload, cleanCode);
+  } catch {
+    storedPayload = payload;
+  }
+
   const { error } = await sb.from('ironcore_backups').upsert({
     sync_code: cleanCode,
     user_id: userId,
-    payload,
+    payload: storedPayload,
     updated_at: new Date().toISOString(),
   });
   if (error) return { ok: false, error: error.message };
@@ -249,10 +268,14 @@ export async function pullBackupFromCloud(
   }
 
   try {
-    const sanitized = sanitizeBackupPayload(data.payload, cleanCode);
+    const decrypted = await decryptBackupEnvelope(data.payload, cleanCode);
+    const sanitized = sanitizeBackupPayload(decrypted, cleanCode);
     return { ok: true, payload: sanitized };
-  } catch {
-    return { ok: false, error: 'Повреждённый формат облачного бэкапа.' };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'Повреждённый формат облачного бэкапа.',
+    };
   }
 }
 

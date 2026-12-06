@@ -319,6 +319,17 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     renderer.domElement.style.touchAction = 'pan-y';
     host.replaceChildren();
     host.appendChild(renderer.domElement);
+    let contextLost = false;
+    const onWebglContextLost = (ev: Event) => {
+      ev.preventDefault();
+      contextLost = true;
+    };
+    const onWebglContextRestored = () => {
+      contextLost = false;
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onWebglContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', onWebglContextRestored, false);
+
 
     const scene = new THREE.Scene();
     const pmremGen = new THREE.PMREMGenerator(renderer);
@@ -700,7 +711,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         dirtyColorsRef.current = false;
       }
 
-      renderer.render(scene, camera);
+      if (!contextLost && !document.hidden) renderer.render(scene, camera);
 
       // Project 3D muscle anchor to 2D HUD callout without React re-renders
       const calloutEl = calloutElRef.current;
@@ -744,6 +755,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       bodyMat?.dispose();
       envRT.dispose();
       pmremGen.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onWebglContextRestored);
       renderer.dispose();
     };
   }, [retryTick]);

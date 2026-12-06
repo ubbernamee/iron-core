@@ -113,7 +113,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
         id: `peer-${idx}`,
         name: p.name,
         tonnage: Math.round((p.tonnageKg || 0) + (p.completedSets || 0) * 320),
-        status: p.currentExercise || 'В зале',
+        status: p.exercise || 'В зале',
         isMe: false,
       })),
     ];
@@ -253,15 +253,15 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div
-                            style={{ backgroundColor: av.bg, color: av.fg }}
+                            style={{ backgroundColor: av.bg, color: av.text }}
                             className="w-8 h-8 rounded-full flex items-center justify-center font-mono text-xs font-bold shrink-0"
                           >
-                            {av.initials}
+                            {av.initial}
                           </div>
                           <div className="min-w-0">
                             <div className="text-xs font-semibold luma-title truncate">{peer.name}</div>
                             <div className="text-[10px] luma-muted truncate">
-                              {peer.currentExercise || 'Отдыхает'} · {peer.completedSets}/{peer.totalSets} подх.
+                              {peer.exercise || 'Отдыхает'} · {peer.completedSets}/{peer.totalSets} подх.
                             </div>
                           </div>
                         </div>
