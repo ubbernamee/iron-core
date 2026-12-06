@@ -2402,7 +2402,7 @@ export default function App() {
   const activeReadinessIdx = Math.max(0, readinessOptions.findIndex((o) => o.val === readinessShift));
 
   return (
-    <div className="ic-app-shell min-h-screen relative transition-colors duration-300">
+    <div className="ic-app-shell min-h-[100dvh] relative transition-colors duration-300">
 
 
       {/* ================= PWA SMART UPDATE PROMPT ================= */}

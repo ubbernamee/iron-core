@@ -1819,13 +1819,15 @@ body {
 
 /* Top & Bottom Matte Titanium Shutters */
 .ic-shutter-panel {
-  position: fixed;
+  position: absolute;
   left: 0;
   right: 0;
-  height: 50.2vh;
+  height: 50.5%;
   background: #060709;
-  transition: transform 0.46s cubic-bezier(0.76, 0, 0.24, 1);
+  transition: transform 0.44s cubic-bezier(0.76, 0, 0.24, 1);
   will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
   z-index: 2;
 }
 
@@ -1878,7 +1880,7 @@ body {
 }
 
 .ic-shutter-seam {
-  position: fixed;
+  position: absolute;
   left: 0;
   right: 0;
   top: 50%;
@@ -1913,11 +1915,8 @@ body {
 }
 
 .ic-wow-spotlight {
-  position: fixed;
-  top: -30vh;
-  left: -20vw;
-  width: 140vw;
-  height: 160vh;
+  position: absolute;
+  inset: -18%;
   z-index: 4;
   background: radial-gradient(
     ellipse 34% 48% at 50% 50%,
@@ -1975,16 +1974,14 @@ body {
   animation: icImpactJolt 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* 1px Crisp Shockwave Ring on Plate Slam */
+/* 1px Crisp Shockwave Ring on Plate Slam (100% GPU Transform — Zero Layout Thrashing on iOS) */
 @keyframes icImpactRing {
   0% {
-    width: 36px;
-    height: 36px;
+    transform: translate3d(-50%, -50%, 0) scale(0.18);
     opacity: 0.65;
   }
   100% {
-    width: 240px;
-    height: 240px;
+    transform: translate3d(-50%, -50%, 0) scale(1.12);
     opacity: 0;
   }
 }
@@ -1993,11 +1990,15 @@ body {
   position: absolute;
   top: 15px;
   left: 50%;
-  transform: translate(-50%, -50%);
+  width: 210px;
+  height: 210px;
+  transform: translate3d(-50%, -50%, 0) scale(0.18);
   border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  animation: icImpactRing 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: width, height, opacity;
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  animation: icImpactRing 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 [data-theme="luma-light"] .ic-impact-ring {
@@ -2011,8 +2012,8 @@ body {
 
 @keyframes icEmblem3DUnfold {
   0% {
-    transform: rotateY(88deg) scaleX(0.35);
-    opacity: 0.35;
+    transform: rotateY(52deg) scaleX(0.32);
+    opacity: 0.25;
   }
   100% {
     transform: rotateY(0deg) scaleX(1);
@@ -2020,11 +2021,15 @@ body {
   }
 }
 
+.ic-wow-emblem-wrap {
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  animation: icEmblem3DUnfold 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
 .ic-wow-emblem {
   color: var(--ic-ink);
-  transform-style: preserve-3d;
-  animation: icEmblem3DUnfold 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
 }
 
 @keyframes icPlateSlamLeft {

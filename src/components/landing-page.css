@@ -13,7 +13,7 @@
   --lp-peach: #ffb084;
   --lp-yellow: #e8b94a;
   --lp-mint: #a4d4c5;
-  min-height: 100vh;
+  min-height: 100dvh;
   overflow: hidden;
   background: var(--lp-bg);
   color: var(--lp-ink);

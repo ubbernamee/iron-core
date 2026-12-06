@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { AnimatedNumber } from './AnimatedNumber';
 
@@ -10,9 +10,6 @@ interface SplashScreenProps {
 }
 
 const WORDMARK_LETTERS = ['I', 'R', 'O', 'N', '\u00A0', 'C', 'O', 'R', 'E'];
-
-// Minimal hardware splash — no motivational clichés
-
 const WARM_START_KEY = 'ironcore_splash_warm_v2';
 
 export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
@@ -26,7 +23,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
   const [impactFired, setImpactFired] = useState(false);
   const [bootPct, setBootPct] = useState<number>(12);
 
-  const isWarmStart = useMemo(() => {
+  const [isWarmStart] = useState<boolean>(() => {
     try {
       if (typeof sessionStorage === 'undefined') return false;
       const seen = sessionStorage.getItem(WARM_START_KEY) === '1';
@@ -35,11 +32,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
     } catch {
       return false;
     }
-  }, []);
+  });
 
-
-
-  // Precision Boot Telemetry odometer sequence + Kinetic Impact trigger
   useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -47,14 +41,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
 
     if (prefersReduced) {
       setBootPct(100);
-      const t = window.setTimeout(() => setMinBeatPassed(true), 140);
+      const t = window.setTimeout(() => setMinBeatPassed(true), 120);
       return () => window.clearTimeout(t);
     }
 
-    const impactDelay = isWarmStart ? 150 : 340;
-    const midDelay = isWarmStart ? 110 : 220;
-    const highDelay = isWarmStart ? 240 : 620;
-    const minDelay = isWarmStart ? 440 : 1040;
+    const midDelay = isWarmStart ? 90 : 180;
+    const impactDelay = isWarmStart ? 140 : 310;
+    const highDelay = isWarmStart ? 230 : 560;
+    const minDelay = isWarmStart ? 380 : 920;
 
     const tMid = window.setTimeout(() => setBootPct(48), midDelay);
     const tImpact = window.setTimeout(() => {
@@ -76,14 +70,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
     };
   }, [isWarmStart, hapticsEnabled, soundEnabled]);
 
-  // Mechanical Titanium Shutter Exit once data is hydrated & choreography finishes
   useEffect(() => {
     if (!isReady || !minBeatPassed || phase !== 'enter') return;
     setBootPct(100);
     NativeiOSBridge.haptic('light', hapticsEnabled);
     onExitStart?.();
     setPhase('exit');
-    const exitMs = isWarmStart ? 360 : 520;
+    const exitMs = isWarmStart ? 340 : 480;
     const t = window.setTimeout(() => setPhase('done'), exitMs);
     return () => window.clearTimeout(t);
   }, [isReady, minBeatPassed, phase, hapticsEnabled, onExitStart, isWarmStart]);
@@ -95,23 +88,22 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
   return (
     <div
       aria-hidden="true"
-      className={`ic-wow-splash fixed inset-0 z-[120] select-none overflow-hidden ${
+      className={`ic-wow-splash fixed inset-0 h-[100dvh] z-[120] select-none overflow-hidden touch-none ${
         isWarmStart ? 'ic-wow-warm' : ''
       } ${isExiting ? 'is-exiting pointer-events-none' : ''}`}
     >
-      {/* Top & Bottom Mechanical Titanium Shutters (split cleanly along horizontal centerline) */}
+      {/* Top & Bottom Mechanical Titanium Shutters (percentage height = immune to iOS Safari vh bugs) */}
       <div className="ic-shutter-panel ic-shutter-top" />
       <div className="ic-shutter-panel ic-shutter-bottom" />
 
-      {/* Center Horizontal Razor Seam Flash right as shutters unlock */}
+      {/* Center Horizontal Razor Seam Flash */}
       <div className="ic-shutter-seam pointer-events-none" />
 
-      {/* Diagonal Studio Spotlight Beam sweeping out of deep OLED black */}
+      {/* Studio Spotlight Beam */}
       <div className="ic-wow-spotlight pointer-events-none" />
 
-      {/* Precision Boot Telemetry HUD (Top-Right Corner) */}
-      <div className="ic-wow-telemetry pointer-events-none fixed top-[max(1.1rem,env(safe-area-inset-top))] right-5 z-20 flex items-center gap-2.5 font-mono tabular text-[10px] tracking-[0.14em] uppercase">
-
+      {/* Top-Right Boot Counter (Safe-Area Aware) */}
+      <div className="ic-wow-telemetry pointer-events-none absolute top-[max(1.1rem,env(safe-area-inset-top))] right-5 z-20 flex items-center gap-2 font-mono tabular text-[10px] tracking-[0.14em] uppercase">
         <span className="inline-flex items-baseline font-semibold opacity-90 min-w-[34px] justify-end">
           <AnimatedNumber value={bootPct} />
           <span className="opacity-55 ml-0.5">%</span>
@@ -119,114 +111,50 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
       </div>
 
       {/* Center Kinetic Stage */}
-      <div className="fixed inset-0 z-10 flex flex-col items-center justify-center px-6">
+      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center px-6">
         <div
           className={`ic-wow-core relative flex flex-col items-center ${
             impactFired ? 'ic-impact-jolt' : ''
           }`}
         >
-          {/* 1px Kinetic Impact Shockwave Ring */}
+          {/* GPU-only 1px Impact Shockwave Ring */}
           {impactFired && <div className="ic-impact-ring pointer-events-none" />}
 
-          {/* 3D Perspective Unfold from Vertical Edge-On Line -> Full Barbell */}
+          {/* iOS-Safe Hardware-Accelerated Wrapper for Emblem Unfold */}
           <div className="ic-emblem-stage mb-5 flex items-center justify-center">
-            <svg
-              width="66"
-              height="30"
-              viewBox="0 0 66 30"
-              fill="none"
-              className="ic-wow-emblem overflow-visible"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="icWowTitaniumSheen" x1="-100%" y1="0%" x2="200%" y2="100%">
-                  <stop offset="0%" stopColor="currentColor" stopOpacity="0.78" />
-                  <stop offset="44%" stopColor="currentColor" stopOpacity="0.78" />
-                  <stop offset="50%" stopColor="#ffffff" stopOpacity="1" />
-                  <stop offset="56%" stopColor="currentColor" stopOpacity="0.78" />
-                  <stop offset="100%" stopColor="currentColor" stopOpacity="0.78" />
-                  <animate
-                    attributeName="x1"
-                    from="-130%"
-                    to="130%"
-                    dur="0.82s"
-                    begin="0.28s"
-                    fill="freeze"
-                  />
-                  <animate
-                    attributeName="x2"
-                    from="0%"
-                    to="250%"
-                    dur="0.82s"
-                    begin="0.28s"
-                    fill="freeze"
-                  />
-                </linearGradient>
-              </defs>
-
-              {/* Center Shaft */}
-              <rect
-                x="5"
-                y="14"
-                width="56"
-                height="2"
-                rx="1"
-                fill="url(#icWowTitaniumSheen)"
-                className="ic-wow-shaft"
-              />
-              {/* Left Inner Plate (slams inward) */}
-              <rect
-                x="15"
-                y="4"
-                width="5"
-                height="22"
-                rx="2"
-                fill="url(#icWowTitaniumSheen)"
-                className="ic-wow-plate-l1"
-              />
-              {/* Left Outer Plate */}
-              <rect
-                x="9"
-                y="8"
-                width="3.8"
-                height="14"
-                rx="1.8"
-                fill="url(#icWowTitaniumSheen)"
-                opacity="0.72"
-                className="ic-wow-plate-l2"
-              />
-              {/* Right Inner Plate (slams inward) */}
-              <rect
-                x="46"
-                y="4"
-                width="5"
-                height="22"
-                rx="2"
-                fill="url(#icWowTitaniumSheen)"
-                className="ic-wow-plate-r1"
-              />
-              {/* Right Outer Plate */}
-              <rect
-                x="53.2"
-                y="8"
-                width="3.8"
-                height="14"
-                rx="1.8"
-                fill="url(#icWowTitaniumSheen)"
-                opacity="0.72"
-                className="ic-wow-plate-r2"
-              />
-            </svg>
+            <div className="ic-wow-emblem-wrap">
+              <svg
+                width="66"
+                height="30"
+                viewBox="0 0 66 30"
+                fill="none"
+                className="ic-wow-emblem block"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="icWowTitaniumGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="currentColor" stopOpacity="0.82" />
+                    <stop offset="50%" stopColor="#ffffff" stopOpacity="1" />
+                    <stop offset="100%" stopColor="currentColor" stopOpacity="0.82" />
+                  </linearGradient>
+                </defs>
+                <rect x="5" y="14" width="56" height="2" rx="1" fill="url(#icWowTitaniumGrad)" className="ic-wow-shaft" />
+                <rect x="15" y="4" width="5" height="22" rx="2" fill="url(#icWowTitaniumGrad)" className="ic-wow-plate-l1" />
+                <rect x="9" y="8" width="3.8" height="14" rx="1.8" fill="url(#icWowTitaniumGrad)" opacity="0.72" className="ic-wow-plate-l2" />
+                <rect x="46" y="4" width="5" height="22" rx="2" fill="url(#icWowTitaniumGrad)" className="ic-wow-plate-r1" />
+                <rect x="53.2" y="8" width="3.8" height="14" rx="1.8" fill="url(#icWowTitaniumGrad)" opacity="0.72" className="ic-wow-plate-r2" />
+              </svg>
+            </div>
           </div>
 
-          {/* Staggered Spotlight-Lit Titanium Wordmark */}
+          {/* Staggered Wordmark */}
           <div className="overflow-hidden py-1">
             <div className="ic-splash-wordmark inline-flex items-center text-[26px] sm:text-[31px] font-semibold leading-none">
               {WORDMARK_LETTERS.map((ch, idx) => (
                 <span
                   key={idx}
                   style={{
-                    animationDelay: `${(isWarmStart ? 50 : 150) + idx * (isWarmStart ? 14 : 26)}ms`,
+                    animationDelay: `${(isWarmStart ? 40 : 120) + idx * (isWarmStart ? 12 : 24)}ms`,
                   }}
                   className="ic-splash-char inline-block"
                 >
@@ -236,16 +164,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
             </div>
           </div>
 
-          {/* Calibrated Precision Ruler + Slogan */}
-          <div className="mt-5 w-48 flex flex-col items-center gap-2.5">
+          {/* Calibrated Precision Ruler */}
+          <div className="mt-5 w-48 flex flex-col items-center">
             <div className="ic-wow-ruler relative w-36 h-[5px] rounded-full overflow-hidden">
               <div
                 style={{ transform: `scaleX(${Math.max(0.08, bootPct / 100)})` }}
                 className="ic-wow-ruler-fill h-full w-full rounded-full"
               />
             </div>
-
-
           </div>
         </div>
       </div>

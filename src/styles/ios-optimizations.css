@@ -51,3 +51,20 @@ select,
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
+
+
+/* Prevent iOS Safari auto-zoom on input focus without breaking compact desktop UI */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Guarantee crisp frosted glass on iOS Safari / WKWebView */
+.luma-floating-nav,
+.island-pill {
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
+}
