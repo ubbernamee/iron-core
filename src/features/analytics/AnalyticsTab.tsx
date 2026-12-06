@@ -49,6 +49,8 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   userProfile,
   nutritionLog,
   workoutSessions,
+  bodyMeasurements = [],
+  setBodyMeasurements,
   todayMuscleLoad,
   weekMuscleLoad,
   iosSettings,

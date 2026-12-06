@@ -2847,6 +2847,8 @@ export default function App() {
                 userProfile={userProfile}
                 nutritionLog={nutritionLog}
                 workoutSessions={workoutSessions}
+                bodyMeasurements={bodyMeasurements}
+                setBodyMeasurements={setBodyMeasurements}
                 todayMuscleLoad={todayMuscleLoad}
                 weekMuscleLoad={weekMuscleLoad}
                 iosSettings={iosSettings}
