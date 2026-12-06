@@ -17,6 +17,7 @@ import {
   MealTemplate,
   NutritionDayRecord,
   NutritionLog,
+  SeasonPhase,
   ShoppingItem,
 } from '../../types';
 import {
@@ -36,6 +37,12 @@ export interface KitchenTabProps {
   setKitchenSubTab: React.Dispatch<React.SetStateAction<KitchenSubTab>>;
   targetKcal: number;
   targetProtein: number;
+  dayTonnage?: number;
+  tonnageBonusKcal?: number;
+  seasonPhase: SeasonPhase;
+  setSeasonPhase: React.Dispatch<React.SetStateAction<SeasonPhase>>;
+  mealPrepPlan: Record<string, string[]>;
+  setMealPrepPlan: React.Dispatch<React.SetStateAction<Record<string, string[]>>>;
   nutritionLog: NutritionLog;
   setNutritionLog: React.Dispatch<React.SetStateAction<NutritionLog>>;
   nutritionTotals: { kcal: number; p: number; f: number; c: number };
@@ -117,11 +124,17 @@ const MealSlotGlyph: React.FC<{ slot: MealSlot; className?: string }> = ({
   );
 };
 
-export const KitchenTab: React.FC<KitchenTabProps> = ({
+export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   kitchenSubTab,
   setKitchenSubTab,
   targetKcal,
   targetProtein,
+  dayTonnage = 0,
+  tonnageBonusKcal = 0,
+  seasonPhase,
+  setSeasonPhase,
+  mealPrepPlan,
+  setMealPrepPlan,
   nutritionLog,
   setNutritionLog,
   nutritionTotals,
@@ -154,6 +167,42 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
   const [subDir, setSubDir] = useState<'left' | 'right'>('right');
   const [expandedSlot, setExpandedSlot] = useState<MealSlot | null>(null);
   const [waterPulseKey, setWaterPulseKey] = useState<number>(0);
+  const [showMealPrep, setShowMealPrep] = useState<boolean>(false);
+  const [prepDayKey, setPrepDayKey] = useState<string>('Пн');
+
+  const handleBuildWeeklyShopping = () => {
+    const allIds = Object.values(mealPrepPlan).flat();
+    if (allIds.length === 0) return;
+    const ingList: string[] = [];
+    allIds.forEach((id) => {
+      const meal = mealTemplates.find((m) => m.id === id);
+      if (!meal) return;
+      meal.ingredients
+        .split(',')
+        .map((s) => s.trim().replace(/\.$/, ''))
+        .filter(Boolean)
+        .forEach((ing) => ingList.push(ing));
+    });
+    NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+    setShoppingList((prev) => {
+      const existing = new Set(prev.map((i) => i.text.toLowerCase()));
+      const additions: ShoppingItem[] = [];
+      ingList.forEach((txt, idx) => {
+        if (!existing.has(txt.toLowerCase())) {
+          existing.add(txt.toLowerCase());
+          additions.push({
+            id: `prep-shop-${Date.now()}-${idx}`,
+            text: txt,
+            recipeName: 'План на неделю',
+            done: false,
+          });
+        }
+      });
+      return [...additions, ...prev];
+    });
+    showToast('Список покупок на неделю собран', 2500);
+    setKitchenSubTab('shopping');
+  };
   const prevWaterPctRef = useRef<number>(0);
 
   const eatenKcal = Math.round(nutritionTotals.kcal);
@@ -394,7 +443,37 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                 <div className="font-mono tabular text-[17px] font-semibold luma-title">
                   {targetKcal}
                 </div>
-                <div className="text-[11px] luma-muted mt-0.5">Цель</div>
+                <div className="text-[11px] luma-muted mt-0.5">
+                  {tonnageBonusKcal > 0 ? `+${tonnageBonusKcal} за тоннаж` : 'Цель'}
+                </div>
+              </div>
+            </div>
+
+            {/* Season Phase Selector (Bulk / Maintain / Cut) */}
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-current/10">
+              <span className="text-[11px] luma-muted">Фаза сезона</span>
+              <div className="inline-flex items-center gap-1">
+                {(
+                  [
+                    { id: 'cut', label: 'Сушка' },
+                    { id: 'maintain', label: 'Норма' },
+                    { id: 'bulk', label: 'Набор' },
+                  ] as const
+                ).map((ph) => (
+                  <button
+                    key={ph.id}
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setSeasonPhase(ph.id);
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors active:scale-95 ${
+                      seasonPhase === ph.id ? 'luma-primary-btn font-semibold' : 'luma-surface-tile luma-muted'
+                    }`}
+                  >
+                    {ph.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -675,6 +754,108 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* 3.5. НЕДЕЛЬНЫЙ MEAL PREP ПЛАНИРОВЩИК */}
+          <div className="slate-card rounded-[20px] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold luma-title">План питания на неделю</div>
+                <div className="text-[11px] luma-muted">
+                  {Object.values(mealPrepPlan).flat().length} блюд запланировано
+                  {dayTonnage > 0 ? ` · сегодня ${dayTonnage} кг` : ''}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  setShowMealPrep((v) => !v);
+                }}
+                className="luma-surface-pill h-8 px-3 rounded-full text-xs font-medium active:scale-95"
+              >
+                {showMealPrep ? 'Свернуть' : 'Открыть'}
+              </button>
+            </div>
+
+            {showMealPrep && (
+              <div className="space-y-3 pt-1 ic-collapse-in">
+                <div className="grid grid-cols-7 gap-1">
+                  {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d) => {
+                    const cnt = (mealPrepPlan[d] || []).length;
+                    const active = prepDayKey === d;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setPrepDayKey(d)}
+                        className={`py-1.5 rounded-xl text-[11px] font-semibold flex flex-col items-center ${
+                          active ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                        }`}
+                      >
+                        <span>{d}</span>
+                        <span className="font-mono text-[9px] opacity-75">{cnt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-1.5">
+                  {(mealPrepPlan[prepDayKey] || []).map((mId, idx) => {
+                    const m = mealTemplates.find((x) => x.id === mId);
+                    if (!m) return null;
+                    return (
+                      <div key={`${mId}-${idx}`} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl slate-well text-xs">
+                        <span className="luma-title truncate">{m.name}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono text-[11px] luma-muted">{m.kcal} ккал</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMealPrepPlan((prev) => ({
+                                ...prev,
+                                [prepDayKey]: (prev[prepDayKey] || []).filter((_, i) => i !== idx),
+                              }))
+                            }
+                            className="luma-muted hover:text-rose-400"
+                          >
+                            <CloseIcon className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {mealTemplates.slice(0, 8).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setMealPrepPlan((prev) => ({
+                          ...prev,
+                          [prepDayKey]: [...(prev[prepDayKey] || []), m.id],
+                        }));
+                      }}
+                      className="shrink-0 px-2.5 py-1.5 rounded-full luma-surface-tile text-[11px] luma-title active:scale-95"
+                    >
+                      + {m.name.slice(0, 22)}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={Object.values(mealPrepPlan).flat().length === 0}
+                  onClick={handleBuildWeeklyShopping}
+                  className="luma-primary-btn w-full h-10 rounded-xl text-xs font-semibold disabled:opacity-40 active:scale-[0.98]"
+                >
+                  Собрать список покупок на неделю
+                </button>
+              </div>
+            )}
           </div>
 
           {/* 4. БАДы (Clean Monochrome Toggle Grid) */}
@@ -976,4 +1157,4 @@ export const KitchenTab: React.FC<KitchenTabProps> = ({
       )}
     </div>
   );
-};
+});

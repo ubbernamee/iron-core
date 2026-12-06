@@ -216,7 +216,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
             </div>
 
             <div className="flex-1 space-y-2">
-              <div className="text-xs font-semibold text-white">Восстановление ЦНС</div>
+              <div className="text-xs font-semibold text-white">Отдых между подходами</div>
               <div className="text-[11px] text-white/50">
                 {timerSec <= 10 ? 'Подходи к штанге, фокус на технике' : 'Ровное дыхание перед подходом'}
               </div>

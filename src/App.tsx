@@ -141,6 +141,10 @@ import {
   NutritionDayRecord,
   NutritionLog,
   ProgramPosition,
+  BodyMeasurementEntry,
+  MorningCheckIn,
+  SeasonPhase,
+  SetTag,
   ShoppingItem,
   TabId,
   TrainingProgram,
@@ -183,6 +187,77 @@ export default function App() {
   const [isSummaryOpen, setIsSummaryOpen] = useState<boolean>(false);
   const summaryShownKeyRef = useRef<string>('');
   const [readinessShift, setReadinessShift] = useState<number>(0);
+  const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurementEntry[]>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_body_measurements_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [mealPrepPlan, setMealPrepPlan] = useState<Record<string, string[]>>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_mealprep_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [seasonPhase, setSeasonPhase] = useState<SeasonPhase>(() => {
+    try {
+      const v = localStorage.getItem('ironcore_season_phase_v1');
+      return v === 'bulk' || v === 'cut' ? v : 'maintain';
+    } catch {
+      return 'maintain';
+    }
+  });
+  const [morningCheckIn, setMorningCheckIn] = useState<MorningCheckIn | null>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_morning_checkin_v1');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [setTags, setSetTags] = useState<Record<string, SetTag>>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_set_tags_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [equipmentNotes, setEquipmentNotes] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_equipment_notes_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [progressionStreaks, setProgressionStreaks] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_progression_streaks_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ironcore_body_measurements_v1', JSON.stringify(bodyMeasurements));
+      localStorage.setItem('ironcore_mealprep_v1', JSON.stringify(mealPrepPlan));
+      localStorage.setItem('ironcore_season_phase_v1', seasonPhase);
+      if (morningCheckIn) localStorage.setItem('ironcore_morning_checkin_v1', JSON.stringify(morningCheckIn));
+      localStorage.setItem('ironcore_set_tags_v1', JSON.stringify(setTags));
+      localStorage.setItem('ironcore_equipment_notes_v1', JSON.stringify(equipmentNotes));
+      localStorage.setItem('ironcore_progression_streaks_v1', JSON.stringify(progressionStreaks));
+    } catch {
+      // ignore quota errors
+    }
+  }, [bodyMeasurements, mealPrepPlan, seasonPhase, morningCheckIn, setTags, equipmentNotes, progressionStreaks]);
   const [recipeCategory, setRecipeCategory] = useState<string>('Все');
   const [checkedIngredients, setCheckedIngredients] = useState<Record<string, boolean>>({});
   const [selectedFridgeItems, setSelectedFridgeItems] = useState<string[]>(['творог', 'яйц', 'курин']);
@@ -701,6 +776,13 @@ export default function App() {
       visualTheme,
       accentPreset,
       coopRoomCode,
+      bodyMeasurements,
+      mealPrepPlan,
+      seasonPhase,
+      morningCheckIn,
+      setTags,
+      equipmentNotes,
+      progressionStreaks,
     }),
     [
       programs,
@@ -1073,7 +1155,7 @@ export default function App() {
     } else if (score < 78) {
       verdict = peakEntry && peakEntry[1] >= 80
         ? `${MUSCLE_LABELS_RU[peakEntry[0]] || peakEntry[0]} загружены на ${peakEntry[1]}% · держи плановый вес`
-        : 'Оптимальный тонус · работай чётко по плану';
+        : 'Хорошее восстановление · можно работать по плану';
     }
 
     return { score, verdict };
@@ -1082,16 +1164,18 @@ export default function App() {
   const dayTonnage = useMemo(() => {
     let sum = 0;
     for (const s of flatDaySets) {
-      if (s.done && s.weightKg) sum += s.weightKg * s.reps;
+      if (s.done && s.weightKg && setTags[s.setKey] !== 'warmup') {
+        sum += s.weightKg * s.reps;
+      }
     }
     return Math.round(sum);
-  }, [flatDaySets]);
+  }, [flatDaySets, setTags]);
 
   // Post-workout AI Debrief (peak muscle, volume delta, estimated recovery hours)
   const workoutDebrief = useMemo(() => {
     const entries = Object.entries(todayMuscleLoad) as [MuscleGroupId, number][];
     const peak = entries.sort((a, b) => (b[1] || 0) - (a[1] || 0))[0];
-    const peakName = peak ? MUSCLE_LABELS_RU[peak[0]] || peak[0] : 'Общий тонус';
+    const peakName = peak ? MUSCLE_LABELS_RU[peak[0]] || peak[0] : 'Общая нагрузка';
     const recoveryHours = dayTonnage >= 6500 ? '48–72 ч' : dayTonnage >= 3000 ? '36–48 ч' : '24–36 ч';
     return { peakName, peakPct: peak ? peak[1] : 0, recoveryHours };
   }, [todayMuscleLoad, dayTonnage]);
@@ -1262,7 +1346,37 @@ export default function App() {
 
   const handleCompleteSetWithOutcome = (outcome: 'easy' | 'solid' | 'hard') => {
     if (!nextPendingSet) return;
+    const exName = nextPendingSet.exerciseName;
+    setProgressionStreaks((prev) => {
+      const cur = prev[exName] || 0;
+      const nextVal = outcome === 'easy' ? cur + 1 : outcome === 'hard' ? -1 : 0;
+      return { ...prev, [exName]: nextVal };
+    });
     applySetCompletion(nextPendingSet, outcome);
+  };
+
+  const handleCycleSetTag = (setKey: string) => {
+    const order: SetTag[] = ['working', 'warmup', 'drop', 'failure'];
+    setSetTags((prev) => {
+      const cur = prev[setKey] || 'working';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      return { ...prev, [setKey]: next };
+    });
+  };
+
+  const handleApplyAutoProgression = (exName: string, exId: ExerciseId | null) => {
+    if (exId) {
+      const ex = exercises.find((e) => e.id === exId);
+      if (ex) {
+        handleUpdate1RM(exId, ex.oneRepMax + 2.5);
+        showToast(`${ex.name}: 1ПМ +2.5 кг`, 2500);
+      }
+    } else {
+      const curMem = weightMemory[exName] || 0;
+      setWeightMemory((prev) => ({ ...prev, [exName]: curMem + 2.5 }));
+      showToast(`${exName}: рабочий вес +2.5 кг`, 2500);
+    }
+    setProgressionStreaks((prev) => ({ ...prev, [exName]: 0 }));
   };
 
   const toggleSet = (setKey: string, isBase: boolean, effectivePct = 0) => {
@@ -1906,7 +2020,12 @@ export default function App() {
     );
   }, [nutritionLog.entries]);
 
-  const targetKcal = nutritionLog.dayType === 'workout' ? 3000 : 2500;
+  const tonnageBonusKcal =
+    nutritionLog.dayType === 'workout' && dayTonnage > 0
+      ? Math.min(450, Math.round(dayTonnage / 25 / 10) * 10)
+      : 0;
+  const seasonDeltaKcal = seasonPhase === 'bulk' ? 250 : seasonPhase === 'cut' ? -350 : 0;
+  const targetKcal = Math.max(1500, (nutritionLog.dayType === 'workout' ? 3000 : 2500) + seasonDeltaKcal + tonnageBonusKcal);
 
   // Auto-persist daily workout session with muscle workload breakdown (IndexedDB v3 + optional Cloud)
   useEffect(() => {
@@ -2013,7 +2132,7 @@ export default function App() {
   const handleFoodPhotoUpload = async (file?: File) => {
     if (!file) return;
     setAiFoodLoading(true);
-    setStorageBanner('AI анализирует фото блюда...');
+    setStorageBanner('Определяем КБЖУ по фото...');
     const res = await analyzeFoodPhotoAI(file);
     setAiFoodLoading(false);
     if (res.error || !res.meal) {
@@ -2028,10 +2147,10 @@ export default function App() {
 
   const handleProgramPhotoUpload = async (file?: File) => {
     if (!file) return;
-    setPdfImportStatus('AI распознаёт программу с фото...');
+    setPdfImportStatus('Читаем программу с фото...');
     const res = await analyzeProgramPhotoAI(file);
     if (res.error || !res.text) {
-      setPdfImportStatus(res.error || 'Ошибка AI-распознавания');
+      setPdfImportStatus(res.error || 'Не удалось распознать фото');
       return;
     }
     setNewProgRawText(res.text);
@@ -2231,6 +2350,15 @@ export default function App() {
       setAccentPreset(data.accentPreset);
     }
     if (typeof data.coopRoomCode === 'string') setCoopRoomCode(data.coopRoomCode);
+    if (Array.isArray(data.bodyMeasurements)) setBodyMeasurements(data.bodyMeasurements);
+    if (data.mealPrepPlan && typeof data.mealPrepPlan === 'object') setMealPrepPlan(data.mealPrepPlan);
+    if (data.seasonPhase === 'bulk' || data.seasonPhase === 'maintain' || data.seasonPhase === 'cut') {
+      setSeasonPhase(data.seasonPhase);
+    }
+    if (data.morningCheckIn) setMorningCheckIn(data.morningCheckIn);
+    if (data.setTags && typeof data.setTags === 'object') setSetTags(data.setTags);
+    if (data.equipmentNotes && typeof data.equipmentNotes === 'object') setEquipmentNotes(data.equipmentNotes);
+    if (data.progressionStreaks && typeof data.progressionStreaks === 'object') setProgressionStreaks(data.progressionStreaks);
     setSnapshots(await listSafetySnapshots());
   };
 
@@ -2615,6 +2743,17 @@ export default function App() {
               onOpenSummary={() => setIsSummaryOpen(true)}
               voiceActive={voiceActive}
               onToggleVoiceCoach={handleToggleVoiceCoach}
+              seasonPhase={seasonPhase}
+              morningCheckIn={morningCheckIn}
+              onSaveCheckIn={setMorningCheckIn}
+              setTags={setTags}
+              onCycleSetTag={handleCycleSetTag}
+              equipmentNotes={equipmentNotes}
+              onUpdateEquipmentNote={(exName, note) =>
+                setEquipmentNotes((prev) => ({ ...prev, [exName]: note.trim() }))
+              }
+              progressionStreaks={progressionStreaks}
+              onApplyAutoProgression={handleApplyAutoProgression}
             />
           </ErrorBoundary>
         )}
@@ -2657,6 +2796,12 @@ export default function App() {
                 setKitchenSubTab={setKitchenSubTab}
                 targetKcal={targetKcal}
                 targetProtein={targetProtein}
+                dayTonnage={dayTonnage}
+                tonnageBonusKcal={tonnageBonusKcal}
+                seasonPhase={seasonPhase}
+                setSeasonPhase={setSeasonPhase}
+                mealPrepPlan={mealPrepPlan}
+                setMealPrepPlan={setMealPrepPlan}
                 nutritionLog={nutritionLog}
                 setNutritionLog={setNutritionLog}
                 nutritionTotals={nutritionTotals}
@@ -2740,6 +2885,19 @@ export default function App() {
             handlePdfProgramUpload={handlePdfProgramUpload}
             handleProgramPhotoUpload={handleProgramPhotoUpload}
             handleSaveNewProgram={handleSaveNewProgram}
+            exercises={exercises}
+            onCreateStructuredProgram={(newProg) => {
+              const exists = programs.some((p) => p.id === newProg.id);
+              setPrograms((prev) =>
+                exists ? prev.map((p) => (p.id === newProg.id ? newProg : p)) : [...prev, newProg]
+              );
+              setActiveProgramId(newProg.id);
+              if (!exists) {
+                setProgramPositions((prev) => ({ ...prev, [newProg.id]: { week: 1, dayIdx: 0 } }));
+              }
+              showToast(exists ? `Программа «${newProg.title}» обновлена` : `Программа «${newProg.title}» создана`, 3000);
+            }}
+            showToast={showToast}
             iosSettings={iosSettings}
           />
         </Suspense>
@@ -2967,7 +3125,7 @@ export default function App() {
         isOpen={Boolean(pendingAiMeal)}
         onClose={() => setPendingAiMeal(null)}
         onDragProgress={setSheetDragRatio}
-        title="Проверка блюда (AI Vision)"
+        title="Проверка блюда по фото"
         subtitle="При необходимости подправь граммовку или КБЖУ перед записью"
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
@@ -3030,7 +3188,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => {
-                  const cleanName = sanitizePlainText(pendingAiMeal.name, 80) || 'Блюдо по фото (AI)';
+                  const cleanName = sanitizePlainText(pendingAiMeal.name, 80) || 'Блюдо по фото';
                   const finalMeal: MealTemplate = { ...pendingAiMeal, name: cleanName };
                   addMealToLog(finalMeal, 1);
                   setPendingAiMeal(null);
@@ -3069,6 +3227,9 @@ export default function App() {
             handleToggleLiveRoom={handleToggleLiveRoom}
             buildCurrentPayload={buildCurrentPayload}
             applyBackupPayload={applyBackupPayload}
+            workoutSessions={workoutSessions}
+            sbdTotal={sbdTotal}
+            dayTonnage={dayTonnage}
             iosSettings={iosSettings}
             showToast={showToast}
           />
@@ -3235,6 +3396,7 @@ export default function App() {
                   title={activePlateTarget.title}
                   hapticsEnabled={iosSettings.hapticsEnabled}
                   soundEnabled={iosSettings.soundEffectsEnabled}
+                  embedded
                 />
               </Suspense>
             </ErrorBoundary>

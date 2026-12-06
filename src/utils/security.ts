@@ -448,5 +448,139 @@ export function sanitizeBackupPayload(
     if (safeRoom) clean.coopRoomCode = safeRoom;
   }
 
+  if (Array.isArray(src.bodyMeasurements)) {
+    clean.bodyMeasurements = src.bodyMeasurements.slice(0, 50).map((entry) => {
+      const e = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+      const out: { date: string; chest?: number; waist?: number; biceps?: number; thigh?: number; shoulders?: number } = {
+        date: sanitizePlainText(e.date, 16) || new Date().toISOString().slice(0, 10),
+      };
+      for (const k of ['chest', 'waist', 'biceps', 'thigh', 'shoulders'] as const) {
+        if (typeof e[k] === 'number' && Number.isFinite(e[k])) {
+          out[k] = clampFiniteNumber(e[k], 10, 250, 0, true);
+        }
+      }
+      return out;
+    });
+  }
+
+  if (src.mealPrepPlan && typeof src.mealPrepPlan === 'object' && !Array.isArray(src.mealPrepPlan)) {
+    const mp: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(src.mealPrepPlan as Record<string, unknown>).slice(0, 14)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      if (Array.isArray(v)) {
+        mp[sanitizePlainText(k, 16)] = v.slice(0, 12).map((x) => sanitizePlainText(x, 64)).filter(Boolean);
+      }
+    }
+    clean.mealPrepPlan = mp;
+  }
+
+  if (src.seasonPhase === 'bulk' || src.seasonPhase === 'maintain' || src.seasonPhase === 'cut') {
+    clean.seasonPhase = src.seasonPhase;
+  }
+
+  if (src.morningCheckIn && typeof src.morningCheckIn === 'object' && !Array.isArray(src.morningCheckIn)) {
+    const mc = src.morningCheckIn as Record<string, unknown>;
+    clean.morningCheckIn = {
+      date: sanitizePlainText(mc.date, 16) || new Date().toISOString().slice(0, 10),
+      sleepHours: clampFiniteNumber(mc.sleepHours, 2, 14, 7.5, true),
+      energy: clampFiniteNumber(mc.energy, 1, 5, 4, false),
+      lightened: Boolean(mc.lightened),
+    };
+  }
+
+  if (src.setTags && typeof src.setTags === 'object' && !Array.isArray(src.setTags)) {
+    const tags: Record<string, 'working' | 'warmup' | 'drop' | 'failure'> = {};
+    for (const [k, v] of Object.entries(src.setTags as Record<string, unknown>).slice(0, 500)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      if (v === 'working' || v === 'warmup' || v === 'drop' || v === 'failure') {
+        tags[sanitizePlainText(k, 80)] = v;
+      }
+    }
+    clean.setTags = tags;
+  }
+
+  if (src.equipmentNotes && typeof src.equipmentNotes === 'object' && !Array.isArray(src.equipmentNotes)) {
+    const notes: Record<string, string> = {};
+    for (const [k, v] of Object.entries(src.equipmentNotes as Record<string, unknown>).slice(0, 200)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      const safeVal = sanitizePlainText(v, 100);
+      if (safeVal) notes[sanitizePlainText(k, 80)] = safeVal;
+    }
+    clean.equipmentNotes = notes;
+  }
+
+  if (src.progressionStreaks && typeof src.progressionStreaks === 'object' && !Array.isArray(src.progressionStreaks)) {
+    const streaks: Record<string, number> = {};
+    for (const [k, v] of Object.entries(src.progressionStreaks as Record<string, unknown>).slice(0, 200)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      streaks[sanitizePlainText(k, 80)] = clampFiniteNumber(v, -5, 10, 0, false);
+    }
+    clean.progressionStreaks = streaks;
+  }
+
   return clean;
+}
+
+const MAX_PROGRAM_SHARE_CODE_LEN = 65_536;
+
+function utf8ToBase64(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+function base64ToUtf8(b64: string): string {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+export function encodeProgramShareCode(prog: TrainingProgram): string {
+  const safeProg = sanitizeTrainingProgram(prog);
+  if (!safeProg) {
+    throw new Error('Некорректная программа для экспорта');
+  }
+  const compact = {
+    t: safeProg.title,
+    b: safeProg.badge,
+    d: safeProg.description,
+    w: safeProg.weeks,
+  };
+  const encoded = 'IRON-PROG:' + utf8ToBase64(JSON.stringify(compact));
+  if (encoded.length > MAX_PROGRAM_SHARE_CODE_LEN) {
+    throw new Error('Программа слишком большая для кода обмена');
+  }
+  return encoded;
+}
+
+export function decodeProgramShareCode(rawInput: string): TrainingProgram | null {
+  if (typeof rawInput !== 'string') return null;
+  const trimmed = rawInput.trim();
+  if (!trimmed || trimmed.length > MAX_PROGRAM_SHARE_CODE_LEN) return null;
+  const payloadB64 = trimmed.replace(/^IRON-PROG:/i, '').replace(/\s+/g, '');
+  if (!payloadB64 || !/^[A-Za-z0-9+/=]+$/.test(payloadB64)) return null;
+
+  try {
+    const jsonText = base64ToUtf8(payloadB64);
+    const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (!Array.isArray(parsed.w) || parsed.w.length === 0) return null;
+
+    return sanitizeTrainingProgram({
+      id: `shared-${Date.now()}`,
+      title: typeof parsed.t === 'string' ? parsed.t : 'Импортированный цикл',
+      badge: typeof parsed.b === 'string' ? parsed.b : 'От друга',
+      description: typeof parsed.d === 'string' ? parsed.d : 'Импортировано по коду',
+      isBuiltIn: false,
+      weeks: parsed.w,
+    });
+  } catch {
+    return null;
+  }
 }

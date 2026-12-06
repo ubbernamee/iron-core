@@ -34,8 +34,8 @@ create table if not exists public.workout_sessions (
   tonnage_kg integer not null default 0 check (tonnage_kg >= 0 and tonnage_kg <= 250000),
   completed_sets integer not null default 0 check (completed_sets >= 0 and completed_sets <= 500),
   total_sets integer not null default 0 check (total_sets >= 0 and total_sets <= 500),
-  exercises jsonb not null default '[]'::jsonb,
-  muscle_load jsonb not null default '{}'::jsonb,
+  exercises jsonb not null default '[]'::jsonb check (pg_column_size(exercises) <= 262144),
+  muscle_load jsonb not null default '{}'::jsonb check (pg_column_size(muscle_load) <= 16384),
   updated_at timestamptz not null default now()
 );
 
@@ -61,7 +61,7 @@ create table if not exists public.nutrition_days (
   fat integer not null default 0 check (fat between 0 and 1000),
   carbs integer not null default 0 check (carbs between 0 and 1500),
   water_ml integer not null default 0 check (water_ml between 0 and 15000),
-  entries jsonb not null default '[]'::jsonb,
+  entries jsonb not null default '[]'::jsonb check (pg_column_size(entries) <= 262144),
   updated_at timestamptz not null default now(),
   primary key (user_id, day_date)
 );

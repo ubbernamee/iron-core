@@ -1,9 +1,11 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
-import { CameraIcon, FileTextIcon, TrashIcon } from '../../components/Icons';
+import { CameraIcon, FileTextIcon, PencilIcon, ShareIcon, TrashIcon } from '../../components/Icons';
+import { ProgramStudio } from '../../components/ProgramStudio';
 import { QUICK_PROGRAM_PRESETS } from '../../data/defaults';
 import { NativeiOSBridge } from '../../engine/iosBridge';
-import { IOSSettings, ProgramPosition, TrainingProgram } from '../../types';
+import { ExerciseConfig, IOSSettings, ProgramPosition, TrainingProgram } from '../../types';
+import { decodeProgramShareCode, encodeProgramShareCode } from '../../utils/security';
 
 export interface ProgramsSheetProps {
   isProgramsSheetOpen: boolean;
@@ -28,6 +30,9 @@ export interface ProgramsSheetProps {
   handlePdfProgramUpload: (file?: File) => Promise<void>;
   handleProgramPhotoUpload: (file?: File) => Promise<void>;
   handleSaveNewProgram: () => Promise<void>;
+  exercises: ExerciseConfig[];
+  onCreateStructuredProgram: (prog: TrainingProgram) => void;
+  showToast: (msg: string, ms?: number) => void;
   iosSettings: IOSSettings;
 }
 
@@ -54,8 +59,14 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
   handlePdfProgramUpload,
   handleProgramPhotoUpload,
   handleSaveNewProgram,
+  exercises,
+  onCreateStructuredProgram,
+  showToast,
   iosSettings,
 }) => {
+  const [addSubMode, setAddSubMode] = useState<'studio' | 'import'>('studio');
+  const [shareCodeInput, setShareCodeInput] = useState<string>('');
+  const [editingProgram, setEditingProgram] = useState<TrainingProgram | null>(null);
   const pdfFileInputRef = useRef<HTMLInputElement | null>(null);
   const progPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -76,7 +87,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
             }}
             className="magnetic-pill absolute top-1 bottom-1 left-0 px-1 pointer-events-none"
           >
-            <div className="w-full h-full rounded-lg bg-slate-800 shadow" />
+            <div className="w-full h-full rounded-lg luma-primary-btn shadow-sm" />
           </div>
           <button
             onClick={() => {
@@ -84,7 +95,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
               setProgramsSheetMode('list');
             }}
             className={`relative z-10 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              programsSheetMode === 'list' ? 'text-slate-50' : 'text-slate-400'
+              programsSheetMode === 'list' ? 'text-[var(--ic-accent-fg)]' : 'luma-muted'
             }`}
           >
             Список ({programs.length})
@@ -95,7 +106,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
               setProgramsSheetMode('add');
             }}
             className={`relative z-10 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              programsSheetMode === 'add' ? 'text-slate-50' : 'text-slate-400'
+              programsSheetMode === 'add' ? 'text-[var(--ic-accent-fg)]' : 'luma-muted'
             }`}
           >
             + Добавить новую
@@ -139,6 +150,38 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                           Активна
                         </span>
                       )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setEditingProgram(prog);
+                          setAddSubMode('studio');
+                          setProgramsSheetMode('add');
+                        }}
+                        title={prog.isBuiltIn ? 'Открыть копию в конструкторе' : 'Редактировать программу'}
+                        className="w-8 h-8 rounded-lg luma-surface-tile flex items-center justify-center active:scale-90 shrink-0"
+                      >
+                        <PencilIcon className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          try {
+                            const encoded = encodeProgramShareCode(prog);
+                            navigator.clipboard?.writeText(encoded);
+                            showToast('Код программы скопирован', 2500);
+                          } catch {
+                            showToast('Не удалось скопировать код', 2500);
+                          }
+                        }}
+                        title="Скопировать код программы для друга"
+                        className="w-8 h-8 rounded-lg luma-surface-tile flex items-center justify-center active:scale-90 shrink-0"
+                      >
+                        <ShareIcon className="w-3.5 h-3.5" />
+                      </button>
                       {!prog.isBuiltIn && (
                         <button
                           type="button"
@@ -160,6 +203,78 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
           </div>
         ) : (
           <div className="space-y-3 mt-2 text-xs">
+            {/* Studio vs Import Switcher */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  setAddSubMode('studio');
+                }}
+                className={`py-2 rounded-xl text-xs font-semibold transition-colors ${
+                  addSubMode === 'studio' ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                }`}
+              >
+                Конструктор
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  setAddSubMode('import');
+                }}
+                className={`py-2 rounded-xl text-xs font-semibold transition-colors ${
+                  addSubMode === 'import' ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                }`}
+              >
+                Текст / PDF / Код
+              </button>
+            </div>
+
+            {addSubMode === 'studio' ? (
+              <ProgramStudio
+                exercises={exercises}
+                hapticsEnabled={iosSettings.hapticsEnabled}
+                initialProgram={editingProgram}
+                onCancelEdit={() => {
+                  setEditingProgram(null);
+                  setProgramsSheetMode('list');
+                }}
+                onCreateProgram={(prog) => {
+                  onCreateStructuredProgram(prog);
+                  setEditingProgram(null);
+                  setProgramsSheetMode('list');
+                }}
+              />
+            ) : (
+              <div className="space-y-3">
+                {/* 1-tap Share Code Import */}
+                <div className="slate-well rounded-xl p-2.5 flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Вставь код друга (IRON-PROG:...)"
+                    value={shareCodeInput}
+                    onChange={(e) => setShareCodeInput(e.target.value)}
+                    className="flex-1 bg-transparent text-xs luma-title placeholder:opacity-50 focus:outline-none font-mono"
+                  />
+                  <button
+                    type="button"
+                    disabled={!shareCodeInput.trim()}
+                    onClick={() => {
+                      const imported = decodeProgramShareCode(shareCodeInput);
+                      if (!imported) {
+                        showToast('Неверный или повреждённый код программы', 2500);
+                        return;
+                      }
+                      onCreateStructuredProgram(imported);
+                      setShareCodeInput('');
+                      setProgramsSheetMode('list');
+                    }}
+                    className="luma-primary-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold disabled:opacity-40"
+                  >
+                    Импорт
+                  </button>
+                </div>
             <div>
               <div className="text-[11px] text-slate-400 mb-1.5">Быстрые шаблоны (нажми для примера):</div>
               <div className="flex flex-wrap gap-1.5">
@@ -226,7 +341,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                   }}
                   className="px-2.5 py-1 rounded-lg bg-sky-400/20 border border-sky-400/35 text-sky-200 text-[11px] font-bold"
                 >
-                  <span className="inline-flex items-center gap-1"><CameraIcon className="w-3.5 h-3.5" /><span>Фото (AI)</span></span>
+                  <span className="inline-flex items-center gap-1"><CameraIcon className="w-3.5 h-3.5" /><span>С фото</span></span>
                 </button>
                 <input
                   ref={progPhotoInputRef}
@@ -274,12 +389,14 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
               onClick={() => void handleSaveNewProgram()}
               className={`w-full py-3.5 rounded-xl text-xs font-extrabold transition-all active:scale-95 ${
                 parsedNewStats.wCount > 0
-                  ? 'bg-sky-400 hover:bg-sky-300 text-slate-950 shadow-lg shadow-sky-400/25'
-                  : 'bg-slate-900 text-slate-500 cursor-not-allowed'
+                  ? 'luma-primary-btn'
+                  : 'luma-surface-tile luma-muted opacity-45 cursor-not-allowed'
               }`}
             >
-              Сохранить и переключиться на программу ✓
+              Сохранить программу
             </button>
+              </div>
+            )}
           </div>
         )}
       </BottomSheet>

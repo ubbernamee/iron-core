@@ -146,6 +146,15 @@ export interface WorkoutTabProps {
   onOpenSummary?: () => void;
   voiceActive: boolean;
   onToggleVoiceCoach: () => void;
+  seasonPhase: SeasonPhase;
+  morningCheckIn: MorningCheckIn | null;
+  onSaveCheckIn: (ci: MorningCheckIn) => void;
+  setTags: Record<string, SetTag>;
+  onCycleSetTag: (setKey: string) => void;
+  equipmentNotes: Record<string, string>;
+  onUpdateEquipmentNote: (exName: string, note: string) => void;
+  progressionStreaks: Record<string, number>;
+  onApplyAutoProgression: (exName: string, exId: ExerciseId | null) => void;
 }
 
 interface SwipeableSetRowProps {
@@ -335,7 +344,23 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
   onOpenSummary,
   voiceActive,
   onToggleVoiceCoach,
+  seasonPhase = 'maintain',
+  morningCheckIn = null,
+  onSaveCheckIn,
+  setTags = {},
+  onCycleSetTag,
+  equipmentNotes = {},
+  onUpdateEquipmentNote,
+  progressionStreaks = {},
+  onApplyAutoProgression,
 }) => {
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [draftSleep, setDraftSleep] = useState<number>(morningCheckIn?.sleepHours ?? 7.5);
+  const [draftEnergy, setDraftEnergy] = useState<number>(morningCheckIn?.energy ?? 4);
+  const [editingNoteEx, setEditingNoteEx] = useState<string | null>(null);
+  const [draftNoteText, setDraftNoteText] = useState<string>('');
+  const todayIsoStr = new Date().toISOString().slice(0, 10);
+  const hasTodayCheckIn = morningCheckIn?.date === todayIsoStr;
   const [showWarmup, setShowWarmup] = useState(false);
   const [showMoreTools, setShowMoreTools] = useState(false);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
@@ -591,7 +616,11 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       </span>
                     )}
                     <span className="opacity-35">·</span>
-                    <span>Тонус {recoveryIndex.score}%</span>
+                    <span>Готовность {recoveryIndex.score}%</span>
+                    <span className="opacity-35">·</span>
+                    <span>
+                      {seasonPhase === 'bulk' ? 'Набор' : seasonPhase === 'cut' ? 'Сушка' : 'Норма'}
+                    </span>
                   </div>
 
                   {!isFreestyleMode && (
@@ -748,7 +777,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     className="luma-surface-tile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
                   >
                     <CameraIcon className="w-3.5 h-3.5" />
-                    <span>Техника AI</span>
+                    <span>Разбор техники</span>
                   </button>
                   <button
                     type="button"
@@ -933,6 +962,63 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             )}
                             {item.note && !isEditingThis && (
                               <p className="text-[12px] luma-muted mt-0.5 leading-snug">{item.note}</p>
+                            )}
+                            {!isEditingThis && (
+                              <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                                {(progressionStreaks[item.name] || 0) >= 2 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                                      onApplyAutoProgression(item.name, item.exId);
+                                    }}
+                                    className="px-2 py-0.5 rounded-full bg-[#c8f550] text-[#0b0d11] font-mono text-[10px] font-bold active:scale-95 transition-transform"
+                                    title="Последние подходы были лёгкими — поднять вес"
+                                  >
+                                    +2.5 кг · Прогрессия
+                                  </button>
+                                )}
+                                {editingNoteEx === item.name ? (
+                                  <div className="flex items-center gap-1 w-full max-w-[260px]">
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      placeholder="Напр. стойка 5, скамья 30°"
+                                      value={draftNoteText}
+                                      onChange={(e) => setDraftNoteText(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          onUpdateEquipmentNote(item.name, draftNoteText);
+                                          setEditingNoteEx(null);
+                                        }
+                                      }}
+                                      className="flex-1 luma-surface-tile rounded-lg px-2 py-1 text-[11px] luma-title focus:outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onUpdateEquipmentNote(item.name, draftNoteText);
+                                        setEditingNoteEx(null);
+                                      }}
+                                      className="luma-primary-btn px-2 py-1 rounded-lg text-[10px] font-semibold"
+                                    >
+                                      Ок
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                      setDraftNoteText(equipmentNotes[item.name] || '');
+                                      setEditingNoteEx(item.name);
+                                    }}
+                                    className="text-[10px] luma-muted hover:opacity-100 underline decoration-dotted underline-offset-2 truncate max-w-[240px]"
+                                  >
+                                    {equipmentNotes[item.name] ? `Снаряд: ${equipmentNotes[item.name]}` : '+ Заметка снаряда'}
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </div>
 
@@ -1184,14 +1270,38 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                           : ''
                                       }`}
                                     >
-                                      {/* Set index */}
-                                      <span
-                                        className={`text-center font-mono tabular text-xs font-medium ${
-                                          done ? 'text-emerald-400' : isNextFocus ? 'luma-title' : 'luma-muted'
-                                        }`}
-                                      >
-                                        {sIdx + 1}
-                                      </span>
+                                      {/* Set index / clickable Set Type tag (W=Warmup, D=Drop, F=Failure) */}
+                                      {(() => {
+                                        const tag = setTags[setKey] || 'working';
+                                        const tagLabel =
+                                          tag === 'warmup' ? 'W' : tag === 'drop' ? 'D' : tag === 'failure' ? 'F' : String(sIdx + 1);
+                                        const tagClass =
+                                          tag === 'warmup'
+                                            ? 'bg-amber-400/15 text-amber-400 font-bold'
+                                            : tag === 'drop'
+                                            ? 'bg-sky-400/15 text-sky-400 font-bold'
+                                            : tag === 'failure'
+                                            ? 'bg-rose-400/15 text-rose-400 font-bold'
+                                            : done
+                                            ? 'text-emerald-400'
+                                            : isNextFocus
+                                            ? 'luma-title'
+                                            : 'luma-muted';
+                                        return (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                              onCycleSetTag(setKey);
+                                            }}
+                                            title="Тип подхода: Рабочий / Разминка (W) / Дроп (D) / Отказ (F)"
+                                            className={`w-6 h-6 rounded-md flex items-center justify-center font-mono tabular text-[11px] font-medium transition-colors active:scale-90 ${tagClass}`}
+                                          >
+                                            {tagLabel}
+                                          </button>
+                                        );
+                                      })()}
 
                                       {/* Tactile Weight Cell */}
                                       {b.weightKg && b.weightKg >= 20 ? (
@@ -1340,6 +1450,110 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     </div>
                   )}
                 </div>
+                {/* Morning Check-In & 1-Tap Lighten Day Strip */}
+                <div className="pt-2 border-t border-current/10">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setCheckInOpen((v) => !v);
+                      }}
+                      className="text-[11px] font-medium luma-muted hover:opacity-100 inline-flex items-center gap-1.5"
+                    >
+                      <span>
+                        {hasTodayCheckIn
+                          ? `Чек-ин: сон ${morningCheckIn.sleepHours} ч · энергия ${morningCheckIn.energy}/5`
+                          : 'Утренний чек-ин (сон и энергия)'}
+                      </span>
+                    </button>
+                    {!isFreestyleMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                          const nextLight = readinessShift > -10;
+                          setReadinessShift(nextLight ? -15 : 0);
+                          onSaveCheckIn({
+                            date: todayIsoStr,
+                            sleepHours: draftSleep,
+                            energy: draftEnergy,
+                            lightened: nextLight,
+                          });
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors active:scale-95 ${
+                          readinessShift <= -10 ? 'bg-[#c8f550] text-[#0b0d11]' : 'luma-surface-tile luma-muted'
+                        }`}
+                      >
+                        {readinessShift <= -10 ? 'Облегчён −15%' : 'Облегчить день'}
+                      </button>
+                    )}
+                  </div>
+
+                  {checkInOpen && (
+                    <div className="mt-2.5 p-3 rounded-xl slate-well space-y-2.5 ic-collapse-in">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] luma-muted">Сон</span>
+                        <div className="flex items-center gap-1">
+                          {[5, 6, 7, 8, 9].map((h) => (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => setDraftSleep(h)}
+                              className={`px-2 py-0.5 rounded-lg font-mono text-[11px] font-semibold ${
+                                Math.round(draftSleep) === h ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                              }`}
+                            >
+                              {h}ч
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] luma-muted">Энергия</span>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((lvl) => (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => setDraftEnergy(lvl)}
+                              className={`w-7 py-0.5 rounded-lg font-mono text-[11px] font-semibold ${
+                                draftEnergy === lvl ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                              }`}
+                            >
+                              {lvl}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                          const lowReady = draftSleep <= 5.5 || draftEnergy <= 2;
+                          onSaveCheckIn({
+                            date: todayIsoStr,
+                            sleepHours: draftSleep,
+                            energy: draftEnergy,
+                            lightened: lowReady,
+                          });
+                          if (lowReady && !isFreestyleMode) {
+                            setReadinessShift(-15);
+                            showToast('Низкая готовность · вес снижен на 15%', 2600);
+                          } else {
+                            showToast('Чек-ин сохранён', 2000);
+                          }
+                          setCheckInOpen(false);
+                        }}
+                        className="luma-primary-btn w-full py-2 rounded-xl text-xs font-semibold active:scale-[0.98]"
+                      >
+                        Сохранить чек-ин
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+
               </div>
             </div>
           </div>

@@ -193,7 +193,7 @@ export function generateChefRecipe(selectedIds: string[], remainKcal: number, re
 
   const hasSweet = selectedIds.some((id) => ['творог', 'овсян', 'вишн', 'йогурт', 'пудинг'].includes(id));
   const title = hasSweet
-    ? `Шеф-боул: ${baseList.slice(0, 3).join(' + ')}`
+    ? `Боул: ${baseList.slice(0, 3).join(' + ')}`
     : `Белковая сковорода: ${baseList.slice(0, 3).join(' + ')}`;
 
   const ingredients = baseList
@@ -212,7 +212,7 @@ export function generateChefRecipe(selectedIds: string[], remainKcal: number, re
     p: targetP,
     f: targetF,
     c: targetC,
-    portionNote: 'AI-Шеф под остаток КБЖУ',
+    portionNote: 'Подобрано под остаток КБЖУ',
     video: '',
     ingredients,
     steps,

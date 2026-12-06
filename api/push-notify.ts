@@ -68,6 +68,11 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  const contentType = String(req.headers?.['content-type'] || '');
+  if (!contentType.includes('application/json')) {
+    return res.status(415).json({ error: 'Unsupported Media Type' });
+  }
+
   const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
   const clientIp = forwarded || req.socket?.remoteAddress || 'unknown';
   if (isPushRateLimited(clientIp)) {
@@ -82,6 +87,10 @@ export default async function handler(req: any, res: any) {
   const { action, subscription, delaySec = 0, title, body, webhookSecret } = req.body || {};
 
   if (action === 'register') {
+    const fetchSite = String(req.headers?.['sec-fetch-site'] || '');
+    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') {
+      return res.status(403).json({ error: 'Cross-site requests are forbidden' });
+    }
     if (!isValidPushSubscription(subscription)) {
       return res.status(400).json({ error: 'Некорректный Push-endpoint.' });
     }
@@ -97,33 +106,51 @@ export default async function handler(req: any, res: any) {
   }
 
   const safeTitle = cleanPushText(title, 'IRON CORE · Отдых завершён!', 80);
-  const safeBody = cleanPushText(body, 'Пора выходить на следующий подход 💪', 180);
+  const safeBody = cleanPushText(body, 'Пора выходить на следующий подход', 180);
 
   if (action === 'schedule') {
-    if (!qstashToken) {
-      return res.status(503).json({ error: 'Не задан QSTASH_TOKEN в Vercel.' });
+    const fetchSite = String(req.headers?.['sec-fetch-site'] || '');
+    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') {
+      return res.status(403).json({ error: 'Cross-site requests are forbidden' });
+    }
+    if (!qstashToken || !internalWebhookSecret) {
+      return res.status(503).json({ error: 'Не заданы QSTASH_TOKEN или PUSH_WEBHOOK_SECRET в Vercel.' });
     }
 
-    const allowedHost = process.env.VERCEL_URL || req.headers?.host || 'iron-core-sandy.vercel.app';
-    const cleanHost = String(allowedHost).replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9.-]/g, '');
+    // Never trust client-controlled req.headers.host when forwarding internalWebhookSecret
+    const trustedHost = process.env.APP_PUBLIC_HOST || process.env.VERCEL_URL || 'iron-core-sandy.vercel.app';
+    const cleanHost = String(trustedHost).replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9.-]/g, '');
+    if (!cleanHost) {
+      return res.status(500).json({ error: 'Некорректная конфигурация хоста.' });
+    }
     const targetUrl = `https://${cleanHost}/api/push-notify`;
     const safeDelay = Math.max(1, Math.min(3600, Math.round(Number(delaySec) || 60)));
 
-    const qRes = await fetch(`https://qstash.upstash.io/v2/publish/${targetUrl}`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${qstashToken}`,
-        'Content-Type': 'application/json',
-        'Upstash-Delay': `${safeDelay}s`,
-      },
-      body: JSON.stringify({
-        action: 'send',
-        subscription,
-        title: safeTitle,
-        body: safeBody,
-        webhookSecret: internalWebhookSecret,
-      }),
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10_000);
+    let qRes: Response;
+    try {
+      qRes = await fetch(`https://qstash.upstash.io/v2/publish/${targetUrl}`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${qstashToken}`,
+          'Content-Type': 'application/json',
+          'Upstash-Delay': `${safeDelay}s`,
+        },
+        body: JSON.stringify({
+          action: 'send',
+          subscription,
+          title: safeTitle,
+          body: safeBody,
+          webhookSecret: internalWebhookSecret,
+        }),
+      });
+    } catch {
+      return res.status(504).json({ error: 'Таймаут планировщика уведомлений' });
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     if (!qRes.ok) {
       const errText = await qRes.text();

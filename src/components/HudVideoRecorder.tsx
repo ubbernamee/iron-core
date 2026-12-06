@@ -605,7 +605,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
       <div className="px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 bg-slate-950/90 border-b border-slate-400/10">
         <div className="min-w-0">
           <div className="text-xs font-extrabold tracking-wide text-sky-300 font-mono">
-            Запись с телеметрией
+            Запись подхода
           </div>
           <div className="text-[11px] text-slate-400 truncate">
             {target.exerciseName} {target.weightKg ? `· ${target.weightKg} кг` : ''} × {target.reps}
@@ -718,7 +718,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
                     barPathEnabled ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-400'
                   }`}
                 >
-                  {barPathLoading ? 'AI...' : 'Путь'}
+                  {barPathLoading ? '…' : 'Путь'}
                 </button>
                 <button
                   onClick={() => {

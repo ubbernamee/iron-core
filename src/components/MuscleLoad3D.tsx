@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { MuscleGroupId } from '../types';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { CheckIcon } from './Icons';
@@ -179,7 +180,7 @@ function getRecoveryVerdict(pct: number): { label: string; hint: string; colorCl
     return { label: 'Пик нагрузки', hint: 'Отдых ~48–72 ч', colorClass: 'text-[#d4ff4d]' };
   }
   if (pct >= 35) {
-    return { label: 'Рабочий тонус', hint: 'Отдых ~24–48 ч', colorClass: 'text-[#b7eb44]' };
+    return { label: 'Рабочая нагрузка', hint: 'Отдых ~24–48 ч', colorClass: 'text-[#b7eb44]' };
   }
   if (pct > 0) {
     return { label: 'Лёгкий стимул', hint: 'Готова к работе', colorClass: 'text-emerald-400' };
@@ -197,6 +198,13 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   );
   const [side, setSide] = useState<BodySide>('front');
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [isAutoSpin, setIsAutoSpin] = useState<boolean>(true);
+  const [renderMode, setRenderMode] = useState<'titanium' | 'bioscan' | 'wireframe'>('titanium');
+  const renderModeRef = useRef<'titanium' | 'bioscan' | 'wireframe'>('titanium');
+
+  useEffect(() => {
+    renderModeRef.current = renderMode;
+  }, [renderMode]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'webgl-error' | 'model-error'>('loading');
   const [retryTick, setRetryTick] = useState<number>(0);
 
@@ -309,10 +317,13 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.touchAction = 'pan-y';
-    host.innerHTML = '';
+    host.replaceChildren();
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    const pmremGen = new THREE.PMREMGenerator(renderer);
+    const envRT = pmremGen.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
     const width = Math.max(host.clientWidth, 180);
     const height = Math.max(host.clientHeight, 300);
     renderer.setSize(width, height, false);
@@ -344,18 +355,30 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const athleteGroup = new THREE.Group();
     scene.add(athleteGroup);
 
-    // Subtle studio pedestal ring under feet
-    const ringGeo = new THREE.RingGeometry(0.42, 0.445, 64);
+    // Dual concentric calibrated studio turntable pedestal under feet
+    const ringGeo = new THREE.RingGeometry(0.42, 0.44, 72);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xc8f550,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.28,
       side: THREE.DoubleSide,
     });
     const floorRing = new THREE.Mesh(ringGeo, ringMat);
     floorRing.rotation.x = -Math.PI / 2;
     floorRing.position.y = -0.995;
     athleteGroup.add(floorRing);
+
+    const outerRingGeo = new THREE.RingGeometry(0.54, 0.552, 72);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+    });
+    const outerFloorRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerFloorRing.rotation.x = -Math.PI / 2;
+    outerFloorRing.position.y = -0.996;
+    athleteGroup.add(outerFloorRing);
 
     const discGeo = new THREE.CircleGeometry(0.42, 48);
     const discMat = new THREE.MeshBasicMaterial({
@@ -371,6 +394,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
     let bodyGeo: THREE.BufferGeometry | null = null;
     let bodyMat: THREE.MeshPhysicalMaterial | null = null;
+    const shaderUniforms = { uTime: { value: 0 }, uMode: { value: 0 } };
     let bodyMesh: THREE.Mesh | null = null;
     let muscleData: Uint8Array | null = null;
     let aoData: Float32Array | null = null;
@@ -473,31 +497,51 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
         bodyMat = new THREE.MeshPhysicalMaterial({
           vertexColors: true,
-          roughness: 0.44,
-          metalness: 0.14,
-          clearcoat: 0.24,
-          clearcoatRoughness: 0.42,
+          roughness: 0.34,
+          metalness: 0.38,
+          clearcoat: 0.52,
+          clearcoatRoughness: 0.24,
         });
 
-        // Subtle subcutaneous emissive shader patch so active muscles glow seamlessly on the skin
+        // Custom Titanium / Bioscan / Wireframe Studio Shader Patch
         bodyMat.onBeforeCompile = (shader) => {
+          shader.uniforms.uTime = shaderUniforms.uTime;
+          shader.uniforms.uMode = shaderUniforms.uMode;
           shader.vertexShader = shader.vertexShader
             .replace(
               '#include <common>',
-              '#include <common>\nattribute float aGlow;\nvarying float vGlow;'
+              '#include <common>\nattribute float aGlow;\nvarying float vGlow;\nvarying float vLocalY;\nuniform float uTime;'
             )
             .replace(
               '#include <begin_vertex>',
-              '#include <begin_vertex>\nvGlow = aGlow;'
+              `#include <begin_vertex>
+              vGlow = aGlow;
+              vLocalY = position.y;
+              float chestMask = smoothstep(0.18, 0.44, position.y) * (1.0 - smoothstep(0.56, 0.78, position.y));
+              float breath = sin(uTime * 1.85) * 0.0042 * chestMask;
+              transformed.xz *= (1.0 + breath);`
             );
           shader.fragmentShader = shader.fragmentShader
             .replace(
               '#include <common>',
-              '#include <common>\nvarying float vGlow;'
+              '#include <common>\nvarying float vGlow;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uMode;'
             )
             .replace(
               '#include <emissivemap_fragment>',
-              '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.78, 0.97, 0.30) * vGlow;'
+              `#include <emissivemap_fragment>
+              vec3 nDir = normalize(vNormal);
+              vec3 vDir = normalize(vViewPosition);
+              float fresnel = pow(1.0 - clamp(abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
+              // Titanium studio rim contour
+              totalEmissiveRadiance += vec3(0.86, 0.90, 0.98) * fresnel * (uMode > 0.5 ? 0.34 : 0.16);
+              // Active muscle subcutaneous glow
+              totalEmissiveRadiance += vec3(0.78, 0.97, 0.30) * vGlow * (uMode > 0.5 ? 1.38 : 1.05);
+              // Bioscan animated laser sweep
+              if (uMode > 0.5 && uMode < 1.5) {
+                float scanY = sin(uTime * 1.35) * 0.88;
+                float band = exp(-pow((vLocalY - scanY) * 14.0, 2.0));
+                totalEmissiveRadiance += vec3(0.78, 0.97, 0.30) * band * 0.65;
+              }`
             );
         };
 
@@ -610,6 +654,18 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       if (!isVisible || document.hidden) return;
 
       const t = clock.getElapsedTime();
+      shaderUniforms.uTime.value = t;
+      const mode = renderModeRef.current;
+      shaderUniforms.uMode.value = mode === 'titanium' ? 0 : mode === 'bioscan' ? 1 : 2;
+      if (bodyMat) {
+        const wantWire = mode === 'wireframe';
+        if (bodyMat.wireframe !== wantWire) {
+          bodyMat.wireframe = wantWire;
+          bodyMat.needsUpdate = true;
+        }
+        bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : 0.25;
+        bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : 0.35;
+      }
 
       if (autoSpinRef.current && !isDraggingRef.current) {
         targetAngleRef.current += 0.0036;
@@ -680,10 +736,14 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       domEl.removeEventListener('pointercancel', onPointerUp);
       ringGeo.dispose();
       ringMat.dispose();
+      outerRingGeo.dispose();
+      outerRingMat.dispose();
       discGeo.dispose();
       discMat.dispose();
       bodyGeo?.dispose();
       bodyMat?.dispose();
+      envRT.dispose();
+      pmremGen.dispose();
       renderer.dispose();
     };
   }, [retryTick]);
@@ -869,8 +929,64 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             )}
           </div>
 
-          <div className="pointer-events-none absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/45 border border-white/10 text-[10px] font-mono text-white/65">
-            {focusedItem ? 'ZOOM · 3D' : '360° 3D'}
+          <div className="pointer-events-none absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/12 text-[10px] font-mono tabular text-white/75 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#c8f550]/80" />
+            <span>{focusedItem ? `FOCUS · ${focusedItem.label}` : 'STUDIO · 360°'}</span>
+          </div>
+
+          <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+            {(
+              [
+                { id: 'titanium', label: 'Титан' },
+                { id: 'bioscan', label: 'Скан' },
+                { id: 'wireframe', label: 'Сетка' },
+              ] as const
+            ).map((rm) => (
+              <button
+                key={rm.id}
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setRenderMode(rm.id);
+                }}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors active:scale-95 ${
+                  renderMode === rm.id ? 'bg-white text-[#0b0d11]' : 'text-white/60 hover:text-white'
+                }`}
+              >
+                {rm.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+            {focusedItem && (
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setFocusedId(null);
+                }}
+                className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium text-white/75 hover:text-white transition-colors active:scale-95"
+              >
+                Сброс
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', hapticsEnabled);
+                const next = !isAutoSpin;
+                setIsAutoSpin(next);
+                autoSpinRef.current = next;
+                if (next) setFocusedId(null);
+              }}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors active:scale-95 ${
+                isAutoSpin ? 'bg-[#c8f550] text-[#0b0d11]' : 'text-white/60 hover:text-white'
+              }`}
+              title="Автовращение 360°"
+            >
+              360°
+            </button>
           </div>
 
           <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2.5 px-2.5 py-1 rounded-full bg-black/45 border border-white/10 text-[10px] text-white/70">

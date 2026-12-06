@@ -88,7 +88,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
         });
 
         if (!active) return;
-        setStatus('Активно · Анализ биомеханики на GPU');
+        setStatus('Камера активна · Разбор техники');
 
         let lastVideoTime = -1;
         const loop = () => {

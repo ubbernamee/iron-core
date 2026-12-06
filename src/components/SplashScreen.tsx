@@ -11,13 +11,7 @@ interface SplashScreenProps {
 
 const WORDMARK_LETTERS = ['I', 'R', 'O', 'N', '\u00A0', 'C', 'O', 'R', 'E'];
 
-const SPLASH_SLOGANS = [
-  'Сила в системе',
-  'Без лишнего. Только вес.',
-  'Тяжелее, чем вчера',
-  'Дисциплина решает всё',
-  'Каждый подход имеет значение',
-];
+// Minimal hardware splash — no motivational clichés
 
 const WARM_START_KEY = 'ironcore_splash_warm_v2';
 
@@ -43,10 +37,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
     }
   }, []);
 
-  const slogan = useMemo(() => {
-    const idx = Math.floor(Math.random() * SPLASH_SLOGANS.length);
-    return SPLASH_SLOGANS[idx];
-  }, []);
+
 
   // Precision Boot Telemetry odometer sequence + Kinetic Impact trigger
   useEffect(() => {
@@ -120,9 +111,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
 
       {/* Precision Boot Telemetry HUD (Top-Right Corner) */}
       <div className="ic-wow-telemetry pointer-events-none fixed top-[max(1.1rem,env(safe-area-inset-top))] right-5 z-20 flex items-center gap-2.5 font-mono tabular text-[10px] tracking-[0.14em] uppercase">
-        <span className="opacity-50">
-          {bootPct >= 100 && isReady ? 'READY' : 'CALIBRATING'}
-        </span>
+
         <span className="inline-flex items-baseline font-semibold opacity-90 min-w-[34px] justify-end">
           <AnimatedNumber value={bootPct} />
           <span className="opacity-55 ml-0.5">%</span>
@@ -256,11 +245,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
               />
             </div>
 
-            <div className="h-4 flex items-center justify-center overflow-hidden">
-              <span className="ic-splash-context text-[11px] font-medium tracking-[0.07em] uppercase whitespace-nowrap">
-                {slogan}
-              </span>
-            </div>
+
           </div>
         </div>
       </div>

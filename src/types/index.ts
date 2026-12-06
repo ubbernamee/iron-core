@@ -187,6 +187,26 @@ export interface SessionState {
   iosSettings: IOSSettings;
 }
 
+
+export type SeasonPhase = 'bulk' | 'maintain' | 'cut';
+export type SetTag = 'working' | 'warmup' | 'drop' | 'failure';
+
+export interface MorningCheckIn {
+  date: string;
+  sleepHours: number;
+  energy: number; // 1..5
+  lightened: boolean;
+}
+
+export interface BodyMeasurementEntry {
+  date: string;
+  chest?: number;
+  waist?: number;
+  biceps?: number;
+  thigh?: number;
+  shoulders?: number;
+}
+
 export interface FullBackupPayload {
   schemaVersion?: number;
   exportedAt?: string;
@@ -212,4 +232,11 @@ export interface FullBackupPayload {
   visualTheme?: string;
   accentPreset?: string;
   coopRoomCode?: string;
+  bodyMeasurements?: BodyMeasurementEntry[];
+  mealPrepPlan?: Record<string, string[]>;
+  seasonPhase?: SeasonPhase;
+  morningCheckIn?: MorningCheckIn | null;
+  setTags?: Record<string, SetTag>;
+  equipmentNotes?: Record<string, string>;
+  progressionStreaks?: Record<string, number>;
 }

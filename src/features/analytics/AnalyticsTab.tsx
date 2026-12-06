@@ -1,8 +1,9 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Sparkline1RM, StreakHeatmap } from '../../components/AnalyticsWidgets';
+import { Sparkline1RM } from '../../components/AnalyticsWidgets';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { PrecisionDial } from '../../components/PrecisionDial';
+import { BodyTimelineWidget } from '../../components/BodyTimelineWidget';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { calculateE1RM, calculatePlatesPerSide, roundToStep } from '../../engine/math';
 import {
@@ -11,6 +12,7 @@ import {
   IOSSettings,
   MuscleGroupId,
   NutritionLog,
+  BodyMeasurementEntry,
   WorkoutSessionRecord,
 } from '../../types';
 import type { UserProfile } from '../../utils/appHelpers';
@@ -30,6 +32,8 @@ export interface AnalyticsTabProps {
   userProfile: UserProfile;
   nutritionLog: NutritionLog;
   workoutSessions: WorkoutSessionRecord[];
+  bodyMeasurements: BodyMeasurementEntry[];
+  setBodyMeasurements: React.Dispatch<React.SetStateAction<BodyMeasurementEntry[]>>;
   todayMuscleLoad: Partial<Record<MuscleGroupId, number>>;
   weekMuscleLoad: Partial<Record<MuscleGroupId, number>>;
   iosSettings: IOSSettings;
@@ -37,7 +41,7 @@ export interface AnalyticsTabProps {
   showToast: (msg: string, ms?: number) => void;
 }
 
-export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
+export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   exercises,
   handleUpdate1RM,
   sbdTotal,
@@ -383,6 +387,16 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                   </Suspense>
                 </ErrorBoundary>
 
+                {/* Body Timeline: 16-Week Activity Heatmap + Body Measurements */}
+                <BodyTimelineWidget
+                  workoutSessions={workoutSessions}
+                  measurements={bodyMeasurements}
+                  setMeasurements={setBodyMeasurements}
+                  hapticsEnabled={iosSettings.hapticsEnabled}
+                  onSelectDate={(dateKey) => setSelectedHistoryDate(dateKey)}
+                  onToast={(msg) => showToast(msg, 2500)}
+                />
+
                 {/* Interactive 3D Muscle Workload Breakdown */}
                 <ErrorBoundary moduleName="3D-мышцы" compact>
                   <Suspense
@@ -412,18 +426,8 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                   </Suspense>
                 </ErrorBoundary>
 
-                {/* Clickable 12-Week Activity Heatmap */}
-                <div className="slate-card rounded-[20px] p-4 sm:p-5">
-                  <StreakHeatmap
-                    sessions={workoutSessions}
-                    onSelectDate={(dateKey) => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setSelectedHistoryDate(dateKey);
-                    }}
-                  />
-                </div>
               </div>
             )}
           </div>
   );
-};
+});

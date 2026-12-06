@@ -151,11 +151,16 @@ export default async function handler(req: any, res: any) {
         : `Ты спортивный нутрициолог. Оцени реальное блюдо на фото и верни СТРОГО валидный JSON без markdown-обёртки, HTML-тегов и пояснений:
 {"name": "Название блюда", "kcal": 450, "p": 35, "f": 12, "c": 48, "portionNote": "Оценка по фото (~350 г)", "ingredients": "Список основных продуктов через запятую"}`;
 
-    let lastError = 'Не удалось получить ответ от бесплатных моделей OpenRouter';
+    let lastError = 'Сервис распознавания временно недоступен';
 
     for (const model of FREE_VISION_MODELS) {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 14_000);
+      let response: Response;
+      try {
+        response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
@@ -184,7 +189,18 @@ export default async function handler(req: any, res: any) {
         }),
       });
 
-      const data = await response.json();
+      } catch {
+        lastError = 'Таймаут внешнего сервиса распознавания';
+        continue;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      const data = await response.json().catch(() => null);
+      if (!data) {
+        lastError = 'Некорректный ответ внешнего сервиса';
+        continue;
+      }
       if (!response.ok) {
         lastError = `Модель временно недоступна (${response.status})`;
         continue;
@@ -192,7 +208,7 @@ export default async function handler(req: any, res: any) {
 
       const rawText: string = data?.choices?.[0]?.message?.content || '';
       if (!rawText.trim()) {
-        lastError = `Пустой ответ от ${model}`;
+        lastError = 'Пустой ответ сервиса распознавания';
         continue;
       }
 
@@ -202,7 +218,7 @@ export default async function handler(req: any, res: any) {
           8000
         );
         if (!sanitizedProgram) {
-          lastError = `Пустой результат после фильтрации от ${model}`;
+          lastError = 'Пустой результат после фильтрации';
           continue;
         }
         return res.status(200).json({
@@ -214,7 +230,7 @@ export default async function handler(req: any, res: any) {
       const cleanedJson = rawText.replace(/```json\n?/gi, '').replace(/```/g, '').trim();
       const jsonMatch = cleanedJson.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
-        lastError = `Модель ${model} вернула не JSON`;
+        lastError = 'Не удалось разобрать ответ сервиса';
         continue;
       }
 
@@ -222,17 +238,17 @@ export default async function handler(req: any, res: any) {
       try {
         parsed = JSON.parse(jsonMatch[0]);
       } catch {
-        lastError = `Невалидный JSON от ${model}`;
+        lastError = 'Некорректный формат ответа';
         continue;
       }
 
       const safeMeal = {
-        name: sanitizeTextField(parsed.name, 80) || 'Блюдо по фото (AI)',
+        name: sanitizeTextField(parsed.name, 80) || 'Блюдо по фото',
         kcal: clampNum(parsed.kcal, 0, 3500, 0),
         p: clampNum(parsed.p, 0, 250, 0),
         f: clampNum(parsed.f, 0, 250, 0),
         c: clampNum(parsed.c, 0, 400, 0),
-        portionNote: sanitizeTextField(parsed.portionNote, 120) || 'Оценка по фото AI',
+        portionNote: sanitizeTextField(parsed.portionNote, 120) || 'Оценка по фото',
         ingredients: sanitizeTextField(parsed.ingredients, 600),
       };
 
@@ -241,6 +257,6 @@ export default async function handler(req: any, res: any) {
 
     return res.status(502).json({ error: lastError });
   } catch (err: any) {
-    return res.status(500).json({ error: 'Внутренняя ошибка AI-анализа. Попробуй позже.' });
+    return res.status(500).json({ error: 'Внутренняя ошибка распознавания. Попробуй позже.' });
   }
 }

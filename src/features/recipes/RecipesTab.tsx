@@ -73,7 +73,7 @@ const CALORIE_BUCKETS: { id: CalorieBucket; range: string; unit: string }[] = [
   { id: 'over450', range: '450+', unit: 'ккал' },
 ];
 
-export const RecipesTab: React.FC<RecipesTabProps> = ({
+export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
   recipeSearch,
   setRecipeSearch,
   recipeCategory,
@@ -437,4 +437,4 @@ export const RecipesTab: React.FC<RecipesTabProps> = ({
       </div>
     </div>
   );
-};
+});

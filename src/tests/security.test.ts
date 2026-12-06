@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   clampFiniteNumber,
+  decodeProgramShareCode,
+  encodeProgramShareCode,
   generateSecureSyncCode,
   normalizeRoomOrSyncCode,
   sanitizeBackupPayload,
@@ -98,5 +100,67 @@ describe('IRON CORE security & input sanitization', () => {
     expect(normalizeRoomOrSyncCode('  IRON-Team_01!@#  ', 8, 64)).toBe('iron-team_01');
     const code = generateSecureSyncCode();
     expect(code).toMatch(/^iron-[a-z0-9]{6}-[a-z0-9]{6}$/);
+  });
+
+  it('safely encodes and decodes IRON-PROG share codes and strips XSS/malicious fields', () => {
+    const code = encodeProgramShareCode({
+      id: 'p1',
+      title: '<script>alert(1)</script>Силовой цикл',
+      badge: '4W',
+      description: 'Описание',
+      isBuiltIn: false,
+      weeks: [
+        {
+          week: 1,
+          title: 'Неделя 1',
+          days: [
+            {
+              day: 'День 1',
+              title: 'Верх',
+              items: [
+                {
+                  name: '<img src=x onerror=alert(1)>Жим лёжа',
+                  exId: 'bench',
+                  isBase: true,
+                  note: '',
+                  blocks: [{ pct: 75, reps: 5, sets: 4 }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(code.startsWith('IRON-PROG:')).toBe(true);
+    const decoded = decodeProgramShareCode(code);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.title).toBe('Силовой цикл');
+    expect(decoded!.weeks[0].days[0].items[0].name).toBe('Жим лёжа');
+    expect(decoded!.isBuiltIn).toBe(false);
+  });
+
+  it('rejects oversized, corrupted, or non-program share codes', () => {
+    expect(decodeProgramShareCode('')).toBeNull();
+    expect(decodeProgramShareCode('IRON-PROG:not-valid-base64!!!')).toBeNull();
+    expect(decodeProgramShareCode('IRON-PROG:' + 'A'.repeat(70_000))).toBeNull();
+  });
+
+  it('sanitizes v2.5 backup fields (bodyMeasurements, mealPrepPlan, seasonPhase, setTags, equipmentNotes)', () => {
+    const clean = sanitizeBackupPayload(
+      {
+        seasonPhase: 'bulk',
+        bodyMeasurements: [{ date: '2026-12-06', chest: 9999, waist: -20 }],
+        mealPrepPlan: { Пн: ['meal-1', '<script>x</script>meal-2'] },
+        setTags: { 'k1': 'warmup', 'k2': 'invalid-tag' as unknown as 'working' },
+        equipmentNotes: { 'Жим лёжа': '<b>Стойка 5</b>' },
+      },
+      'iron-safe1234'
+    );
+    expect(clean.seasonPhase).toBe('bulk');
+    expect(clean.bodyMeasurements?.[0].chest).toBe(250);
+    expect(clean.bodyMeasurements?.[0].waist).toBe(10);
+    expect(clean.mealPrepPlan?.['Пн']).toEqual(['meal-1', 'meal-2']);
+    expect(clean.setTags).toEqual({ k1: 'warmup' });
+    expect(clean.equipmentNotes?.['Жим лёжа']).toBe('Стойка 5');
   });
 });

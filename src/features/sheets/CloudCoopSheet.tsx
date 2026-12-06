@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { BottomSheet } from '../../components/BottomSheet';
 import { DownloadIcon, UploadIcon, UsersIcon } from '../../components/Icons';
 import { NativeiOSBridge } from '../../engine/iosBridge';
@@ -11,7 +12,7 @@ import {
   sendCloudEmailLink,
   signOutCloudAccount,
 } from '../../services/cloudSync';
-import { FullBackupPayload, IOSSettings } from '../../types';
+import { FullBackupPayload, IOSSettings, WorkoutSessionRecord } from '../../types';
 import {
   generateUniqueSyncCode,
   getPeerAvatarStyle,
@@ -42,9 +43,14 @@ export interface CloudCoopSheetProps {
   handleToggleLiveRoom: () => void;
   buildCurrentPayload: () => FullBackupPayload;
   applyBackupPayload: (rawIncoming: Partial<FullBackupPayload>, reason: string) => Promise<void>;
+  workoutSessions?: WorkoutSessionRecord[];
+  sbdTotal?: number;
+  dayTonnage?: number;
   iosSettings: IOSSettings;
   showToast: (msg: string, ms?: number) => void;
 }
+
+type CoopSubTab = 'live' | 'challenges' | 'cloud';
 
 export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
   isCloudSheetOpen,
@@ -66,234 +72,409 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
   handleToggleLiveRoom,
   buildCurrentPayload,
   applyBackupPayload,
+  workoutSessions = [],
+  sbdTotal = 0,
+  dayTonnage = 0,
   iosSettings,
   showToast,
 }) => {
+  const [subTab, setSubTab] = useState<CoopSubTab>('live');
   const [cloudLinkEmail, setCloudLinkEmail] = useState('');
   const [cloudLinkLoading, setCloudLinkLoading] = useState(false);
 
+  const subTabs: { id: CoopSubTab; label: string }[] = [
+    { id: 'live', label: isInLiveRoom ? `Зал (${livePeers.length + 1})` : 'Зал Live' },
+    { id: 'challenges', label: 'Челленджи' },
+    { id: 'cloud', label: 'Облако' },
+  ];
+  const activeSubIdx = Math.max(0, subTabs.findIndex((t) => t.id === subTab));
+
+  // Monthly challenge stats from real workoutSessions
+  const monthlyStats = useMemo(() => {
+    const nowMonth = new Date().toISOString().slice(0, 7);
+    const monthSessions = workoutSessions.filter((s) => s.date.startsWith(nowMonth));
+    const tonnage = Math.round(
+      monthSessions.reduce((sum, s) => sum + (s.tonnageKg || 0), 0) + dayTonnage
+    );
+    const sessionsCount = monthSessions.length + (dayTonnage > 0 ? 1 : 0);
+    return { tonnage, sessionsCount };
+  }, [workoutSessions, dayTonnage]);
+
+  const leaderboard = useMemo(() => {
+    const rows = [
+      {
+        id: 'me',
+        name: userProfile.name || 'Вы',
+        tonnage: Math.max(monthlyStats.tonnage, dayTonnage),
+        status: isInLiveRoom ? 'В зале' : 'Локально',
+        isMe: true,
+      },
+      ...livePeers.map((p, idx) => ({
+        id: `peer-${idx}`,
+        name: p.name,
+        tonnage: Math.round((p.tonnageKg || 0) + (p.completedSets || 0) * 320),
+        status: p.currentExercise || 'В зале',
+        isMe: false,
+      })),
+    ];
+    return rows.sort((a, b) => b.tonnage - a.tonnage);
+  }, [userProfile.name, monthlyStats.tonnage, dayTonnage, isInLiveRoom, livePeers]);
+
   return (
-      <BottomSheet
-        isOpen={isCloudSheetOpen}
-        onClose={() => setIsCloudSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
-        title="Облако Supabase & Co-op Зал"
-        subtitle={isCloudConfigured() ? `Профиль: ${userProfile.name} · Realtime` : 'Требуются ключи Supabase в Vercel'}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        <div className="space-y-3.5 mt-2 text-xs">
-          {/* Cross-device account linking (Email Magic Link) */}
-          <div className="ic-grouped-section p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-300">Аккаунт между устройствами</span>
-              <span className="text-[10px] font-mono text-slate-400">
-                {cloudAccount?.email
-                  ? cloudAccount.email
-                  : cloudAccount?.userId
-                    ? `Гость · ${cloudAccount.userId.slice(0, 6)}`
-                    : 'Локально'}
-              </span>
+    <BottomSheet
+      isOpen={isCloudSheetOpen}
+      onClose={() => setIsCloudSheetOpen(false)}
+      onDragProgress={setSheetDragRatio}
+      title="Co-op Зал и Облако"
+      subtitle={isCloudConfigured() ? `${userProfile.name} · Realtime` : 'Локальный режим · Без ключей Supabase'}
+      hapticsEnabled={iosSettings.hapticsEnabled}
+    >
+      <div className="space-y-4 mt-2 text-xs">
+        {/* Clean Monochrome Segmented Control */}
+        <div className="slate-well rounded-2xl p-1">
+          <div className="relative grid grid-cols-3">
+            <div
+              style={{
+                width: '33.3333%',
+                transform: `translate3d(${activeSubIdx * 100}%, 0, 0)`,
+              }}
+              className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
+            >
+              <div className="w-full h-full rounded-xl luma-primary-btn shadow-sm" />
             </div>
-            {cloudAccount?.email ? (
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] text-emerald-300">Привязан к почте ✓</span>
+            {subTabs.map((t) => {
+              const active = subTab === t.id;
+              return (
                 <button
-                  onClick={async () => {
-                    await signOutCloudAccount();
-                    setCloudAccount(null);
-                    setCloudStatus('Вышли из облачного аккаунта.');
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setSubTab(t.id);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 text-[11px] font-semibold active:scale-95"
+                  className={`relative z-10 py-2 rounded-xl text-[11px] font-semibold transition-colors truncate px-1 ${
+                    active ? 'text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
+                  }`}
                 >
-                  Выйти
+                  {t.label}
                 </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ================= TAB 1: LIVE GYM ROOM ================= */}
+        {subTab === 'live' && (
+          <div className="space-y-3.5">
+            <div className="ic-grouped-section p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <UsersIcon className="w-4 h-4 luma-muted" />
+                  <span className="font-semibold luma-title">Совместная тренировка</span>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold ${
+                    isInLiveRoom ? 'bg-[#c8f550] text-[#0b0d11]' : 'luma-surface-tile luma-muted'
+                  }`}
+                >
+                  {isInLiveRoom ? 'ONLINE' : 'OFFLINE'}
+                </span>
               </div>
-            ) : (
+
               <div className="flex gap-2">
                 <input
-                  type="email"
-                  value={cloudLinkEmail}
-                  onChange={(e) => setCloudLinkEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="flex-1 bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none"
+                  type="text"
+                  value={coopRoomCode}
+                  onChange={(e) => setCoopRoomCode(e.target.value)}
+                  placeholder="Код комнаты (напр. gym-77)"
+                  className="flex-1 slate-well rounded-xl px-3 py-2 font-mono text-xs luma-title placeholder:opacity-50 focus:outline-none"
                 />
                 <button
-                  disabled={cloudLinkLoading}
-                  onClick={async () => {
-                    setCloudLinkLoading(true);
-                    const res = await sendCloudEmailLink(cloudLinkEmail);
-                    setCloudLinkLoading(false);
-                    setCloudStatus(res.message);
-                    if (res.ok) setCloudLinkEmail('');
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                    handleToggleLiveRoom();
                   }}
-                  className="luma-primary-btn px-3.5 py-2 rounded-xl font-semibold text-[11px] active:scale-95 disabled:opacity-50"
+                  className={`px-4 py-2 rounded-xl text-xs font-semibold active:scale-95 transition-transform ${
+                    isInLiveRoom ? 'luma-surface-tile text-rose-400' : 'luma-primary-btn'
+                  }`}
                 >
-                  {cloudLinkLoading ? '...' : 'Привязать'}
+                  {isInLiveRoom ? 'Выйти' : 'Войти'}
                 </button>
               </div>
-            )}
-          </div>
 
-          <div className="ic-grouped-section p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] text-slate-400">Личный код облака (для бэкапа):</label>
-              <button
-                onClick={() => {
-                  const nextCode = generateUniqueSyncCode();
-                  setSyncCode(nextCode);
-                  setUserProfile((p) => ({ ...p, syncCode: nextCode }));
-                  setCloudStatus(`Новый личный код: ${nextCode}`);
-                }}
-                className="text-[11px] luma-muted hover:opacity-100 underline"
-              >
-                Сгенерировать
-              </button>
-            </div>
-            <input
-              type="text"
-              value={syncCode}
-              onChange={(e) => {
-                setSyncCode(e.target.value);
-                setUserProfile((p) => ({ ...p, syncCode: e.target.value }));
-              }}
-              placeholder="iron-xxxxxx"
-              className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 font-mono text-xs luma-title focus:outline-none"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={async () => {
-                  setCloudStatus('Отправка в облако...');
-                  const res = await pushBackupToCloud(syncCode, buildCurrentPayload());
-                  setCloudStatus(res.ok ? 'Сохранено в Supabase ✓' : res.error || 'Ошибка');
-                }}
-                className="luma-primary-btn py-2.5 rounded-xl font-semibold active:scale-95"
-              >
-                <span className="inline-flex items-center justify-center gap-1.5"><UploadIcon className="w-3.5 h-3.5" /><span>Выгрузить</span></span>
-              </button>
-              <button
-                onClick={async () => {
-                  setCloudStatus('Загрузка из облака...');
-                  const res = await pullBackupFromCloud(syncCode);
-                  if (res.ok && res.payload) {
-                    await applyBackupPayload(res.payload, 'Загрузка из Supabase');
-                    setCloudStatus('Данные загружены с облака ✓');
-                  } else {
-                    setCloudStatus(res.error || 'Ошибка');
-                  }
-                }}
-                className="luma-surface-tile py-2.5 rounded-xl font-medium active:scale-95"
-              >
-                <span className="inline-flex items-center justify-center gap-1.5"><DownloadIcon className="w-3.5 h-3.5" /><span>Загрузить</span></span>
-              </button>
-            </div>
-          </div>
-
-          <div className="ic-grouped-section p-3.5 space-y-2.5">
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Код общей Co-op комнаты (с друзьями):</label>
-              <input
-                type="text"
-                disabled={isInLiveRoom}
-                value={coopRoomCode}
-                onChange={(e) => setCoopRoomCode(e.target.value)}
-                placeholder="gym-bros"
-                className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 font-mono text-xs text-emerald-300 focus:outline-none disabled:opacity-50"
-              />
-            </div>
-
-            <button
-              onClick={handleToggleLiveRoom}
-              className={`w-full py-3 rounded-xl font-extrabold active:scale-95 transition-all ${
-                isInLiveRoom ? 'bg-emerald-400 text-slate-950' : 'bg-slate-900 border border-emerald-400/35 text-emerald-300'
-              }`}
-            >
-              <span className="inline-flex items-center justify-center gap-2">
-                <UsersIcon className="w-4 h-4" />
-                <span>{isInLiveRoom ? 'В Live-зале (Отключиться)' : 'Войти в Co-op зал с другом'}</span>
-              </span>
-            </button>
-
-            {isInLiveRoom && (
-              <div className="space-y-2.5 pt-1">
-                {/* Live Tonnage Tug-of-War Duel */}
-                {(() => {
-                  const rival = livePeers.find((p) => p.name !== (userProfile.name.trim() || 'Атлет')) || livePeers[0];
-                  if (!rival) return null;
-                  const myT = Math.max(0, dayTonnage);
-                  const rivalT = Math.max(0, rival.tonnageKg || 0);
-                  const sumT = Math.max(1, myT + rivalT);
-                  const myPct = Math.max(12, Math.min(88, Math.round((myT / sumT) * 100)));
-                  return (
-                    <div className="p-2.5 rounded-xl bg-slate-950/80 border border-white/[0.06] space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="luma-title font-bold">Ты · {myT} кг</span>
-                        <span className="text-slate-500 uppercase tracking-wider">Дуэль тоннажа</span>
-                        <span className="text-slate-200 font-bold">{rival.name.slice(0, 10)} · {rivalT} кг</span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden flex">
-                        <div
-                          style={{ width: `${myPct}%`, backgroundColor: '#c8f550' }}
-                          className="h-full transition-all duration-500"
-                        />
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* 3 Quick Reactions */}
-                <div className="grid grid-cols-3 gap-1.5">
+              {/* Quick Peer Reactions */}
+              {isInLiveRoom && (
+                <div className="grid grid-cols-3 gap-1.5 pt-1">
                   {[
-                    { emoji: '🔥', label: 'Огонь!' },
+                    { emoji: '🔥', label: 'Мощно' },
                     { emoji: '⚡', label: 'Лёгкий вес' },
-                    { emoji: '🦾', label: 'Машина' },
+                    { emoji: '🏆', label: 'Рекорд' },
                   ].map((r) => (
                     <button
                       key={r.label}
+                      type="button"
                       onClick={() => {
-                        NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                        NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                         liveRoomRef.current?.sendReaction(r.emoji, r.label);
-                        showToast(`Отправлено в зал: ${r.emoji} ${r.label}`, 2200);
+                        showToast(`Отправлено: ${r.label}`, 1800);
                       }}
-                      className="py-2 px-2 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-white/[0.07] text-[11px] font-semibold text-slate-200 active:scale-95 transition-transform"
+                      className="luma-surface-tile py-2 rounded-xl text-[11px] font-medium active:scale-95 transition-transform"
                     >
-                      {r.emoji} {r.label}
+                      {r.label}
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
-            {livePeers.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                {livePeers.map((p, i) => {
-                  const av = getPeerAvatarStyle(p.name);
-                  return (
-                    <div key={i} className="p-2.5 rounded-xl bg-slate-950/75 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`w-7 h-7 rounded-lg ${av.bg} ${av.text} font-mono text-xs font-extrabold flex items-center justify-center shrink-0`}>
-                          {av.initial}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="font-bold text-slate-100 truncate">{p.name}</div>
-                          <div className="text-[10px] text-slate-400 truncate">{p.exercise}</div>
+            {/* Live Peers & Activity Feed */}
+            <div className="space-y-2">
+              <div className="ic-grouped-label !px-1">
+                Участники комнаты ({livePeers.length + (isInLiveRoom ? 1 : 0)})
+              </div>
+              {livePeers.length === 0 ? (
+                <div className="ic-grouped-section p-5 text-center space-y-1">
+                  <div className="text-xs font-medium luma-title">
+                    {isInLiveRoom ? 'Ждём друзей в комнате' : 'Комната не активна'}
+                  </div>
+                  <p className="text-[11px] luma-muted">
+                    Отправь другу код <span className="font-mono luma-title">{coopRoomCode || 'gym-01'}</span>, чтобы видеть подходы друг друга в реальном времени.
+                  </p>
+                </div>
+              ) : (
+                <div className="ic-grouped-section">
+                  {livePeers.map((peer, idx) => {
+                    const av = getPeerAvatarStyle(peer.name);
+                    return (
+                      <div
+                        key={`${peer.name}-${idx}`}
+                        className="ic-grouped-row flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            style={{ backgroundColor: av.bg, color: av.fg }}
+                            className="w-8 h-8 rounded-full flex items-center justify-center font-mono text-xs font-bold shrink-0"
+                          >
+                            {av.initials}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold luma-title truncate">{peer.name}</div>
+                            <div className="text-[10px] luma-muted truncate">
+                              {peer.currentExercise || 'Отдыхает'} · {peer.completedSets}/{peer.totalSets} подх.
+                            </div>
+                          </div>
+                        </div>
+                        <div className="font-mono tabular text-xs font-semibold text-[#c8f550] shrink-0">
+                          {Math.round(peer.tonnageKg || 0)} кг
                         </div>
                       </div>
-                      <div className="font-mono text-xs text-emerald-300 shrink-0">
-                        {p.weightKg ? `${p.weightKg} кг × ${p.reps}` : `${p.completedSets}/${p.totalSets}`}
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 2: MONTHLY CHALLENGES & LEADERBOARD ================= */}
+        {subTab === 'challenges' && (
+          <div className="space-y-3.5">
+            {/* Monthly Goals */}
+            <div className="ic-grouped-section p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold luma-title">Челленджи месяца</span>
+                <span className="font-mono tabular text-[10px] luma-muted">
+                  SBD {sbdTotal} кг
+                </span>
+              </div>
+
+              {[
+                {
+                  label: 'Тоннаж месяца',
+                  cur: monthlyStats.tonnage,
+                  target: 50000,
+                  unit: 'кг',
+                },
+                {
+                  label: 'Тренировки',
+                  cur: monthlyStats.sessionsCount,
+                  target: 16,
+                  unit: 'сес.',
+                },
+              ].map((ch) => {
+                const pct = Math.min(100, Math.round((ch.cur / ch.target) * 100));
+                return (
+                  <div key={ch.label} className="space-y-1.5">
+                    <div className="flex items-baseline justify-between text-[11px]">
+                      <span className="luma-muted">{ch.label}</span>
+                      <span className="font-mono tabular luma-title font-semibold">
+                        <AnimatedNumber value={ch.cur} /> / {ch.target} {ch.unit}
+                      </span>
+                    </div>
+                    <div className="ic-telemetry-track w-full">
+                      <div
+                        style={{ width: `${pct}%`, backgroundColor: '#c8f550' }}
+                        className="ic-bar-spring h-full rounded-full"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Room Leaderboard */}
+            <div className="space-y-2">
+              <div className="ic-grouped-label !px-1">Зачёт по тоннажу</div>
+              <div className="ic-grouped-section">
+                {leaderboard.map((row, idx) => (
+                  <div
+                    key={row.id}
+                    className="ic-grouped-row flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-5 text-center font-mono tabular text-xs font-bold luma-muted">
+                        #{idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold luma-title truncate">
+                          {row.name} {row.isMe ? '(Вы)' : ''}
+                        </div>
+                        <div className="text-[10px] luma-muted truncate">{row.status}</div>
                       </div>
                     </div>
-                  );
-                })}
+                    <span className="font-mono tabular text-xs font-semibold text-[#c8f550] shrink-0">
+                      {row.tonnage} кг
+                    </span>
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
           </div>
+        )}
 
-          {cloudStatus && (
-            <div className="p-2.5 rounded-xl slate-well text-xs luma-title">{cloudStatus}</div>
-          )}
-        </div>
-      </BottomSheet>
+        {/* ================= TAB 3: SUPABASE CLOUD BACKUP ================= */}
+        {subTab === 'cloud' && (
+          <div className="space-y-3.5">
+            <div className="ic-grouped-section p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold luma-title">Аккаунт между устройствами</span>
+                <span className="text-[10px] font-mono luma-muted">
+                  {cloudAccount?.email
+                    ? cloudAccount.email
+                    : cloudAccount?.userId
+                      ? `Гость · ${cloudAccount.userId.slice(0, 6)}`
+                      : 'Локально'}
+                </span>
+              </div>
+              {cloudAccount?.email ? (
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[11px] text-[#c8f550]">Привязан к почте</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOutCloudAccount();
+                      setCloudAccount(null);
+                      setCloudStatus('Вышли из аккаунта.');
+                    }}
+                    className="px-2.5 py-1 rounded-lg luma-surface-tile text-[11px] font-semibold active:scale-95"
+                  >
+                    Выйти
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    value={cloudLinkEmail}
+                    onChange={(e) => setCloudLinkEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="flex-1 slate-well rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={cloudLinkLoading}
+                    onClick={async () => {
+                      setCloudLinkLoading(true);
+                      const res = await sendCloudEmailLink(cloudLinkEmail);
+                      setCloudLinkLoading(false);
+                      setCloudStatus(res.message);
+                      if (res.ok) setCloudLinkEmail('');
+                    }}
+                    className="luma-primary-btn px-3.5 py-2 rounded-xl font-semibold text-[11px] active:scale-95 disabled:opacity-50"
+                  >
+                    {cloudLinkLoading ? '…' : 'Привязать'}
+                  </button>
+                </div>
+              )}
+            </div>
 
+            <div className="ic-grouped-section p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] luma-muted">Личный код облака</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextCode = generateUniqueSyncCode();
+                    setSyncCode(nextCode);
+                    setUserProfile((p) => ({ ...p, syncCode: nextCode }));
+                    setCloudStatus(`Новый код: ${nextCode}`);
+                  }}
+                  className="text-[11px] luma-muted hover:opacity-100 underline"
+                >
+                  Сгенерировать
+                </button>
+              </div>
+              <input
+                type="text"
+                value={syncCode}
+                onChange={(e) => {
+                  setSyncCode(e.target.value);
+                  setUserProfile((p) => ({ ...p, syncCode: e.target.value }));
+                }}
+                placeholder="iron-xxxxxx"
+                className="w-full slate-well rounded-xl px-3 py-2 font-mono text-xs luma-title focus:outline-none"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setCloudStatus('Отправка...');
+                    const res = await pushBackupToCloud(syncCode, buildCurrentPayload());
+                    setCloudStatus(res.ok ? 'Сохранено в облако' : res.error || 'Ошибка');
+                  }}
+                  className="luma-primary-btn py-2.5 rounded-xl font-semibold active:scale-95 inline-flex items-center justify-center gap-1.5"
+                >
+                  <UploadIcon className="w-3.5 h-3.5" />
+                  <span>Выгрузить</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setCloudStatus('Загрузка...');
+                    const res = await pullBackupFromCloud(syncCode);
+                    if (res.ok && res.payload) {
+                      await applyBackupPayload(res.payload, 'Загрузка из облака');
+                      setCloudStatus('Данные загружены');
+                    } else {
+                      setCloudStatus(res.error || 'Ошибка');
+                    }
+                  }}
+                  className="luma-surface-tile py-2.5 rounded-xl font-medium active:scale-95 inline-flex items-center justify-center gap-1.5"
+                >
+                  <DownloadIcon className="w-3.5 h-3.5" />
+                  <span>Загрузить</span>
+                </button>
+              </div>
+              {cloudStatus && (
+                <div className="text-[11px] font-mono luma-muted text-center pt-1">
+                  {cloudStatus}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </BottomSheet>
   );
 };

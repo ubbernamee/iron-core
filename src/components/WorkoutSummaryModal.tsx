@@ -140,7 +140,7 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
           </div>
           <div className="slate-card min-w-0 overflow-hidden rounded-[18px] p-3 text-center">
             <div className="font-mono tabular text-lg font-bold luma-title">{recoveryScore}%</div>
-            <div className="text-[11px] luma-muted mt-0.5">Тонус</div>
+            <div className="text-[11px] luma-muted mt-0.5">Готовность</div>
           </div>
         </div>
 

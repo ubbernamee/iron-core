@@ -2161,3 +2161,65 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ================= 15. ULTRA STUDIO PRECISION: FOCUS RINGS, HAIRLINES & GLASS DEPTH ================= */
+.ic-app-shell button:focus-visible,
+.ic-app-shell input:focus-visible,
+.ic-app-shell select:focus-visible {
+  outline: 1.5px solid rgba(200, 245, 80, 0.65);
+  outline-offset: 2px;
+}
+
+.ic-studio-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 44px rgba(0, 0, 0, 0.45);
+}
+
+
+/* ================= 16. APEX STUDIO FINISH: ACTIVE SET GUIDE & MACHINED SPECULAR EDGE ================= */
+.native-set-row-next {
+  position: relative;
+}
+
+.native-set-row-next::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 9999px;
+  background: var(--ic-accent, #c8f550);
+  box-shadow: 0 0 10px rgba(200, 245, 80, 0.45);
+}
+
+.ic-app-shell .slate-card {
+  transition:
+    border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .ic-app-shell .slate-card:hover {
+    border-top-color: rgba(255, 255, 255, 0.19) !important;
+  }
+  [data-theme="luma-light"] .ic-app-shell .slate-card:hover {
+    border-top-color: rgba(17, 18, 20, 0.12) !important;
+  }
+}
+
+
+/* ================= 17. RUNTIME RENDER PERFORMANCE (CONTAINMENT & CONTENT-VISIBILITY) ================= */
+.perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+.ic-app-shell .slate-card {
+  contain: layout style;
+}

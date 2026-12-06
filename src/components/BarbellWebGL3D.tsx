@@ -20,6 +20,7 @@ interface BarbellWebGL3DProps {
   hapticsEnabled: boolean;
   soundEnabled?: boolean;
   compact?: boolean;
+  embedded?: boolean;
 }
 
 type LiftPhaseLabel = 'Опускание' | 'Пауза' | 'Взрыв' | 'Локаут';
@@ -236,14 +237,23 @@ function createLimbSegment(
   geos: THREE.BufferGeometry[]
 ): THREE.Group {
   const g = new THREE.Group();
-  const jointGeo = new THREE.SphereGeometry(topR * 1.08, 18, 18);
-  const segGeo = new THREE.CylinderGeometry(topR, botR, length, 18);
+  const jointGeo = new THREE.SphereGeometry(topR * 1.04, 18, 18);
+  // Sculpted anatomical muscle-belly profile (joint -> belly -> distal taper)
+  const bellyR = Math.max(topR, botR) * 1.14;
+  const pts = [
+    new THREE.Vector2(botR * 0.92, -length),
+    new THREE.Vector2(botR * 1.02, -length * 0.82),
+    new THREE.Vector2((botR + bellyR) * 0.52, -length * 0.56),
+    new THREE.Vector2(bellyR, -length * 0.30),
+    new THREE.Vector2(topR * 1.03, -length * 0.08),
+    new THREE.Vector2(topR * 0.94, 0),
+  ];
+  const segGeo = new THREE.LatheGeometry(pts, 20);
   geos.push(jointGeo, segGeo);
 
   const joint = new THREE.Mesh(jointGeo, jointMat);
   joint.castShadow = true;
   const seg = new THREE.Mesh(segGeo, mat);
-  seg.position.y = -length / 2;
   seg.castShadow = true;
   g.add(joint, seg);
   return g;
@@ -257,24 +267,38 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
   hapticsEnabled,
   soundEnabled = true,
   compact = false,
+  embedded = false,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglReady, setWebglReady] = useState<boolean>(true);
   const [activeStation, setActiveStation] = useState<ExerciseId>(() => exerciseType || detectExerciseFromTitle(title));
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [playbackSpeed, setPlaybackSpeed] = useState<0.5 | 1 | 1.5>(1);
+  const [assemblyTick, setAssemblyTick] = useState<number>(0);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [showBarPath, setShowBarPath] = useState<boolean>(true);
-  const [cameraPreset, setCameraPreset] = useState<'quarter' | 'side' | 'front'>('quarter');
+  const [cameraPreset, setCameraPreset] = useState<'macro' | 'quarter' | 'side' | 'front'>('quarter');
   const [phaseLabel, setPhaseLabel] = useState<LiftPhaseLabel>('Опускание');
   const [customGlbLoaded, setCustomGlbLoaded] = useState<boolean>(false);
+  const [localWeight, setLocalWeight] = useState<number>(targetWeight);
+  const [localBarbell, setLocalBarbell] = useState<number>(barbellWeight);
+  const [highlightedPlateIdx, setHighlightedPlateIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLocalWeight(targetWeight);
+  }, [targetWeight]);
+
+  useEffect(() => {
+    setLocalBarbell(barbellWeight);
+  }, [barbellWeight]);
 
   useEffect(() => {
     setActiveStation(exerciseType || detectExerciseFromTitle(title));
   }, [exerciseType, title]);
 
   const { plates, perSideKg } = useMemo(
-    () => calculatePlatesPerSide(targetWeight, barbellWeight),
-    [targetWeight, barbellWeight]
+    () => calculatePlatesPerSide(localWeight, localBarbell),
+    [localWeight, localBarbell]
   );
 
   const orbitRef = useRef({
@@ -288,9 +312,24 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
   });
 
   const isPlayingRef = useRef(isPlaying);
+  const playbackSpeedRef = useRef<number>(playbackSpeed);
+
+  useEffect(() => {
+    playbackSpeedRef.current = playbackSpeed;
+  }, [playbackSpeed]);
   const showHeatmapRef = useRef(showHeatmap);
   const showBarPathRef = useRef(showBarPath);
+  const cameraPresetRef = useRef(cameraPreset);
+  const highlightedPlateIdxRef = useRef<number | null>(highlightedPlateIdx);
   const lastPhaseRef = useRef<LiftPhaseLabel>('Опускание');
+
+  useEffect(() => {
+    cameraPresetRef.current = cameraPreset;
+  }, [cameraPreset]);
+
+  useEffect(() => {
+    highlightedPlateIdxRef.current = highlightedPlateIdx;
+  }, [highlightedPlateIdx]);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -305,7 +344,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
   }, [showBarPath]);
 
   useEffect(() => {
-    if (cameraPreset === 'quarter') {
+    if (cameraPreset === 'macro') {
+      orbitRef.current.targetRotY = 0.42;
+      orbitRef.current.targetRotX = 0.14;
+    } else if (cameraPreset === 'quarter') {
       orbitRef.current.targetRotY = activeStation === 'bench' ? 0.68 : 0.56;
       orbitRef.current.targetRotX = 0.24;
     } else if (cameraPreset === 'side') {
@@ -327,6 +369,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       renderer = new THREE.WebGLRenderer({
         antialias: true,
         alpha: true,
+        stencil: false,
         powerPreference: 'high-performance',
       });
     } catch {
@@ -342,12 +385,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     renderer.toneMappingExposure = 1.15;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.innerHTML = '';
+    container.replaceChildren();
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090a0c);
-    scene.fog = new THREE.FogExp2(0x090a0c, 0.115);
+    scene.background = new THREE.Color(0x07080a);
+    scene.fog = new THREE.FogExp2(0x07080a, 0.085);
 
     // Realistic IBL metallic reflections via RoomEnvironment
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -392,11 +435,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     topSpot.target.position.set(0, 0.3, 0);
     scene.add(topSpot, topSpot.target);
 
-    const rimLight = new THREE.DirectionalLight(0xc8f550, 1.25);
+    const rimLight = new THREE.DirectionalLight(0xc8f550, 0.95);
     rimLight.position.set(-4.8, 3.8, -4.2);
     scene.add(rimLight);
 
-    const coolFill = new THREE.DirectionalLight(0x94a3b8, 0.55);
+    const coolFill = new THREE.DirectionalLight(0xe2e8f0, 0.72);
     coolFill.position.set(3.2, 1.6, -3.2);
     scene.add(coolFill);
 
@@ -420,8 +463,24 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     createdTextures.push(knurlTex, oakTex, rubberTex, studioFloorTex);
 
     // PBR Materials
-    const chromeMat = addMat(new THREE.MeshStandardMaterial({ color: 0xf4f6f8, metalness: 0.96, roughness: 0.12 }));
-    const brushedSteelMat = addMat(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.26 }));
+    const chromeMat = addMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf8fafc,
+        metalness: 0.97,
+        roughness: 0.11,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.08,
+      })
+    );
+    const brushedSteelMat = addMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xd4dce6,
+        metalness: 0.91,
+        roughness: 0.23,
+        clearcoat: 0.4,
+        clearcoatRoughness: 0.2,
+      })
+    );
     const knurledSteelMat = addMat(
       new THREE.MeshStandardMaterial({
         color: 0x9ca3af,
@@ -435,19 +494,19 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     const frameAccentMat = addMat(new THREE.MeshStandardMaterial({ color: 0x111318, metalness: 0.72, roughness: 0.38 }));
     const leatherMat = addMat(new THREE.MeshStandardMaterial({ color: 0x12141a, metalness: 0.06, roughness: 0.74 }));
     const rubberMat = addMat(new THREE.MeshStandardMaterial({ map: rubberTex, metalness: 0.05, roughness: 0.9 }));
-    const oakMat = addMat(new THREE.MeshStandardMaterial({ map: oakTex, metalness: 0.04, roughness: 0.58 }));
+    const oakMat = addMat(new THREE.MeshStandardMaterial({ color: 0x16181e, metalness: 0.18, roughness: 0.72 }));
     const neonTrimMat = addMat(
-      new THREE.MeshStandardMaterial({ color: 0xc8f550, emissive: 0x65a30d, emissiveIntensity: 0.32, roughness: 0.28, metalness: 0.2 })
+      new THREE.MeshStandardMaterial({ color: 0x3f4451, emissive: 0x1e222b, emissiveIntensity: 0.15, roughness: 0.35, metalness: 0.65 })
     );
 
     // Premium Satin Dark Titanium Mannequin Materials (MeshPhysicalMaterial + Clearcoat)
     const suitMat = addMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x252830,
-        metalness: 0.52,
-        roughness: 0.36,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.28,
+        color: 0x2c313d,
+        metalness: 0.68,
+        roughness: 0.26,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.18,
       })
     );
     const shortsMat = addMat(
@@ -461,7 +520,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     );
     const skinMat = addMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x3b3f4c,
+        color: 0x525868,
         metalness: 0.58,
         roughness: 0.3,
         clearcoat: 0.5,
@@ -696,6 +755,53 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       };
     }
 
+    // Calibrated Studio Floor Grid (Architectural Telemetry Reference)
+    const floorGrid = new THREE.GridHelper(9.6, 24, 0x262b36, 0x151820);
+    floorGrid.position.y = 0.002;
+    if (Array.isArray(floorGrid.material)) {
+      floorGrid.material.forEach((m) => {
+        m.transparent = true;
+        m.opacity = 0.32;
+        addMat(m);
+      });
+    } else {
+      floorGrid.material.transparent = true;
+      floorGrid.material.opacity = 0.32;
+      addMat(floorGrid.material);
+    }
+    world.add(floorGrid);
+
+    // Keynote Studio Concentric Pedestal Rings
+    const outerStageRing = new THREE.Mesh(
+      addGeo(new THREE.RingGeometry(1.78, 1.805, 72)),
+      addMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.12,
+          side: THREE.DoubleSide,
+        })
+      )
+    );
+    outerStageRing.rotation.x = -Math.PI / 2;
+    outerStageRing.position.y = 0.004;
+    world.add(outerStageRing);
+
+    const innerStageRing = new THREE.Mesh(
+      addGeo(new THREE.RingGeometry(1.62, 1.635, 72)),
+      addMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xc8f550,
+          transparent: true,
+          opacity: 0.22,
+          side: THREE.DoubleSide,
+        })
+      )
+    );
+    innerStageRing.rotation.x = -Math.PI / 2;
+    innerStageRing.position.y = 0.005;
+    world.add(innerStageRing);
+
     // ================= 3D BAR PATH TRAJECTORY TRAIL (VOLT LIME) =================
     const BAR_PATH_POINTS = 56;
     const barPathPositions = new Float32Array(BAR_PATH_POINTS * 3);
@@ -864,17 +970,21 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     torso.position.y = 0.08;
     pelvis.add(torso);
 
-    const absMesh = new THREE.Mesh(addGeo(new THREE.CylinderGeometry(0.155, 0.138, 0.22, 24)), suitMat);
-    absMesh.scale.set(1.08, 1, 0.72);
-    absMesh.position.y = 0.11;
-    absMesh.castShadow = true;
-    torso.add(absMesh);
-
-    const upperChestMesh = new THREE.Mesh(addGeo(new THREE.CylinderGeometry(0.195, 0.158, 0.28, 26)), suitMat);
-    upperChestMesh.scale.set(1.12, 1, 0.68);
-    upperChestMesh.position.y = 0.34;
-    upperChestMesh.castShadow = true;
-    torso.add(upperChestMesh);
+    // Continuous V-Tapered Sculpted Athletic Torso (LatheGeometry: waist -> obliques -> lats -> chest)
+    const torsoProfile = [
+      new THREE.Vector2(0.128, 0.0),
+      new THREE.Vector2(0.142, 0.08),
+      new THREE.Vector2(0.152, 0.18),
+      new THREE.Vector2(0.178, 0.30),
+      new THREE.Vector2(0.204, 0.41),
+      new THREE.Vector2(0.188, 0.475),
+      new THREE.Vector2(0.085, 0.505),
+    ];
+    const sculptedTorsoGeo = addGeo(new THREE.LatheGeometry(torsoProfile, 28));
+    const sculptedTorso = new THREE.Mesh(sculptedTorsoGeo, suitMat);
+    sculptedTorso.scale.set(1.12, 1.0, 0.68);
+    sculptedTorso.castShadow = true;
+    torso.add(sculptedTorso);
 
     // Trapezius / Upper Back Slope
     const trapsMesh = new THREE.Mesh(addGeo(new THREE.SphereGeometry(0.165, 22, 16)), suitMat);
@@ -916,8 +1026,17 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
 
     const headGroup = new THREE.Group();
     headGroup.position.y = 0.655;
-    const cranium = new THREE.Mesh(addGeo(new THREE.SphereGeometry(0.106, 24, 24)), skinMat);
-    cranium.scale.set(0.92, 1.12, 0.98);
+    const headProfile = [
+      new THREE.Vector2(0.025, -0.108),
+      new THREE.Vector2(0.068, -0.072),
+      new THREE.Vector2(0.094, -0.015),
+      new THREE.Vector2(0.104, 0.045),
+      new THREE.Vector2(0.092, 0.096),
+      new THREE.Vector2(0.045, 0.122),
+      new THREE.Vector2(0.0, 0.128),
+    ];
+    const cranium = new THREE.Mesh(addGeo(new THREE.LatheGeometry(headProfile, 24)), skinMat);
+    cranium.scale.set(0.92, 1.0, 1.02);
     cranium.castShadow = true;
     headGroup.add(cranium);
 
@@ -1056,7 +1175,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         lastTime = performance.now();
       }
     });
-    const loadRatio = Math.max(0, Math.min(1, (targetWeight - 60) / 140)); // 0 at <=60kg, 1 at >=200kg
+    const loadRatio = Math.max(0, Math.min(1, (localWeight - 60) / 140)); // 0 at <=60kg, 1 at >=200kg
 
     const setHeat = (mat: THREE.MeshStandardMaterial, intensity: number) => {
       const active = showHeatmapRef.current ? intensity : 0;
@@ -1073,8 +1192,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       lastTime = now;
 
       if (isPlayingRef.current) {
-        cycleSec += dt;
-        mixer?.update(dt);
+        const scaledDt = dt * playbackSpeedRef.current;
+        cycleSec += scaledDt;
+        mixer?.update(scaledDt);
       }
 
       const { rep, effort, stickingPoint, phaseLabel: curPhase } = evaluateFourPhaseRep(cycleSec);
@@ -1262,6 +1382,27 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         (barPathGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
       }
 
+      // Studio Framing: 'macro' zooms in tightly onto the barbell & athlete's lift mechanics, 'quarter' shows full lift
+      const isMacro = cameraPresetRef.current === 'macro';
+      athlete.visible = !glbModel;
+      const targetCamZ = isMacro ? 3.25 : 4.85;
+      const targetCamY = isMacro ? barbell.position.y + 0.45 : 1.54;
+      const targetLookY = isMacro ? barbell.position.y * 0.65 + 0.25 : 0.86;
+      camera.position.z += (targetCamZ - camera.position.z) * 0.1;
+      camera.position.y += (targetCamY - camera.position.y) * 0.1;
+      camera.lookAt(0, targetLookY, 0);
+
+      // Highlight selected plate pair from 2D interactive sleeve diagram
+      const hiIdx = highlightedPlateIdxRef.current;
+      for (let pi = 0; pi < animatedPlates.length; pi++) {
+        const ap = animatedPlates[pi];
+        const targetScale = hiIdx === pi ? 1.075 : 1.0;
+        const curS = ap.rightP.scale.y;
+        const nextS = curS + (targetScale - curS) * 0.16;
+        ap.rightP.scale.set(1, nextS, nextS);
+        ap.leftP.scale.set(1, nextS, nextS);
+      }
+
       const st = orbitRef.current;
       st.rotY += (st.targetRotY - st.rotY) * 0.12;
       st.rotX += (st.targetRotX - st.rotX) * 0.12;
@@ -1302,7 +1443,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       composer?.dispose();
       renderer.dispose();
     };
-  }, [activeStation, plates, targetWeight]);
+  }, [activeStation, plates, localWeight, assemblyTick]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     orbitRef.current.isDragging = true;
@@ -1329,53 +1470,114 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     { id: 'squat', label: 'Присед' },
     { id: 'deadlift', label: 'Становая' },
   ];
+  const activeStationIdx = Math.max(0, stationLabels.findIndex((s) => s.id === activeStation));
+
+  const getPlateHeightPx = (w: number): number => {
+    if (w >= 25) return 38;
+    if (w >= 20) return 35;
+    if (w >= 15) return 31;
+    if (w >= 10) return 27;
+    if (w >= 5) return 22;
+    return 18;
+  };
 
   return (
-    <div className="slate-card slate-card-active rounded-2xl p-4 relative overflow-hidden select-none">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-2 mb-2.5">
+    <div
+      className={
+        embedded
+          ? 'relative select-none space-y-3'
+          : 'slate-card slate-card-active rounded-[20px] p-4 relative overflow-hidden select-none space-y-3'
+      }
+    >
+      {/* Clean Telemetry Header (Zero Duplicate Title when Embedded in BottomSheet) */}
+      <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-sky-300 font-semibold">
-            <span className="w-1.5 h-1.5 rounded-full bg-sky-400 " />
-            3D-сборка штанги
-          </div>
-          <div className="text-sm font-semibold text-slate-50 mt-0.5 leading-snug truncate">{title}</div>
+          {!embedded && (
+            <div className="text-xs font-medium luma-muted truncate mb-0.5">{title}</div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              NativeiOSBridge.haptic('medium', hapticsEnabled);
+              setAssemblyTick((t) => t + 1);
+            }}
+            title="Нажми, чтобы повторить сборку блинов"
+            className="flex items-baseline gap-1.5 text-left active:scale-95 transition-transform"
+          >
+            <span className="font-mono tabular text-[28px] font-bold tracking-[-0.035em] luma-title leading-none">
+              <AnimatedNumber value={localWeight} />
+            </span>
+            <span className="text-xs font-medium luma-muted">кг</span>
+            <span className="text-[11px] font-mono tabular luma-muted ml-1">
+              (+<AnimatedNumber value={perSideKg} /> / ст.)
+            </span>
+          </button>
         </div>
-        <div className="text-right shrink-0">
-          <div className="font-mono tabular text-2xl font-extrabold text-sky-300 tracking-tight">
-            <AnimatedNumber value={targetWeight} /> <span className="text-xs font-medium text-slate-400">кг</span>
-          </div>
-          <div className="font-mono tabular text-[11px] text-emerald-300/90">
-            +<AnimatedNumber value={perSideKg} /> кг / сторона
-          </div>
+
+        {/* Live Weight Quick Adjust (-2.5 / +2.5 kg) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              NativeiOSBridge.haptic('light', hapticsEnabled);
+              setLocalWeight((w) => Math.max(localBarbell, Number((w - 2.5).toFixed(1))));
+              setHighlightedPlateIdx(null);
+            }}
+            aria-label="Убавить 2.5 кг"
+            className="h-8 px-2.5 rounded-xl luma-surface-tile font-mono text-xs font-semibold active:scale-90 transition-transform"
+          >
+            −2.5
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              NativeiOSBridge.haptic('light', hapticsEnabled);
+              setLocalWeight((w) => Math.min(400, Number((w + 2.5).toFixed(1))));
+              setHighlightedPlateIdx(null);
+            }}
+            aria-label="Добавить 2.5 кг"
+            className="h-8 px-2.5 rounded-xl luma-surface-tile font-mono text-xs font-semibold active:scale-90 transition-transform"
+          >
+            +2.5
+          </button>
         </div>
       </div>
 
-      {/* Exercise Station Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 mb-2.5">
-        {stationLabels.map((st) => {
-          const isAct = activeStation === st.id;
-          return (
-            <button
-              key={st.id}
-              onClick={() => {
-                NativeiOSBridge.haptic('medium', hapticsEnabled);
-                NativeiOSBridge.playPlateClank(soundEnabled, st.id === 'deadlift' ? 0.85 : 1.05);
-                setActiveStation(st.id);
-              }}
-              className={`py-1.5 rounded-xl font-mono text-[11px] font-bold transition-all active:scale-95 ${
-                isAct
-                  ? 'bg-sky-400 text-slate-950 shadow-md shadow-sky-400/20'
-                  : 'slate-well text-slate-400 hover:text-slate-100'
-              }`}
-            >
-              {st.label}
-            </button>
-          );
-        })}
+      {/* Unified iOS Segmented Control (Жим / Присед / Становая) */}
+      <div className="slate-well rounded-xl p-1">
+        <div className="relative grid grid-cols-3">
+          <div
+            style={{
+              width: '33.3333%',
+              transform: `translate3d(${activeStationIdx * 100}%, 0, 0)`,
+            }}
+            className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
+          >
+            <div className="w-full h-full rounded-lg luma-primary-btn shadow-sm" />
+          </div>
+          {stationLabels.map((st) => {
+            const isAct = activeStation === st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('medium', hapticsEnabled);
+                  NativeiOSBridge.playPlateClank(soundEnabled, st.id === 'deadlift' ? 0.85 : 1.05);
+                  setActiveStation(st.id);
+                }}
+                className={`relative z-10 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  isAct ? 'text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
+                }`}
+              >
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Interactive 3D Viewport */}
+      {/* Studio 3D Viewport */}
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -1383,20 +1585,21 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         onPointerLeave={handlePointerUp}
         className={`relative ${
           compact ? 'h-56' : 'h-64'
-        } slate-well rounded-2xl overflow-hidden cursor-grab active:cursor-grabbing touch-none`}
+        } rounded-2xl overflow-hidden bg-[#07080a] border border-white/[0.07] cursor-grab active:cursor-grabbing touch-none`}
       >
         {webglReady ? (
           <div ref={mountRef} className="w-full h-full" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-xs text-slate-400 font-mono">
-            3D WebGL недоступен · Сборка: {plates.map((p) => p.label).join(' + ') || 'Пустой гриф'}
+          <div className="w-full h-full flex items-center justify-center text-xs luma-muted font-mono">
+            3D WebGL недоступен · {plates.map((p) => p.label).join(' + ') || 'Пустой гриф'}
           </div>
         )}
 
-        {/* Camera Presets */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1 bg-slate-950/75 backdrop-blur-md border border-slate-400/15 rounded-xl p-1">
+        {/* Frosted Camera Preset Bar (Макро / 3D / Сбоку / Спереди) */}
+        <div className="absolute top-2.5 left-2.5 flex items-center gap-0.5 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
           {(
             [
+              { id: 'macro', label: 'Макро' },
               { id: 'quarter', label: '3D' },
               { id: 'side', label: 'Сбоку' },
               { id: 'front', label: 'Спереди' },
@@ -1404,13 +1607,16 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           ).map((cam) => (
             <button
               key={cam.id}
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setCameraPreset(cam.id);
               }}
-              className={`px-2 py-0.5 rounded-lg font-mono text-[10px] font-semibold transition-colors ${
-                cameraPreset === cam.id ? 'bg-sky-400 text-slate-950' : 'text-slate-400 hover:text-white'
+              className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors ${
+                cameraPreset === cam.id
+                  ? 'bg-white text-[#0b0d11]'
+                  : 'text-white/60 hover:text-white'
               }`}
             >
               {cam.label}
@@ -1418,74 +1624,157 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           ))}
         </div>
 
-        {/* Live 4-Phase Tempo Indicator Pill */}
-        <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-slate-950/80 backdrop-blur-md border border-slate-400/15 font-mono text-[10px] font-bold text-amber-300 pointer-events-none">
-          {phaseLabel}
+        {/* Phase & Whip Telemetry Pill */}
+        <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/12 font-mono tabular text-[10px] font-semibold text-[#c8f550] flex items-center gap-1.5 pointer-events-none">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#c8f550]" />
+          <span>{phaseLabel}</span>
+          <span className="text-white/35">·</span>
+          <span className="text-white/75">{Math.round(localWeight)}kg</span>
         </div>
 
-        {/* Bar Path + Heatmap + Play/Pause Controls */}
-        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
+        {/* Clean Frosted Bottom HUD Controls */}
+        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+          {cameraPreset !== 'macro' && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setShowBarPath((v) => !v);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-colors ${
+                  showBarPath ? 'bg-white/15 text-white' : 'text-white/45 hover:text-white/80'
+                }`}
+              >
+                Путь
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setShowHeatmap((v) => !v);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-colors ${
+                  showHeatmap ? 'bg-white/15 text-white' : 'text-white/45 hover:text-white/80'
+                }`}
+              >
+                Мышцы
+              </button>
+            </>
+          )}
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               NativeiOSBridge.haptic('light', hapticsEnabled);
-              setShowBarPath((v) => !v);
+              setPlaybackSpeed((s) => (s === 1 ? 0.5 : s === 0.5 ? 1.5 : 1));
             }}
-            className={`px-2.5 py-1 rounded-xl border font-mono text-[10px] font-bold active:scale-90 transition-all ${
-              showBarPath
-                ? 'bg-sky-400/15 border-sky-400/35 text-sky-300'
-                : 'bg-slate-950/85 border-slate-400/15 text-slate-400'
+            title="Скорость анимации"
+            className={`px-2 py-1 rounded-full font-mono tabular text-[10px] font-semibold transition-colors active:scale-90 ${
+              playbackSpeed !== 1 ? 'bg-[#c8f550] text-[#0b0d11]' : 'text-white/70 hover:text-white'
             }`}
           >
-            Путь
+            {playbackSpeed}×
           </button>
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              setShowHeatmap((v) => !v);
-            }}
-            className={`px-2.5 py-1 rounded-xl border font-mono text-[10px] font-bold active:scale-90 transition-all ${
-              showHeatmap
-                ? 'bg-sky-400/15 border-sky-400/35 text-sky-300'
-                : 'bg-slate-950/85 border-slate-400/15 text-slate-400'
-            }`}
-          >
-            Мышцы
-          </button>
-          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setIsPlaying((p) => !p);
             }}
-            className="px-2.5 py-1 rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-sky-400/30 font-mono text-[10px] font-bold text-sky-300 active:scale-90 transition-transform"
+            aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+            className="w-7 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white text-[10px] flex items-center justify-center active:scale-90 transition-transform"
           >
-            {isPlaying ? '⏸' : '▶'}
+            {isPlaying ? '❚❚' : '▶'}
           </button>
         </div>
 
-        <div className="absolute bottom-2.5 left-3 text-[10px] font-mono text-slate-500 pointer-events-none">
-          Крути 360°
+        <div className="absolute bottom-3 left-3 text-[10px] font-mono text-white/35 pointer-events-none">
+          360°
         </div>
       </div>
 
-      {/* Bottom Plate Breakdown Strip */}
-      <div className="flex items-center justify-between pt-2.5 text-xs gap-2">
-        <span className="text-slate-400 shrink-0">Блины на сторону:</span>
-        <div className="flex items-center gap-1 flex-wrap justify-end">
-          {plates.length === 0 ? (
-            <span className="font-mono text-slate-300">Только гриф ({barbellWeight} кг)</span>
-          ) : (
-            plates.map((p, idx) => (
-              <span
-                key={`${p.weight}-${idx}`}
-                style={{ borderColor: p.color }}
-                className="px-2 py-0.5 rounded-md bg-slate-950/90 border font-mono tabular text-[11px] font-bold text-slate-100"
+      {/* Interactive Proportional 2D-to-3D Barbell Sleeve Diagram + Barbell Weight Selector */}
+      <div className="slate-well rounded-2xl p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium luma-muted">
+            Блины на сторону (нажми для подсветки)
+          </span>
+          <div className="flex items-center gap-1">
+            {[20, 15, 10].map((bw) => (
+              <button
+                key={bw}
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setLocalBarbell(bw);
+                  setLocalWeight((w) => Math.max(bw, w));
+                  setHighlightedPlateIdx(null);
+                }}
+                className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold transition-colors ${
+                  localBarbell === bw
+                    ? 'luma-primary-btn'
+                    : 'bg-white/[0.05] luma-muted hover:opacity-100'
+                }`}
               >
-                {p.label}
+                {bw} кг
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Visual Sleeve Bar with Proportional Competition Plates */}
+        <div className="relative h-12 flex items-center px-2">
+          {/* Brushed Steel Bar & Sleeve */}
+          <div className="w-8 h-1.5 rounded-l-full bg-white/25 shrink-0" />
+          <div className="w-2 h-4 rounded-sm bg-white/40 shrink-0 mr-1" />
+
+          {plates.length === 0 ? (
+            <div className="flex-1 flex items-center gap-2">
+              <div className="h-2.5 flex-1 rounded-r-full bg-white/15" />
+              <span className="font-mono text-[11px] luma-muted shrink-0">
+                Пустой гриф ({localBarbell} кг)
               </span>
-            ))
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 flex-1 overflow-x-auto no-scrollbar">
+              {plates.map((p, idx) => {
+                const isSelected = highlightedPlateIdx === idx;
+                const hPx = getPlateHeightPx(p.weight);
+                return (
+                  <button
+                    key={`${p.weight}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', hapticsEnabled);
+                      setHighlightedPlateIdx(isSelected ? null : idx);
+                      if (!isSelected) {
+                        orbitRef.current.targetRotY = 0.36;
+                      }
+                    }}
+                    style={{
+                      height: `${hPx}px`,
+                      backgroundColor: p.color,
+                    }}
+                    className={`min-w-[26px] px-1.5 rounded-[5px] flex items-center justify-center font-mono tabular text-[10px] font-bold transition-transform active:scale-95 shrink-0 ${
+                      p.weight === 5 || p.weight === 1.25 ? 'text-[#0b0d11]' : 'text-white'
+                    } ${
+                      isSelected
+                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#111318] scale-105'
+                        : 'opacity-90 hover:opacity-100'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+              {/* Locking Collar & Remaining Sleeve */}
+              <div className="w-2.5 h-5 rounded-sm bg-white/35 shrink-0 ml-0.5" />
+              <div className="h-2 flex-1 min-w-[16px] rounded-r-full bg-white/15" />
+            </div>
           )}
         </div>
       </div>
