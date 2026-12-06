@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
-import { AnimatedNumber } from './AnimatedNumber';
 
 interface SplashScreenProps {
   isReady: boolean;
@@ -104,8 +103,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({
 
       {/* Top-Right Boot Counter (Safe-Area Aware) */}
       <div className="ic-wow-telemetry pointer-events-none absolute top-[max(1.1rem,env(safe-area-inset-top))] right-5 z-20 flex items-center gap-2 font-mono tabular text-[10px] tracking-[0.14em] uppercase">
-        <span className="inline-flex items-baseline font-semibold opacity-90 min-w-[34px] justify-end">
-          <AnimatedNumber value={bootPct} />
+        <span className="inline-flex items-baseline text-[11px] font-semibold opacity-85 min-w-[36px] justify-end">
+          {bootPct}
           <span className="opacity-55 ml-0.5">%</span>
         </span>
       </div>
