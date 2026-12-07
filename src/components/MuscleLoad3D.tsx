@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { MuscleGroupId } from '../types';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { CheckIcon } from './Icons';
+import { loadAthleteSculpture, resetSculptureCache } from '../utils/athleteSculptureLoader';
 
 interface MuscleLoad3DProps {
   todayLoad: Partial<Record<MuscleGroupId, number>>;
@@ -61,107 +62,6 @@ const BACK_PILLS: MusclePillItem[] = [
 ];
 
 const ALL_PILLS: MusclePillItem[] = [...FRONT_PILLS, ...BACK_PILLS];
-
-interface DecodedSculpture {
-  positions: Float32Array;
-  normals: Float32Array;
-  muscles: Uint8Array;
-  ao: Float32Array;
-  indices: Uint16Array;
-  numVerts: number;
-}
-
-// Module-level cache so tab switches never re-fetch or re-decode the sculpture
-let cachedSculpturePromise: Promise<DecodedSculpture> | null = null;
-
-async function fetchSculptureBuffer(): Promise<ArrayBuffer> {
-  const baseUrl = import.meta.env.BASE_URL || '/';
-  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-  const candidates = [
-    `${normalizedBase}models/athlete-sculpture.bin?v=3`,
-    '/models/athlete-sculpture.bin?v=3',
-    './models/athlete-sculpture.bin',
-  ];
-
-  let lastErr: unknown = new Error('Model fetch failed');
-  for (const url of candidates) {
-    try {
-      const res = await fetch(url, { cache: 'default' });
-      if (!res.ok) {
-        lastErr = new Error(`HTTP ${res.status}`);
-        continue;
-      }
-      const buf = await res.arrayBuffer();
-      if (buf.byteLength >= 16) {
-        const magic = new Uint32Array(buf, 0, 1)[0];
-        if (magic === 0x49433344) return buf;
-      }
-      lastErr = new Error('Invalid binary header');
-    } catch (e) {
-      lastErr = e;
-    }
-  }
-  throw lastErr;
-}
-
-function loadAthleteSculpture(): Promise<DecodedSculpture> {
-  if (cachedSculpturePromise) return cachedSculpturePromise;
-
-  cachedSculpturePromise = fetchSculptureBuffer()
-    .then((buf) => {
-      const header = new Uint32Array(buf, 0, 4);
-      if (header[0] !== 0x49433344) throw new Error('Invalid sculpture binary');
-      const numVerts = header[1];
-      const numFaces = header[2];
-      const flags = header[3];
-
-      let offset = 16;
-      const posQ = new Int16Array(buf, offset, numVerts * 3);
-      offset += numVerts * 3 * 2;
-      const nrmQ = new Int8Array(buf, offset, numVerts * 3);
-      offset += numVerts * 3;
-      const muscles = new Uint8Array(buf, offset, numVerts * 4);
-      offset += numVerts * 4;
-      const ao = new Float32Array(numVerts);
-      if ((flags & 1) !== 0) {
-        const aoBytes = new Uint8Array(buf, offset, numVerts);
-        offset += numVerts;
-        for (let i = 0; i < numVerts; i++) {
-          ao[i] = (aoBytes[i] / 255) * 1.1;
-        }
-      } else {
-        ao.fill(1.0);
-      }
-      const indices = new Uint16Array(buf, offset, numFaces * 3);
-
-      const positions = new Float32Array(numVerts * 3);
-      const posScale = 1.2 / 32767;
-      for (let i = 0; i < posQ.length; i++) {
-        positions[i] = posQ[i] * posScale;
-      }
-
-      const normals = new Float32Array(numVerts * 3);
-      const nrmScale = 1 / 127;
-      for (let i = 0; i < nrmQ.length; i++) {
-        normals[i] = nrmQ[i] * nrmScale;
-      }
-
-      return {
-        positions,
-        normals,
-        muscles: new Uint8Array(muscles),
-        ao,
-        indices: new Uint16Array(indices),
-        numVerts,
-      };
-    })
-    .catch((err) => {
-      cachedSculpturePromise = null;
-      throw err;
-    });
-
-  return cachedSculpturePromise;
-}
 
 function getGroupLoad(
   load: Partial<Record<MuscleGroupId, number>>,
@@ -344,7 +244,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     camera.lookAt(0, -0.02, 0);
 
     // Museum-grade 3-point + anatomical rim lighting
-    const hemi = new THREE.HemisphereLight(0xe4ecfa, 0x10131a, 0.9);
+    const isLightStudio = document.documentElement.getAttribute('data-theme') === 'luma-light';
+    const hemi = new THREE.HemisphereLight(isLightStudio ? 0xffffff : 0xe4ecfa, isLightStudio ? 0xd4d4d0 : 0x10131a, isLightStudio ? 1.35 : 0.92);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xffffff, 2.05);
@@ -355,7 +256,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     fillLight.position.set(-2.9, 1.5, 2.4);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xc8f550, 1.15);
+    const rimLight = new THREE.DirectionalLight(isLightStudio ? 0xe54826 : 0xc8f550, isLightStudio ? 0.72 : 1.15);
     rimLight.position.set(-1.8, 2.4, -3.4);
     scene.add(rimLight);
 
@@ -796,7 +697,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 setPeriod(tab.id);
               }}
               className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${
-                period === tab.id ? 'luma-primary-btn font-semibold' : 'luma-muted'
+                period === tab.id ? 'ic-mono-pill-active luma-title font-semibold' : 'luma-muted'
               }`}
             >
               {tab.label}
@@ -820,7 +721,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               type="button"
               onClick={() => handleSwitchSide(s.id)}
               className={`py-2 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] ${
-                active ? 'luma-primary-btn shadow-sm' : 'luma-muted hover:opacity-100'
+                active ? 'ic-mono-pill-active luma-title' : 'luma-muted hover:opacity-100'
               }`}
             >
               {s.label}
@@ -881,10 +782,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         </div>
 
         {/* Right: Unified Seamless 3D Human Sculpture */}
-        <div className="ic-studio-stage relative h-[330px] sm:h-[360px] rounded-2xl overflow-hidden">
+        <div className="ic-zero-box-3d relative h-[330px] sm:h-[360px] rounded-2xl overflow-hidden">
           <div
             ref={canvasHostRef}
-            className="w-full h-full cursor-grab active:cursor-grabbing select-none"
+            className="w-full h-full cursor-grab active:cursor-grabbing select-none touch-none"
           />
 
           {status === 'loading' && (
@@ -910,7 +811,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => {
-                  cachedSculpturePromise = null;
+                  resetSculptureCache();
                   setStatus('loading');
                   setRetryTick((t) => t + 1);
                 }}

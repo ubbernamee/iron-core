@@ -79,6 +79,21 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
   showToast,
 }) => {
   const [subTab, setSubTab] = useState<CoopSubTab>('live');
+  const [weeklyDuelGoal, setWeeklyDuelGoal] = useState<number>(20000);
+
+  const weeklyStats = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 7);
+    const weekSessions = workoutSessions.filter((s) => {
+      const d = new Date(s.date);
+      return !Number.isNaN(d.getTime()) && d >= cutoff;
+    });
+    const tonnage = Math.round(
+      weekSessions.reduce((sum, s) => sum + (s.tonnageKg || 0), 0) + dayTonnage
+    );
+    const sessionsCount = weekSessions.length + (dayTonnage > 0 ? 1 : 0);
+    return { tonnage, sessionsCount };
+  }, [workoutSessions, dayTonnage]);
   const [cloudLinkEmail, setCloudLinkEmail] = useState('');
   const [cloudLinkLoading, setCloudLinkLoading] = useState(false);
 
@@ -282,6 +297,66 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
           <div className="space-y-3.5">
             {/* Monthly Goals */}
             <div className="ic-grouped-section p-3.5 space-y-3">
+              {/* Weekly Duel Card */}
+              <div className="pb-3 mb-2 border-b border-current/10 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold luma-title">Недельная дуэль</div>
+                    <div className="text-[10px] luma-muted">
+                      Твой темп за 7 дней · {weeklyStats.sessionsCount} трен.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const codeText = `IRON CORE Дуэль недели (${weeklyDuelGoal} кг) · Комната: ${coopRoomCode || 'iron-duel'} · Мой результат: ${weeklyStats.tonnage} кг`;
+                      void navigator.clipboard?.writeText(codeText).catch(() => {});
+                      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                      showToast('Приглашение в дуэль скопировано', 2200);
+                    }}
+                    className="px-2.5 py-1 rounded-full luma-primary-btn text-[10px] font-semibold active:scale-95"
+                  >
+                    Вызвать друга
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {[15000, 20000, 30000].map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setWeeklyDuelGoal(g);
+                      }}
+                      className={`flex-1 py-1 rounded-lg font-mono text-[10px] font-semibold ${
+                        weeklyDuelGoal === g ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                      }`}
+                    >
+                      {(g / 1000).toFixed(0)}т
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-baseline justify-between text-[11px]">
+                    <span className="luma-muted">Недельный тоннаж</span>
+                    <span className="font-mono tabular luma-title font-semibold">
+                      <AnimatedNumber value={weeklyStats.tonnage} /> / {weeklyDuelGoal} кг
+                    </span>
+                  </div>
+                  <div className="ic-telemetry-track w-full">
+                    <div
+                      style={{
+                        width: `${Math.min(100, Math.round((weeklyStats.tonnage / weeklyDuelGoal) * 100))}%`,
+                        backgroundColor: '#c8f550',
+                      }}
+                      className="ic-bar-spring h-full rounded-full"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold luma-title">Челленджи месяца</span>
                 <span className="font-mono tabular text-[10px] luma-muted">

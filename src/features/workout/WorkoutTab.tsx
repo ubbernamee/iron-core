@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
+import { ExerciseHistorySheet } from '../../components/ExerciseHistorySheet';
 import { PendingSetInfo } from '../../components/DynamicIslandBar';
 import type { HudTelemetryTarget } from '../../components/HudVideoRecorder';
 import {
@@ -21,8 +22,7 @@ import {
   VideoIcon,
 } from '../../components/Icons';
 import { NativeiOSBridge } from '../../engine/iosBridge';
-import { calculatePlatesPerSide } from '../../engine/math';
-import { ExerciseId, IOSSettings, MorningCheckIn, SeasonPhase, SetBlock, SetTag, TrainingProgram, WorkoutDay, WorkoutWeek } from '../../types';
+import { ExerciseId, IOSSettings, MorningCheckIn, SeasonPhase, SetBlock, SetTag, TrainingProgram, WorkoutDay, WorkoutSessionRecord, WorkoutWeek } from '../../types';
 import {
   FREESTYLE_QUICK_EXERCISES,
   type BlockOverride,
@@ -155,6 +155,7 @@ export interface WorkoutTabProps {
   onUpdateEquipmentNote: (exName: string, note: string) => void;
   progressionStreaks: Record<string, number>;
   onApplyAutoProgression: (exName: string, exId: ExerciseId | null) => void;
+  workoutSessions?: WorkoutSessionRecord[];
 }
 
 interface SwipeableSetRowProps {
@@ -353,7 +354,9 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
   onUpdateEquipmentNote,
   progressionStreaks = {},
   onApplyAutoProgression,
+  workoutSessions = [],
 }) => {
+  const [historyExerciseName, setHistoryExerciseName] = useState<string | null>(null);
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [draftSleep, setDraftSleep] = useState<number>(morningCheckIn?.sleepHours ?? 7.5);
   const [draftEnergy, setDraftEnergy] = useState<number>(morningCheckIn?.energy ?? 4);
@@ -950,9 +953,18 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                               />
                             ) : (
                               <div className="flex items-baseline gap-2 flex-wrap">
-                                <span className="text-[16px] font-semibold tracking-[-0.02em] luma-title leading-snug">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                    setHistoryExerciseName(item.name);
+                                  }}
+                                  title="Нажми, чтобы открыть историю и рекорд упражнения"
+                                  className="text-left text-[16px] font-semibold tracking-[-0.02em] luma-title leading-snug hover:opacity-80 active:scale-[0.99] transition-all underline decoration-white/15 underline-offset-4"
+                                >
                                   {item.name}
-                                </span>
+                                </button>
                                 {!item.isBase && item.rememberedWeight && (
                                   <span className="px-2 py-0.5 text-[10px] font-mono rounded-full bg-emerald-500/10 text-emerald-400">
                                     прошл. {item.rememberedWeight} кг
@@ -1556,6 +1568,13 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
 
               </div>
             </div>
-          </div>
+                  <ExerciseHistorySheet
+          exerciseName={historyExerciseName}
+          onClose={() => setHistoryExerciseName(null)}
+          workoutSessions={workoutSessions}
+          equipmentNote={historyExerciseName ? equipmentNotes[historyExerciseName] : undefined}
+          hapticsEnabled={iosSettings.hapticsEnabled}
+        />
+      </div>
   );
 });

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
+import { BarcodeScannerSheet } from '../../components/BarcodeScannerSheet';
+import { suggestMacroFinishers } from '../../utils/macroFinisher';
 import {
   CartIcon,
   CheckIcon,
@@ -166,6 +168,8 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
 }) => {
   const [subDir, setSubDir] = useState<'left' | 'right'>('right');
   const [expandedSlot, setExpandedSlot] = useState<MealSlot | null>(null);
+  const [isBarcodeOpen, setIsBarcodeOpen] = useState<boolean>(false);
+  const [showProteinFinisher, setShowProteinFinisher] = useState<boolean>(false);
   const [waterPulseKey, setWaterPulseKey] = useState<number>(0);
   const [showMealPrep, setShowMealPrep] = useState<boolean>(false);
   const [prepDayKey, setPrepDayKey] = useState<string>('Пн');
@@ -522,19 +526,112 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
 
           {/* 2. ПИТАНИЕ (Clean InsetGrouped Rows with Minimal Vector Ring + Monochrome "+") */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between px-1">
+            <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
               <h3 className="text-[15px] font-semibold tracking-[-0.015em] luma-title">Питание</h3>
-              <button
-                type="button"
-                onClick={() => {
-                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  setIsQuickAddMealOpen(true);
-                }}
-                className="text-xs font-medium luma-muted hover:opacity-100 transition-opacity"
-              >
-                + Записать
-              </button>
+              <div className="flex items-center gap-2">
+                {remainProt > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setShowProteinFinisher((v) => !v);
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
+                      showProteinFinisher ? 'luma-primary-btn' : 'bg-[#c8f550]/15 text-[#c8f550]'
+                    }`}
+                  >
+                    Добить белок ({remainProt} г)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setIsBarcodeOpen(true);
+                  }}
+                  className="px-2.5 py-1 rounded-full luma-surface-tile text-[11px] font-medium luma-title active:scale-95"
+                >
+                  Штрихкод
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setIsQuickAddMealOpen(true);
+                  }}
+                  className="text-xs font-medium luma-muted hover:opacity-100 transition-opacity"
+                >
+                  + Записать
+                </button>
+              </div>
             </div>
+
+            {showProteinFinisher && remainProt > 8 && (
+              <div className="slate-card rounded-[20px] p-3.5 space-y-2.5 ic-collapse-in">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold luma-title">
+                      Добить остаток: {remainProt} г белка · {remainKcal} ккал
+                    </div>
+                    <div className="text-[10px] luma-muted">
+                      Подобрано из твоих рецептов и чистых источников белка
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowProteinFinisher(false)}
+                    className="text-xs luma-muted px-2 py-1"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {suggestMacroFinishers(remainProt, remainKcal, mealTemplates).map((opt) => (
+                    <div
+                      key={opt.id}
+                      className="slate-well rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold luma-title truncate">{opt.title}</div>
+                        <div className="font-mono tabular text-[10px] luma-muted">
+                          {opt.kcal} ккал · Б {opt.p} · Ж {opt.f} · У {opt.c}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                          setNutritionLog((prev) => ({
+                            ...prev,
+                            entries: [
+                              ...prev.entries,
+                              {
+                                id: `fin-${Date.now()}`,
+                                uid: Date.now(),
+                                category: 'Перекус',
+                                name: opt.title,
+                                kcal: opt.kcal,
+                                p: opt.p,
+                                f: opt.f,
+                                c: opt.c,
+                                portionNote: opt.subtitle || 'Добор белка',
+                                ingredients: opt.title,
+                                steps: '',
+                              },
+                            ],
+                          }));
+                          setShowProteinFinisher(false);
+                          showToast(`+${opt.p} г белка добавлено в рацион`, 2200);
+                        }}
+                        className="luma-primary-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold shrink-0 active:scale-95"
+                      >
+                        + В рацион
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="slate-card rounded-[20px] divide-y divide-white/[0.06] overflow-hidden">
               {(['Завтрак', 'Обед', 'Ужин', 'Перекус'] as MealSlot[]).map((slot) => {
@@ -1155,6 +1252,33 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
           )}
         </div>
       )}
+      <BarcodeScannerSheet
+        isOpen={isBarcodeOpen}
+        onClose={() => setIsBarcodeOpen(false)}
+        hapticsEnabled={iosSettings.hapticsEnabled}
+        onAddFood={(food) => {
+          setNutritionLog((prev) => ({
+            ...prev,
+            entries: [
+              ...prev.entries,
+              {
+                id: `bc-${Date.now()}`,
+                uid: Date.now(),
+                category: 'Перекус',
+                name: food.name,
+                kcal: food.kcal,
+                p: food.p,
+                f: food.f,
+                c: food.c,
+                portionNote: `${food.grams} г`,
+                ingredients: food.name,
+                steps: '',
+              },
+            ],
+          }));
+          showToast(`Добавлено: ${food.name}`, 2400);
+        }}
+      />
     </div>
   );
 });

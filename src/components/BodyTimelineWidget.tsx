@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { BodyMeasurementEntry, WorkoutSessionRecord } from '../types';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { BottomSheet } from './BottomSheet';
 import { AnimatedNumber } from './AnimatedNumber';
-import { PlusIcon } from './Icons';
 
 interface BodyTimelineWidgetProps {
+  section?: 'all' | 'heatmap' | 'measurements';
   workoutSessions: WorkoutSessionRecord[];
   measurements: BodyMeasurementEntry[];
   setMeasurements: React.Dispatch<React.SetStateAction<BodyMeasurementEntry[]>>;
@@ -22,6 +23,7 @@ const MEASUREMENT_FIELDS: { key: keyof Omit<BodyMeasurementEntry, 'date'>; label
 ];
 
 export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(({
+  section = 'all',
   workoutSessions,
   measurements,
   setMeasurements,
@@ -105,6 +107,7 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
   return (
     <div className="space-y-3.5">
       {/* 1. Activity Heatmap Card */}
+      {(section === 'all' || section === 'heatmap') && (
       <div className="slate-card rounded-[20px] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -163,88 +166,98 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
         </div>
       </div>
 
-      {/* 2. Body Measurements Tracker */}
-      <div className="slate-card rounded-[20px] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold luma-title">Замеры тела</h3>
-            <p className="text-[11px] luma-muted">
-              {latest ? `Обновлено ${latest.date}` : 'Добавь первые объёмы в см'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              setIsAdding((v) => !v);
-            }}
-            className="luma-primary-btn h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1 active:scale-95 transition-transform"
-          >
-            <PlusIcon className="w-3.5 h-3.5" />
-            <span>{isAdding ? 'Отмена' : 'Замер'}</span>
-          </button>
-        </div>
+      )}
 
-        {isAdding && (
-          <div className="slate-well rounded-2xl p-3 space-y-2.5 ic-collapse-in">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {MEASUREMENT_FIELDS.map(({ key, label }) => (
-                <div key={key} className="space-y-1">
-                  <label className="text-[10px] luma-muted block">{label} (см)</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    placeholder={latest?.[key] ? String(latest[key]) : '0'}
-                    value={draft[key] || ''}
-                    onChange={(e) => setDraft((p) => ({ ...p, [key]: e.target.value }))}
-                    className="w-full luma-surface-tile rounded-xl px-2.5 py-1.5 font-mono tabular text-xs font-semibold luma-title focus:outline-none"
-                  />
-                </div>
-              ))}
+      {/* 2. Compact Body Measurements Strip + BottomSheet */}
+      {(section === 'all' || section === 'measurements') && (
+        <div className="slate-card rounded-[20px] p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[13px] font-semibold luma-title">Замеры тела</h3>
+              <div className="text-[10.5px] luma-muted">
+                {latest
+                  ? `Обновлено ${Number.isNaN(new Date(latest.date).getTime()) ? latest.date : new Date(latest.date).toLocaleDateString('ru-RU')}`
+                  : 'Объёмы в см · добавь первый замер'}
+              </div>
             </div>
             <button
               type="button"
-              onClick={handleSaveMeasurement}
-              className="luma-primary-btn w-full h-9 rounded-xl text-xs font-semibold active:scale-[0.98] transition-transform"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', hapticsEnabled);
+                setIsAdding(true);
+              }}
+              className="px-3 py-1.5 rounded-full ic-mono-btn text-[11px] font-semibold active:scale-95 transition-all"
             >
-              Сохранить замеры
+              + Замер
             </button>
           </div>
-        )}
 
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-          {MEASUREMENT_FIELDS.map(({ key, label }) => {
-            const val = latest?.[key];
-            const prevVal = previous?.[key];
-            const delta =
-              val !== undefined && prevVal !== undefined
-                ? Number((val - prevVal).toFixed(1))
-                : null;
-            return (
-              <div
-                key={key}
-                className="min-w-0 overflow-hidden slate-well rounded-xl p-2.5 text-center"
-              >
-                <div className="text-[10px] luma-muted truncate">{label}</div>
-                <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
-                  {val !== undefined ? `${val}` : '—'}
-                </div>
-                {delta !== null && delta !== 0 && (
+          {latest && (
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1 border-t border-current/10">
+              {MEASUREMENT_FIELDS.map(({ key, label }) => {
+                const val = latest[key];
+                if (!val) return null;
+                const prevVal = previous?.[key];
+                const diff = prevVal ? Number((val - prevVal).toFixed(1)) : 0;
+                return (
                   <div
-                    className={`font-mono tabular text-[10px] mt-0.5 ${
-                      (key === 'waist' ? delta < 0 : delta > 0)
-                        ? 'text-[#c8f550]'
-                        : 'luma-muted'
-                    }`}
+                    key={key}
+                    className="slate-well rounded-xl px-2.5 py-1.5 shrink-0 flex items-baseline gap-1.5"
                   >
-                    {delta > 0 ? `+${delta}` : delta}
+                    <span className="text-[10px] luma-muted">{label}</span>
+                    <span className="font-mono tabular text-xs font-semibold luma-title">
+                      {val}
+                    </span>
+                    {diff !== 0 && (
+                      <span
+                        className={`font-mono text-[9.5px] ${
+                          diff > 0 ? 'text-[#c8f550]' : 'text-sky-400'
+                        }`}
+                      >
+                        {diff > 0 ? `+${diff}` : diff}
+                      </span>
+                    )}
                   </div>
-                )}
+                );
+              })}
+            </div>
+          )}
+
+          <BottomSheet
+            isOpen={isAdding}
+            onClose={() => setIsAdding(false)}
+            title="Замеры тела"
+            subtitle="Укажи актуальные объёмы в сантиметрах"
+            hapticsEnabled={hapticsEnabled}
+          >
+            <div className="space-y-3 mt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {MEASUREMENT_FIELDS.map(({ key, label }) => (
+                  <label key={key} className="slate-well rounded-xl px-3 py-2 block">
+                    <span className="block text-[10px] luma-muted">{label} (см)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      inputMode="decimal"
+                      placeholder={latest?.[key] ? String(latest[key]) : '—'}
+                      value={draft[key] || ''}
+                      onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                      className="w-full bg-transparent font-mono text-sm font-semibold luma-title focus:outline-none mt-1"
+                    />
+                  </label>
+                ))}
               </div>
-            );
-          })}
+              <button
+                type="button"
+                onClick={handleSaveMeasurement}
+                className="w-full py-3 rounded-xl luma-primary-btn text-xs font-semibold active:scale-95 transition-transform"
+              >
+                Сохранить замеры
+              </button>
+            </div>
+          </BottomSheet>
         </div>
-      </div>
+      )}
     </div>
   );
 });

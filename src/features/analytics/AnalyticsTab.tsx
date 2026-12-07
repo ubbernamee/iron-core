@@ -4,6 +4,7 @@ import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { PrecisionDial } from '../../components/PrecisionDial';
 import { BodyTimelineWidget } from '../../components/BodyTimelineWidget';
+import { StrengthPassportWidgets } from '../../components/StrengthPassportWidgets';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { calculateE1RM, calculatePlatesPerSide, roundToStep } from '../../engine/math';
 import {
@@ -57,7 +58,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   setSelectedHistoryDate,
   showToast,
 }) => {
-  const [calcSubTab, setCalcSubTab] = useState<'strength' | 'analytics'>('strength');
+  const [calcSubTab, setCalcSubTab] = useState<'strength' | 'body3d' | 'progress'>('strength');
   const [plannerExId, setPlannerExId] = useState<ExerciseId>('bench');
   const [plannerGoalKg, setPlannerGoalKg] = useState<number>(100);
   const [calcExId, setCalcExId] = useState<ExerciseId>('bench');
@@ -82,35 +83,37 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
 
   return (
           <div className="max-w-3xl mx-auto space-y-4 mt-1">
-            {/* iOS Segmented Control: Сила / Аналитика */}
-            <div className="animate-cascade slate-card rounded-2xl p-1.5" style={{ animationDelay: '20ms' }}>
-              <div className="relative grid grid-cols-2">
+            {/* Understated Monochrome 3-Tab Segmented Control: Сила · 3D-тело · Прогресс */}
+            <div className="animate-cascade slate-well rounded-full p-1 border border-white/[0.06]" style={{ animationDelay: '20ms' }}>
+              <div className="relative grid grid-cols-3">
                 <div
                   style={{
-                    width: '50%',
-                    transform: `translateX(${calcSubTab === 'strength' ? 0 : 100}%)`,
+                    width: '33.3333%',
+                    transform: `translate3d(${calcSubTab === 'strength' ? 0 : calcSubTab === 'body3d' ? 100 : 200}%, 0, 0)`,
                   }}
                   className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
                 >
-                  <div className="w-full h-full rounded-xl bg-sky-400 shadow-lg shadow-sky-400/20" />
+                  <div className="w-full h-full rounded-full ic-mono-pill-active" />
                 </div>
                 {(
                   [
-                    { id: 'strength', label: 'Сила и 1ПМ' },
-                    { id: 'analytics', label: 'Аналитика и 3D' },
+                    { id: 'strength', label: 'Сила' },
+                    { id: 'body3d', label: '3D-тело' },
+                    { id: 'progress', label: 'Прогресс' },
                   ] as const
                 ).map((st) => {
                   const active = calcSubTab === st.id;
                   return (
                     <button
                       key={st.id}
+                      type="button"
                       onClick={() => {
                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                         NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                         setCalcSubTab(st.id);
                       }}
-                      className={`relative z-10 py-2 rounded-xl text-xs font-bold transition-colors ${
-                        active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
+                      className={`relative z-10 py-2 rounded-full text-xs font-semibold transition-colors ${
+                        active ? 'luma-title' : 'luma-muted hover:opacity-100'
                       }`}
                     >
                       {st.label}
@@ -368,38 +371,22 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                     </button>
                   </div>
                 </div>
-              </div>
-            ) : (
-              <div key="analytics" className="space-y-4 ic-tab-from-right">
-                {/* Holographic Athlete Pass with iPhone Gyroscope (Lazy) */}
-                <ErrorBoundary moduleName="Карта атлета" compact>
-                  <Suspense fallback={<div className="slate-card rounded-[20px] p-5 space-y-3"><div className="ic-skeleton h-4 w-32 rounded-lg" /><div className="ic-skeleton h-10 w-48 rounded-xl" /><div className="ic-skeleton h-16 w-full rounded-xl" /></div>}>
-                    <AthleteRankCard
-                      athleteName={userProfile.name}
-                      gender={userProfile.gender}
-                      bodyweight={nutritionLog.bodyweight}
-                      sbdTotal={sbdTotal}
-                      dotsScore={dotsScore}
-                      exercises={exercises}
-                      sessions={workoutSessions}
-                      hapticsEnabled={iosSettings.hapticsEnabled}
-                      soundEnabled={iosSettings.soundEffectsEnabled}
-                      onToast={(msg) => showToast(msg, 3000)}
-                    />
-                  </Suspense>
-                </ErrorBoundary>
 
-                {/* Body Timeline: 16-Week Activity Heatmap + Body Measurements */}
-                <BodyTimelineWidget
+                {/* PR Predictor lives right alongside 1RM calculator */}
+                <StrengthPassportWidgets
+                  section="predictor"
+                  exercises={exercises}
                   workoutSessions={workoutSessions}
-                  measurements={bodyMeasurements}
-                  setMeasurements={setBodyMeasurements}
+                  athleteName={userProfile.name}
+                  sbdTotal={sbdTotal}
+                  dotsScore={dotsScore}
                   hapticsEnabled={iosSettings.hapticsEnabled}
-                  onSelectDate={(dateKey) => setSelectedHistoryDate(dateKey)}
-                  onToast={(msg) => showToast(msg, 2500)}
+                  onToast={(msg, ms) => showToast(msg, ms)}
                 />
-
-                {/* Interactive 3D Muscle Workload Breakdown */}
+              </div>
+            ) : calcSubTab === 'body3d' ? (
+              <div key="body3d" className="space-y-4 ic-tab-from-right">
+                {/* 3D Muscle Map right at the top (lazy WebGL only when this tab is open) */}
                 <ErrorBoundary moduleName="3D-мышцы" compact>
                   <Suspense
                     fallback={
@@ -428,6 +415,80 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                   </Suspense>
                 </ErrorBoundary>
 
+                {/* Compact Body Measurements Strip */}
+                <BodyTimelineWidget
+                  section="measurements"
+                  workoutSessions={workoutSessions}
+                  measurements={bodyMeasurements}
+                  setMeasurements={setBodyMeasurements}
+                  hapticsEnabled={iosSettings.hapticsEnabled}
+                  onSelectDate={(dateKey) => setSelectedHistoryDate(dateKey)}
+                  onToast={(msg) => showToast(msg, 2500)}
+                />
+              </div>
+            ) : (
+              <div key="progress" className="space-y-4 ic-tab-from-right">
+                {/* 1. Athlete Pass + Compact Inline 9:16 Stories Export */}
+                <div className="space-y-2.5">
+                  <ErrorBoundary moduleName="Карта атлета" compact>
+                    <Suspense
+                      fallback={
+                        <div className="slate-card rounded-[20px] p-5 space-y-3">
+                          <div className="ic-skeleton h-4 w-32 rounded-lg" />
+                          <div className="ic-skeleton h-10 w-48 rounded-xl" />
+                          <div className="ic-skeleton h-16 w-full rounded-xl" />
+                        </div>
+                      }
+                    >
+                      <AthleteRankCard
+                        athleteName={userProfile.name}
+                        gender={userProfile.gender}
+                        bodyweight={nutritionLog.bodyweight}
+                        sbdTotal={sbdTotal}
+                        dotsScore={dotsScore}
+                        exercises={exercises}
+                        sessions={workoutSessions}
+                        hapticsEnabled={iosSettings.hapticsEnabled}
+                        soundEnabled={iosSettings.soundEffectsEnabled}
+                        onToast={(msg) => showToast(msg, 3000)}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+
+                  <StrengthPassportWidgets
+                    section="stories"
+                    exercises={exercises}
+                    workoutSessions={workoutSessions}
+                    athleteName={userProfile.name}
+                    sbdTotal={sbdTotal}
+                    dotsScore={dotsScore}
+                    hapticsEnabled={iosSettings.hapticsEnabled}
+                    onToast={(msg, ms) => showToast(msg, ms)}
+                  />
+                </div>
+
+                {/* 2. 8-Week Load & Deload Engine */}
+                <StrengthPassportWidgets
+                  section="deload"
+                  exercises={exercises}
+                  workoutSessions={workoutSessions}
+                  athleteName={userProfile.name}
+                  sbdTotal={sbdTotal}
+                  dotsScore={dotsScore}
+                  hapticsEnabled={iosSettings.hapticsEnabled}
+                  onToast={(msg, ms) => showToast(msg, ms)}
+                />
+
+                {/* 3. 16-Week Activity Heatmap */}
+                <BodyTimelineWidget
+                  section="heatmap"
+                  workoutSessions={workoutSessions}
+                  measurements={bodyMeasurements}
+                  setMeasurements={setBodyMeasurements}
+                  hapticsEnabled={iosSettings.hapticsEnabled}
+                  onSelectDate={(dateKey) => setSelectedHistoryDate(dateKey)}
+                  onToast={(msg) => showToast(msg, 2500)}
+                />
               </div>
             )}
           </div>

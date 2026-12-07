@@ -75,6 +75,9 @@ function startTick() {
 
     if (left !== state.timerSec) {
       state = { ...state, timerSec: left };
+      if (left > 0 && left <= 3 && config.soundEffectsEnabled) {
+        NativeiOSBridge.playCountdownTick(true, left);
+      }
       emit();
     }
   }, 400);

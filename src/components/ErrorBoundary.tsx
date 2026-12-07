@@ -54,7 +54,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             type="button"
             onClick={() => {
               try {
-                navigator.clipboard?.writeText(buildCrashReportText());
+                void navigator.clipboard?.writeText(buildCrashReportText()).catch(() => {});
               } catch {
                 // ignore
               }

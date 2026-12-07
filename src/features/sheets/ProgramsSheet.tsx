@@ -171,7 +171,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                           NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                           try {
                             const encoded = encodeProgramShareCode(prog);
-                            navigator.clipboard?.writeText(encoded);
+                            void navigator.clipboard?.writeText(encoded).catch(() => {});
                             showToast('Код программы скопирован', 2500);
                           } catch {
                             showToast('Не удалось скопировать код', 2500);

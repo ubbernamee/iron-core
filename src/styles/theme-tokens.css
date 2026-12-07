@@ -55,36 +55,50 @@
   --ic-status-done-ink: #34d399;
 }
 
+/* ================= STEALTH OLED EDITION (#000000 + ACTION ORANGE) ================= */
 [data-theme="ios-dark"] {
   --ic-canvas: #000000;
   --ic-surface: #000000;
-  --ic-bg-gradient: none;
-  --ic-card-bg: rgba(24, 24, 27, 0.85);
-  --ic-card-solid: #141417;
-  --ic-sheet-bg: #121215;
-  --ic-nav-bg: rgba(18, 18, 21, 0.9);
+  --ic-bg-gradient: radial-gradient(75% 28% at 50% -10%, rgba(255, 90, 31, 0.08) 0%, transparent 70%);
+  --ic-card-bg: #0c0d10;
+  --ic-card-solid: #0c0d10;
+  --ic-card-border: rgba(255, 255, 255, 0.09);
+  --ic-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.72);
+  --ic-well-bg: #060708;
+  --ic-pill-bg: #14161b;
+  --ic-sheet-bg: #0b0c0f;
+  --ic-nav-bg: rgba(10, 11, 14, 0.92);
+  --ic-signal: #ff5a1f;
 }
 
+/* ================= BRUSHED ALLOY EDITION ================= */
 [data-theme="titanium"] {
-  --ic-canvas: #0e0f12;
-  --ic-surface: #0e0f12;
-  --ic-bg-gradient: radial-gradient(85% 40% at 50% -10%, rgba(148, 163, 184, 0.08) 0%, transparent 70%);
-  --ic-card-bg: rgba(255, 255, 255, 0.048);
-  --ic-card-solid: #16181d;
-  --ic-sheet-bg: #14161b;
-  --ic-nav-bg: rgba(22, 24, 29, 0.88);
+  --ic-canvas: #0d0f13;
+  --ic-surface: #0d0f13;
+  --ic-bg-gradient: radial-gradient(90% 42% at 50% -10%, rgba(186, 200, 220, 0.11) 0%, transparent 72%);
+  --ic-card-bg: #161920;
+  --ic-card-solid: #161920;
+  --ic-card-border: rgba(210, 224, 244, 0.11);
+  --ic-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px rgba(0, 0, 0, 0.36);
+  --ic-well-bg: #101318;
+  --ic-pill-bg: #1e222b;
+  --ic-sheet-bg: #15181f;
+  --ic-nav-bg: rgba(20, 23, 30, 0.88);
+  --ic-signal: #c8f550;
 }
 
 /* ================= LUMA LIGHT THEME (PURE #FAFAFA + CRISP BLACK CTAs) ================= */
+/* ================= BRAUN CERAMIC EDITION (WARM MATTE #F2F2F0 + CHARCOAL) ================= */
 [data-theme="luma-light"] {
-  --ic-canvas: #fafafa;
-  --ic-surface: #fafafa;
-  --ic-bg-gradient: radial-gradient(85% 38% at 50% -12%, rgba(0, 0, 0, 0.03) 0%, transparent 70%);
+  --ic-canvas: #f2f2f0;
+  --ic-surface: #f2f2f0;
+  --ic-bg-gradient: radial-gradient(85% 38% at 50% -10%, rgba(255, 255, 255, 0.85) 0%, transparent 68%);
 
   --ic-card-bg: #ffffff;
   --ic-card-solid: #ffffff;
-  --ic-card-border: rgba(0, 0, 0, 0.075);
-  --ic-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.045);
+  --ic-card-border: rgba(17, 18, 20, 0.085);
+  --ic-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 18px rgba(17, 18, 20, 0.055);
+  --ic-signal: #e54826;
   --ic-card-active-bg: #ffffff;
   --ic-card-active-border: rgba(17, 18, 20, 0.24);
 
@@ -2314,4 +2328,200 @@ body {
   .ic-stage-reveal {
     animation: none !important;
   }
+}
+
+
+/* ================= 19. IRON CORE 4.0 — SWISS INDUSTRIAL GRID, SURFACE DEPTH 2.0 & ZERO-BOX 3D ================= */
+:root {
+  --ic-signal: #c8f550;
+}
+
+/* Surface Depth 2.0: 1px Directed Top Specular Rim on Cards & Floating Nav */
+.slate-card,
+.ic-grouped-section {
+  box-shadow: var(--ic-card-shadow);
+}
+
+.luma-floating-nav {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), var(--ic-nav-shadow);
+}
+
+[data-theme="luma-light"] .luma-floating-nav {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 30px rgba(17, 18, 20, 0.1);
+}
+
+/* Live State Studio Ambient Lighting (driven by html[data-live-state]) */
+.ic-app-shell::after {
+  content: "";
+  position: fixed;
+  top: -120px;
+  left: 50%;
+  width: min(760px, 120vw);
+  height: 280px;
+  transform: translate3d(-50%, 0, 0);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.45s ease, background 0.45s ease;
+  background: radial-gradient(ellipse at 50% 40%, rgba(200, 245, 80, 0.13) 0%, transparent 70%);
+}
+
+html[data-live-state="rest"] .ic-app-shell::after {
+  opacity: 0.72;
+  background: radial-gradient(ellipse at 50% 40%, rgba(200, 245, 80, 0.11) 0%, transparent 70%);
+}
+
+html[data-live-state="countdown"] .ic-app-shell::after {
+  opacity: 1;
+  background: radial-gradient(ellipse at 50% 40%, rgba(255, 115, 36, 0.2) 0%, transparent 70%);
+}
+
+html[data-theme="luma-light"][data-live-state="countdown"] .ic-app-shell::after {
+  opacity: 0.75;
+  background: radial-gradient(ellipse at 50% 40%, rgba(229, 72, 38, 0.14) 0%, transparent 70%);
+}
+
+/* Zero-Box 3D Viewport: Seamless Radial Edge Dissolve into Surface */
+.ic-zero-box-3d {
+  background: radial-gradient(
+    ellipse 72% 72% at 50% 50%,
+    rgba(255, 255, 255, 0.03) 0%,
+    transparent 74%
+  );
+  border: none !important;
+  box-shadow: none !important;
+}
+
+[data-theme="luma-light"] .ic-zero-box-3d {
+  background: radial-gradient(
+    ellipse 74% 74% at 50% 50%,
+    rgba(17, 18, 20, 0.035) 0%,
+    transparent 76%
+  );
+}
+
+/* Swiss Industrial Instrument Cluster Grid (HUD & Telemetry) */
+.ic-hud-grid {
+  display: grid;
+  border-top: 1px solid var(--ic-card-border);
+  border-bottom: 1px solid var(--ic-card-border);
+}
+
+.ic-hud-cell {
+  position: relative;
+  padding: 0.75rem 0.5rem;
+}
+
+.ic-hud-cell + .ic-hud-cell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 1px;
+  background: var(--ic-card-border);
+}
+
+.ic-hud-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ic-ink-muted);
+}
+
+.ic-hud-value {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  color: var(--ic-ink);
+}
+
+/* Stealth OLED & Braun Ceramic Accent Cohesion */
+[data-theme="ios-dark"] .ic-signal-text {
+  color: #ff5a1f;
+}
+
+[data-theme="luma-light"] .ic-signal-text {
+  color: #e54826;
+}
+
+.ic-signal-text {
+  color: var(--ic-signal, #c8f550);
+}
+
+
+/* Luxury Minimalist Hairline Range Slider (3D Rep Scrubber) */
+.ic-luxury-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+
+[data-theme="luma-light"] .ic-luxury-slider {
+  background: rgba(17, 18, 20, 0.14);
+}
+
+.ic-luxury-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--ic-ink, #ffffff);
+  border: 2px solid var(--ic-surface, #0f1115);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transition: transform 0.14s ease;
+}
+
+.ic-luxury-slider::-webkit-slider-thumb:active {
+  transform: scale(1.22);
+}
+
+.ic-luxury-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--ic-ink, #ffffff);
+  border: 2px solid var(--ic-surface, #0f1115);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+
+/* Theme-Aware Monochrome Active Pill & Action Button (Crisp in Dark & Braun Ceramic Light) */
+.ic-mono-pill-active {
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+[data-theme="luma-light"] .ic-mono-pill-active {
+  background: #ffffff;
+  border: 1px solid rgba(17, 18, 20, 0.12);
+  box-shadow: 0 2px 8px rgba(17, 18, 20, 0.08);
+}
+
+.ic-mono-btn {
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--ic-ink);
+}
+
+.ic-mono-btn:hover {
+  background: rgba(255, 255, 255, 0.17);
+}
+
+[data-theme="luma-light"] .ic-mono-btn {
+  background: #ffffff;
+  border: 1px solid rgba(17, 18, 20, 0.14);
+  color: #111214;
+  box-shadow: 0 1px 4px rgba(17, 18, 20, 0.06);
+}
+
+[data-theme="luma-light"] .ic-mono-btn:hover {
+  background: #f5f5f3;
 }

@@ -9,11 +9,23 @@ interface FormCheckVisionProps {
   hapticsEnabled: boolean;
 }
 
-interface FormMetrics {
+interface VbtMetrics {
   kneeAngleDeg: number;
   shoulderTiltDeg: number;
   valgusAlert: boolean;
   depthStatus: 'Стоим' | 'Недосед' | 'Параллель ✓' | 'Глубоко ✓';
+  repsCount: number;
+  lastRepVelocity: number;
+  bestRepVelocity: number;
+  velocityLossPct: number;
+  barDriftCm: number;
+  fatigueWarning: boolean;
+}
+
+interface PathPoint {
+  x: number;
+  y: number;
+  driftOk: boolean;
 }
 
 function calcAngle(a: NormalizedLandmark, b: NormalizedLandmark, c: NormalizedLandmark): number {
@@ -43,12 +55,94 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [status, setStatus] = useState<string>('Загрузка GPU-модели MediaPipe...');
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
-  const [metrics, setMetrics] = useState<FormMetrics>({
+  const [trackPoint, setTrackPoint] = useState<'wrists' | 'shoulders'>('wrists');
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<VbtMetrics>({
     kneeAngleDeg: 180,
     shoulderTiltDeg: 0,
     valgusAlert: false,
     depthStatus: 'Стоим',
+    repsCount: 0,
+    lastRepVelocity: 0,
+    bestRepVelocity: 0,
+    velocityLossPct: 0,
+    barDriftCm: 0,
+    fatigueWarning: false,
   });
+
+  const vbtStateRef = useRef({
+    path: [] as PathPoint[],
+    phase: 'top' as 'top' | 'descending' | 'bottom' | 'ascending',
+    topY: 0,
+    bottomY: 0,
+    ascendStartTs: 0,
+    anchorX: 0,
+    repsCount: 0,
+    bestRepVelocity: 0,
+    lastRepVelocity: 0,
+  });
+
+  const resetVbtSet = () => {
+    NativeiOSBridge.haptic('light', hapticsEnabled);
+    vbtStateRef.current = {
+      path: [],
+      phase: 'top',
+      topY: 0,
+      bottomY: 0,
+      ascendStartTs: 0,
+      anchorX: 0,
+      repsCount: 0,
+      bestRepVelocity: 0,
+      lastRepVelocity: 0,
+    };
+    setMetrics((prev) => ({
+      ...prev,
+      repsCount: 0,
+      lastRepVelocity: 0,
+      bestRepVelocity: 0,
+      velocityLossPct: 0,
+      barDriftCm: 0,
+      fatigueWarning: false,
+    }));
+  };
+
+  const handleSaveSnapshot = () => {
+    const video = videoRef.current;
+    const overlay = canvasRef.current;
+    if (!video || !overlay) return;
+    const out = document.createElement('canvas');
+    out.width = overlay.width || 640;
+    out.height = overlay.height || 480;
+    const ctx = out.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, out.width, out.height);
+    ctx.drawImage(overlay, 0, 0, out.width, out.height);
+
+    // Stamp compact VBT telemetry badge onto exported PNG
+    ctx.fillStyle = 'rgba(11, 13, 17, 0.82)';
+    ctx.fillRect(14, out.height - 64, Math.min(out.width - 28, 360), 50);
+    ctx.fillStyle = '#c8f550';
+    ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText(
+      `IRON CORE VBT · ${metrics.repsCount} ПОВТ · ${metrics.lastRepVelocity.toFixed(2)} м/с · LOSS ${metrics.velocityLossPct}%`,
+      24,
+      out.height - 34
+    );
+
+    out.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `iron-core-vbt-${Date.now()}.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+      NativeiOSBridge.haptic('success', hapticsEnabled);
+      setSavedNotice('Кадр с траекторией сохранён');
+      window.setTimeout(() => setSavedNotice(null), 2200);
+    }, 'image/png');
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -57,13 +151,14 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
     let stream: MediaStream | null = null;
     let landmarker: PoseLandmarker | null = null;
     let rafId = 0;
+
     const unsubscribeLifecycle = subscribeAppLifecycle((state) => {
       isBgPaused = state === 'background' || state === 'hidden';
     });
 
     const start = async () => {
       try {
-        setStatus('Запуск камеры и GPU-скелета...');
+        setStatus('Запуск камеры и VBT-трекера...');
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
@@ -88,7 +183,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
         });
 
         if (!active) return;
-        setStatus('Камера активна · Разбор техники');
+        setStatus('VBT активен · Траектория и скорость');
 
         let lastVideoTime = -1;
         const loop = () => {
@@ -103,150 +198,313 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
             lastVideoTime = video.currentTime;
             canvas.width = video.videoWidth || 640;
             canvas.height = video.videoHeight || 480;
-            const ctx = canvas.getContext('2d')!;
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              const nowMs = performance.now();
+              const result = landmarker.detectForVideo(video, nowMs);
+              const lm = result.landmarks?.[0];
 
-            const res = landmarker.detectForVideo(video, performance.now());
-            const lm = res.landmarks?.[0];
-            if (lm && lm.length >= 29) {
-              // Draw skeleton
-              ctx.lineWidth = 4;
-              ctx.strokeStyle = '#38BDF8';
-              POSE_CONNECTIONS.forEach(([i, j]) => {
-                const p1 = lm[i];
-                const p2 = lm[j];
-                if ((p1.visibility ?? 1) > 0.4 && (p2.visibility ?? 1) > 0.4) {
+              if (lm && lm.length >= 29) {
+                const lShoulder = lm[11];
+                const rShoulder = lm[12];
+                const lWrist = lm[15];
+                const rWrist = lm[16];
+                const lHip = lm[23];
+                const rHip = lm[24];
+                const lKnee = lm[25];
+                const rKnee = lm[26];
+                const lAnkle = lm[27];
+                const rAnkle = lm[28];
+
+                const leftKneeDeg = calcAngle(lHip, lKnee, lAnkle);
+                const rightKneeDeg = calcAngle(rHip, rKnee, rAnkle);
+                const kneeAngleDeg = Math.round((leftKneeDeg + rightKneeDeg) / 2);
+
+                const shoulderTiltDeg = Math.round(
+                  Math.abs((Math.atan2(rShoulder.y - lShoulder.y, rShoulder.x - lShoulder.x) * 180) / Math.PI)
+                );
+
+                const ankleSpan = Math.max(0.05, Math.abs(lAnkle.x - rAnkle.x));
+                const kneeSpan = Math.abs(lKnee.x - rKnee.x);
+                const valgusAlert = kneeAngleDeg < 140 && kneeSpan < ankleSpan * 0.72;
+
+                let depthStatus: VbtMetrics['depthStatus'] = 'Стоим';
+                if (kneeAngleDeg <= 88) depthStatus = 'Глубоко ✓';
+                else if (kneeAngleDeg <= 106) depthStatus = 'Параллель ✓';
+                else if (kneeAngleDeg <= 145) depthStatus = 'Недосед';
+
+                // VBT Bar Path & Velocity Tracking
+                const barX = trackPoint === 'wrists' ? (lWrist.x + rWrist.x) / 2 : (lShoulder.x + rShoulder.x) / 2;
+                const barY = trackPoint === 'wrists' ? (lWrist.y + rWrist.y) / 2 : (lShoulder.y + rShoulder.y) / 2;
+                const torsoNorm = Math.max(
+                  0.12,
+                  Math.hypot(
+                    (lShoulder.x + rShoulder.x) / 2 - (lHip.x + rHip.x) / 2,
+                    (lShoulder.y + rShoulder.y) / 2 - (lHip.y + rHip.y) / 2
+                  )
+                );
+                // Calibrate normalized coordinates to meters (~0.55m average torso height)
+                const metersPerUnit = 0.55 / torsoNorm;
+
+                const st = vbtStateRef.current;
+                if (st.path.length === 0) {
+                  st.topY = barY;
+                  st.bottomY = barY;
+                  st.anchorX = barX;
+                }
+
+                const driftMeters = Math.abs(barX - st.anchorX) * metersPerUnit;
+                const driftCm = Math.round(driftMeters * 100);
+                const driftOk = driftCm <= 7;
+
+                st.path.push({ x: barX * canvas.width, y: barY * canvas.height, driftOk });
+                if (st.path.length > 52) st.path.shift();
+
+                // Rep state machine (Y grows downward in normalized video coords)
+                const minRomNorm = torsoNorm * 0.28;
+                if (st.phase === 'top') {
+                  if (barY < st.topY) st.topY = barY;
+                  if (barY > st.topY + minRomNorm * 0.45) {
+                    st.phase = 'descending';
+                    st.bottomY = barY;
+                    st.anchorX = barX;
+                  }
+                } else if (st.phase === 'descending') {
+                  if (barY > st.bottomY) {
+                    st.bottomY = barY;
+                  } else if (st.bottomY - barY > minRomNorm * 0.18 && st.bottomY - st.topY > minRomNorm) {
+                    st.phase = 'ascending';
+                    st.ascendStartTs = nowMs;
+                  }
+                } else if (st.phase === 'ascending') {
+                  if (barY <= st.topY + minRomNorm * 0.25) {
+                    const durationSec = Math.max(0.18, (nowMs - st.ascendStartTs) / 1000);
+                    const distMeters = (st.bottomY - barY) * metersPerUnit;
+                    const vel = Math.min(2.4, Math.max(0.1, Number((distMeters / durationSec).toFixed(2))));
+                    st.repsCount += 1;
+                    st.lastRepVelocity = vel;
+                    if (vel > st.bestRepVelocity) st.bestRepVelocity = vel;
+                    st.phase = 'top';
+                    st.topY = barY;
+                    NativeiOSBridge.haptic('medium', hapticsEnabled);
+                  }
+                }
+
+                const velocityLossPct =
+                  st.bestRepVelocity > 0 && st.lastRepVelocity > 0
+                    ? Math.max(0, Math.round(((st.bestRepVelocity - st.lastRepVelocity) / st.bestRepVelocity) * 100))
+                    : 0;
+                const fatigueWarning = st.repsCount >= 2 && velocityLossPct >= 20;
+
+                // Draw subtle skeleton
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = valgusAlert ? '#f43f5e' : 'rgba(255, 255, 255, 0.35)';
+                for (const [a, b] of POSE_CONNECTIONS) {
+                  const p1 = lm[a];
+                  const p2 = lm[b];
                   ctx.beginPath();
                   ctx.moveTo(p1.x * canvas.width, p1.y * canvas.height);
                   ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
                   ctx.stroke();
                 }
-              });
 
-              // Key joints
-              [11, 12, 23, 24, 25, 26, 27, 28].forEach((idx) => {
-                const p = lm[idx];
-                ctx.fillStyle = '#34D399';
-                ctx.beginPath();
-                ctx.arc(p.x * canvas.width, p.y * canvas.height, 6, 0, Math.PI * 2);
-                ctx.fill();
-              });
+                // Draw vertical ideal plumb line from anchorX
+                if (st.path.length > 2) {
+                  const ax = st.anchorX * canvas.width;
+                  ctx.save();
+                  ctx.setLineDash([4, 6]);
+                  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                  ctx.lineWidth = 1.5;
+                  ctx.beginPath();
+                  ctx.moveTo(ax, 24);
+                  ctx.lineTo(ax, canvas.height - 24);
+                  ctx.stroke();
+                  ctx.restore();
+                }
 
-              // Biomechanics: Knee Angle (Left/Right average)
-              const lKnee = calcAngle(lm[23], lm[25], lm[27]);
-              const rKnee = calcAngle(lm[24], lm[26], lm[28]);
-              const avgKnee = Math.round((lKnee + rKnee) / 2);
+                // Draw Bar Path Ribbon (lime = straight vertical, orange = horizontal drift)
+                if (st.path.length >= 2) {
+                  ctx.lineWidth = 4;
+                  ctx.lineCap = 'round';
+                  for (let i = 1; i < st.path.length; i++) {
+                    const prev = st.path[i - 1];
+                    const cur = st.path[i];
+                    const alpha = 0.2 + (i / st.path.length) * 0.8;
+                    ctx.strokeStyle = cur.driftOk
+                      ? `rgba(200, 245, 80, ${alpha.toFixed(2)})`
+                      : `rgba(255, 90, 31, ${alpha.toFixed(2)})`;
+                    ctx.beginPath();
+                    ctx.moveTo(prev.x, prev.y);
+                    ctx.lineTo(cur.x, cur.y);
+                    ctx.stroke();
+                  }
 
-              // Shoulder tilt (bar levelness)
-              const shoulderTilt = Math.round(
-                Math.abs((Math.atan2(lm[12].y - lm[11].y, lm[12].x - lm[11].x) * 180) / Math.PI)
-              );
-              const normalizedTilt = shoulderTilt > 90 ? 180 - shoulderTilt : shoulderTilt;
+                  // Live bar tracker puck
+                  const head = st.path[st.path.length - 1];
+                  ctx.fillStyle = head.driftOk ? '#c8f550' : '#ff5a1f';
+                  ctx.beginPath();
+                  ctx.arc(head.x, head.y, 6, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.strokeStyle = '#0b0d11';
+                  ctx.lineWidth = 2;
+                  ctx.stroke();
+                }
 
-              // Knee Valgus check (front view: knee distance narrower than ankle distance during squat)
-              const kneeDist = Math.abs(lm[25].x - lm[26].x);
-              const ankleDist = Math.abs(lm[27].x - lm[28].x);
-              const valgus = avgKnee < 135 && ankleDist > 0.05 && kneeDist < ankleDist * 0.78;
-
-              let depthStatus: FormMetrics['depthStatus'] = 'Стоим';
-              if (avgKnee <= 82) depthStatus = 'Глубоко ✓';
-              else if (avgKnee <= 98) depthStatus = 'Параллель ✓';
-              else if (avgKnee <= 135) depthStatus = 'Недосед';
-
-              setMetrics({
-                kneeAngleDeg: avgKnee,
-                shoulderTiltDeg: normalizedTilt,
-                valgusAlert: valgus,
-                depthStatus,
-              });
+                setMetrics({
+                  kneeAngleDeg,
+                  shoulderTiltDeg,
+                  valgusAlert,
+                  depthStatus,
+                  repsCount: st.repsCount,
+                  lastRepVelocity: st.lastRepVelocity,
+                  bestRepVelocity: st.bestRepVelocity,
+                  velocityLossPct,
+                  barDriftCm: driftCm,
+                  fatigueWarning,
+                });
+              }
             }
           }
           rafId = requestAnimationFrame(loop);
         };
+
         rafId = requestAnimationFrame(loop);
-      } catch (err) {
-        setStatus(err instanceof Error ? `Ошибка камеры/GPU: ${err.message}` : 'Нет доступа к камере');
+      } catch {
+        if (active) {
+          setStatus('Нет доступа к камере. Разреши камеру в Safari / Chrome.');
+        }
       }
     };
 
-    void start();
+    start();
 
     return () => {
       active = false;
       unsubscribeLifecycle();
       cancelAnimationFrame(rafId);
-      if (videoRef.current) {
-        videoRef.current.pause();
-        videoRef.current.srcObject = null;
-      }
-      if (stream) stream.getTracks().forEach((t) => t.stop());
       landmarker?.close();
+      stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [isOpen, facingMode]);
+  }, [isOpen, facingMode, trackPoint, hapticsEnabled]);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[75] bg-[#0d0d0f] flex flex-col justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-      <div className="flex items-center justify-between gap-2 max-w-xl w-full mx-auto">
-        <div>
-          <div className="text-[10px] font-mono uppercase tracking-widest text-sky-300 font-bold">
-            Анализ техники
+    <div className="fixed inset-0 z-[95] bg-[#060709] flex flex-col justify-between p-3 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {/* Top VBT Bar */}
+      <div className="flex items-center justify-between gap-2 max-w-2xl w-full mx-auto">
+        <div className="min-w-0">
+          <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#c8f550] font-bold">
+            VBT · ТРЕКЕР ШТАНГИ
           </div>
-          <div className="text-xs text-slate-400 mt-0.5">{status}</div>
+          <div className="text-[11px] text-white/60 truncate">{savedNotice || status}</div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
+            type="button"
+            onClick={() => {
+              NativeiOSBridge.haptic('light', hapticsEnabled);
+              setTrackPoint((p) => (p === 'wrists' ? 'shoulders' : 'wrists'));
+              resetVbtSet();
+            }}
+            className="px-2.5 py-1.5 rounded-xl bg-white/10 text-[11px] font-medium text-white active:scale-95"
+          >
+            {trackPoint === 'wrists' ? 'Гриф: кисти' : 'Гриф: плечи'}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'));
             }}
-            className="px-3 py-2 rounded-xl slate-pill text-xs font-mono text-slate-100 active:scale-90"
+            className="px-2.5 py-1.5 rounded-xl bg-white/10 text-[11px] font-medium text-white active:scale-95"
           >
             Камера
           </button>
           <button
-            onClick={() => {
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              onClose();
-            }}
-            className="px-3 py-2 rounded-xl slate-pill text-xs font-bold text-slate-100 active:scale-90"
+            type="button"
+            onClick={onClose}
+            className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-500/35 text-xs font-semibold text-rose-200 active:scale-95"
           >
             ✕
           </button>
         </div>
       </div>
 
-      {/* Camera + Live Skeleton Canvas */}
-      <div className="relative flex-1 max-w-xl w-full mx-auto my-3 rounded-2xl overflow-hidden slate-well">
-        <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full object-cover pointer-events-none" />
+      {/* Live Video + Bar Path Canvas */}
+      <div className="relative flex-1 max-w-2xl w-full mx-auto my-2.5 rounded-2xl overflow-hidden border border-white/10 bg-black">
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          className="w-full h-full object-cover"
+        />
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+        />
 
-        {metrics.valgusAlert && (
-          <div className="absolute top-3 inset-x-3 py-2 px-3 rounded-2xl bg-red-500/85 text-white font-mono text-xs font-extrabold text-center ">
-            Завал коленей внутрь (вальгус)
+        {/* Velocity Loss Stop Cue */}
+        {metrics.fatigueWarning && (
+          <div className="absolute top-3 left-3 right-3 px-3.5 py-2 rounded-xl bg-[#ff5a1f]/90 text-white text-xs font-semibold text-center shadow-lg">
+            Потеря скорости {metrics.velocityLossPct}% — оптимально завершить подход
           </div>
         )}
+
+        {/* Quick Actions inside viewport */}
+        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={resetVbtSet}
+            className="px-3 py-1.5 rounded-xl bg-black/65 backdrop-blur-md border border-white/15 text-[11px] font-mono font-semibold text-white active:scale-95"
+          >
+            Сброс подхода
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveSnapshot}
+            className="px-3 py-1.5 rounded-xl bg-[#c8f550] text-[#0b0d11] text-[11px] font-semibold active:scale-95"
+          >
+            Сохранить кадр
+          </button>
+        </div>
       </div>
 
-      {/* Live Biomechanics Telemetry Cards */}
-      <div className="grid grid-cols-3 gap-2 max-w-xl w-full mx-auto">
-        <div className="slate-card rounded-2xl p-3 text-center">
-          <div className="text-[10px] text-slate-400">Угол колена</div>
-          <div className="font-mono tabular text-lg font-extrabold text-sky-300 mt-0.5">{metrics.kneeAngleDeg}°</div>
+      {/* Bottom VBT Instrument Cluster */}
+      <div className="max-w-2xl w-full mx-auto grid grid-cols-4 gap-1.5">
+        <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-center">
+          <div className="text-[9px] uppercase tracking-wider text-white/50">Повторы</div>
+          <div className="font-mono tabular text-lg font-bold text-white mt-0.5">
+            {metrics.repsCount}
+          </div>
         </div>
-        <div className="slate-card rounded-2xl p-3 text-center">
-          <div className="text-[10px] text-slate-400">Глубина</div>
-          <div className="font-mono text-xs font-extrabold text-emerald-300 mt-1.5">{metrics.depthStatus}</div>
+        <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-center">
+          <div className="text-[9px] uppercase tracking-wider text-white/50">Скорость</div>
+          <div className="font-mono tabular text-lg font-bold text-[#c8f550] mt-0.5">
+            {metrics.lastRepVelocity > 0 ? metrics.lastRepVelocity.toFixed(2) : '—'}
+            <span className="text-[10px] font-normal text-white/50 ml-0.5">м/с</span>
+          </div>
         </div>
-        <div className="slate-card rounded-2xl p-3 text-center">
-          <div className="text-[10px] text-slate-400">Перекос плеч</div>
+        <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-center">
+          <div className="text-[9px] uppercase tracking-wider text-white/50">Потеря V</div>
           <div
-            className={`font-mono tabular text-lg font-extrabold mt-0.5 ${
-              metrics.shoulderTiltDeg > 8 ? 'text-amber-300' : 'text-slate-100'
+            className={`font-mono tabular text-lg font-bold mt-0.5 ${
+              metrics.velocityLossPct >= 20 ? 'text-[#ff5a1f]' : 'text-white'
             }`}
           >
-            {metrics.shoulderTiltDeg}°
+            {metrics.velocityLossPct}%
+          </div>
+        </div>
+        <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-center">
+          <div className="text-[9px] uppercase tracking-wider text-white/50">Снос оси</div>
+          <div
+            className={`font-mono tabular text-lg font-bold mt-0.5 ${
+              metrics.barDriftCm > 7 ? 'text-[#ff5a1f]' : 'text-emerald-400'
+            }`}
+          >
+            {metrics.barDriftCm}
+            <span className="text-[10px] font-normal text-white/50 ml-0.5">см</span>
           </div>
         </div>
       </div>

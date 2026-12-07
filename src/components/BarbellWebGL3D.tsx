@@ -2,14 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 import { calculatePlatesPerSide } from '../engine/math';
-import { ExerciseId, PlateSpec } from '../types';
+import { ExerciseId, MuscleGroupId, PlateSpec } from '../types';
+import { loadAthleteSculpture } from '../utils/athleteSculptureLoader';
+import { createSkinnedAthleteRig, SkinnedAthleteRig } from '../utils/skinnedAthleteRig';
 import { AnimatedNumber } from './AnimatedNumber';
 
 interface BarbellWebGL3DProps {
@@ -90,33 +88,66 @@ function evaluateFourPhaseRep(cycleTimeSec: number): {
 
 function createPlateLabelTexture(label: string, bgColor: string, lightText: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = bgColor;
-  ctx.fillRect(0, 0, 256, 256);
 
-  ctx.strokeStyle = 'rgba(0,0,0,0.38)';
-  ctx.lineWidth = 16;
+  // Base calibrated steel/urethane fill with subtle radial studio shading
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, 512, 512);
+
+  const radial = ctx.createRadialGradient(256, 256, 48, 256, 256, 256);
+  radial.addColorStop(0, 'rgba(255,255,255,0.08)');
+  radial.addColorStop(0.68, 'rgba(0,0,0,0.04)');
+  radial.addColorStop(0.88, 'rgba(0,0,0,0.28)');
+  radial.addColorStop(1, 'rgba(0,0,0,0.42)');
+  ctx.fillStyle = radial;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Machined outer lip bevel shadow + fine metallic inner groove
+  ctx.strokeStyle = 'rgba(0,0,0,0.34)';
+  ctx.lineWidth = 22;
   ctx.beginPath();
-  ctx.arc(128, 128, 115, 0, Math.PI * 2);
+  ctx.arc(256, 256, 224, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+  ctx.strokeStyle = lightText ? 'rgba(255,255,255,0.24)' : 'rgba(15,17,21,0.22)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(256, 256, 198, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Concentric hub collar ring + 4 precision calibration bolts
+  ctx.strokeStyle = lightText ? 'rgba(255,255,255,0.32)' : 'rgba(15,17,21,0.28)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(128, 128, 52, 0, Math.PI * 2);
+  ctx.arc(256, 256, 96, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.fillStyle = lightText ? '#F8FAFC' : '#090D16';
-  ctx.font = '800 36px "JetBrains Mono", monospace';
+  ctx.fillStyle = lightText ? 'rgba(255,255,255,0.45)' : 'rgba(15,17,21,0.4)';
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    ctx.beginPath();
+    ctx.arc(256 + Math.cos(a) * 76, 256 + Math.sin(a) * 76, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Crisp IPF-style embossed weight typography
+  const ink = lightText ? '#F8FAFC' : '#111214';
+  ctx.fillStyle = ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 128, 44);
-  ctx.fillText('KG', 128, 212);
+  ctx.font = '800 68px "JetBrains Mono", ui-monospace, monospace';
+  ctx.fillText(label, 256, 114);
+
+  ctx.font = '700 26px "JetBrains Mono", ui-monospace, monospace';
+  ctx.globalAlpha = 0.72;
+  ctx.fillText('IRON CORE · KG', 256, 404);
+  ctx.globalAlpha = 1;
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -233,25 +264,25 @@ function createLimbSegment(
   topR: number,
   botR: number,
   mat: THREE.Material,
-  jointMat: THREE.Material,
+  _jointMat: THREE.Material,
   geos: THREE.BufferGeometry[]
 ): THREE.Group {
   const g = new THREE.Group();
-  const jointGeo = new THREE.SphereGeometry(topR * 1.04, 18, 18);
-  // Sculpted anatomical muscle-belly profile (joint -> belly -> distal taper)
-  const bellyR = Math.max(topR, botR) * 1.14;
+  // Seamless sculpted anatomical joint & smooth organic muscle-belly taper (no toy robot seams)
+  const jointGeo = new THREE.SphereGeometry(topR * 0.98, 22, 22);
+  const bellyR = Math.max(topR, botR) * 1.16;
   const pts = [
-    new THREE.Vector2(botR * 0.92, -length),
-    new THREE.Vector2(botR * 1.02, -length * 0.82),
-    new THREE.Vector2((botR + bellyR) * 0.52, -length * 0.56),
-    new THREE.Vector2(bellyR, -length * 0.30),
-    new THREE.Vector2(topR * 1.03, -length * 0.08),
+    new THREE.Vector2(botR * 0.88, -length),
+    new THREE.Vector2(botR * 0.98, -length * 0.84),
+    new THREE.Vector2((botR + bellyR) * 0.5, -length * 0.58),
+    new THREE.Vector2(bellyR, -length * 0.32),
+    new THREE.Vector2(topR * 1.02, -length * 0.1),
     new THREE.Vector2(topR * 0.94, 0),
   ];
-  const segGeo = new THREE.LatheGeometry(pts, 20);
+  const segGeo = new THREE.LatheGeometry(pts, 26);
   geos.push(jointGeo, segGeo);
 
-  const joint = new THREE.Mesh(jointGeo, jointMat);
+  const joint = new THREE.Mesh(jointGeo, mat);
   joint.castShadow = true;
   const seg = new THREE.Mesh(segGeo, mat);
   seg.castShadow = true;
@@ -279,6 +310,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
   const [showBarPath, setShowBarPath] = useState<boolean>(true);
   const [cameraPreset, setCameraPreset] = useState<'macro' | 'quarter' | 'side' | 'front'>('quarter');
   const [phaseLabel, setPhaseLabel] = useState<LiftPhaseLabel>('Опускание');
+  const [techniqueMode, setTechniqueMode] = useState<'reference' | 'fault'>('reference');
+  const [scrubPct, setScrubPct] = useState<number>(0);
+  const [muscleReadout, setMuscleReadout] = useState<{ label: string; pct: number }[]>([]);
   const [customGlbLoaded, setCustomGlbLoaded] = useState<boolean>(false);
   const [localWeight, setLocalWeight] = useState<number>(targetWeight);
   const [localBarbell, setLocalBarbell] = useState<number>(barbellWeight);
@@ -322,6 +356,13 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
   const cameraPresetRef = useRef(cameraPreset);
   const highlightedPlateIdxRef = useRef<number | null>(highlightedPlateIdx);
   const lastPhaseRef = useRef<LiftPhaseLabel>('Опускание');
+  const techniqueModeRef = useRef<'reference' | 'fault'>(techniqueMode);
+  const manualCycleRef = useRef<number | null>(null);
+  const lastUiSyncRef = useRef<number>(0);
+
+  useEffect(() => {
+    techniqueModeRef.current = techniqueMode;
+  }, [techniqueMode]);
 
   useEffect(() => {
     cameraPresetRef.current = cameraPreset;
@@ -400,58 +441,51 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
 
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07080a);
-    scene.fog = new THREE.FogExp2(0x07080a, 0.085);
+    const isLightTheme = document.documentElement.getAttribute('data-theme') === 'luma-light';
+    scene.background = null;
+    renderer.setClearColor(0x000000, 0);
 
     // Realistic IBL metallic reflections via RoomEnvironment
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
 
-    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
     camera.position.set(0, 1.48, 4.85);
     camera.lookAt(0, 0.86, 0);
 
-    // Optional Post-Processing Subtle Studio Bloom
-    let composer: EffectComposer | null = null;
-    try {
-      composer = new EffectComposer(renderer);
-      composer.addPass(new RenderPass(scene, camera));
-      const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.16, 0.35, 0.9);
-      composer.addPass(bloomPass);
-      composer.addPass(new OutputPass());
-    } catch {
-      composer = null;
-    }
+    // Direct WebGL PBR render preserves true alpha transparency & crisp 120Hz edges on iPhone
 
-    // Nike / Apple Studio Three-Point + Overhead Pool Lighting
-    scene.add(new THREE.AmbientLight(0xe2e8f0, 0.35));
+    // Luxury Product-Photography Three-Point Studio Lighting (Zero muddy green tint)
+    scene.add(new THREE.HemisphereLight(isLightTheme ? 0xffffff : 0xeef2f9, isLightTheme ? 0xdad8d2 : 0x10131a, isLightTheme ? 1.15 : 0.62));
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
-    keyLight.position.set(3.6, 6.8, 4.4);
+    const keyLight = new THREE.DirectionalLight(0xfffdf8, isLightTheme ? 2.1 : 2.35);
+    keyLight.position.set(3.8, 6.8, 4.6);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    const shadowRes = window.innerWidth < 768 ? 1024 : 2048;
+    keyLight.shadow.mapSize.width = shadowRes;
+    keyLight.shadow.mapSize.height = shadowRes;
     keyLight.shadow.camera.near = 1;
     keyLight.shadow.camera.far = 16;
-    keyLight.shadow.camera.left = -2.8;
-    keyLight.shadow.camera.right = 2.8;
-    keyLight.shadow.camera.top = 2.8;
-    keyLight.shadow.camera.bottom = -2.8;
-    keyLight.shadow.bias = -0.0006;
+    keyLight.shadow.camera.left = -2.6;
+    keyLight.shadow.camera.right = 2.6;
+    keyLight.shadow.camera.top = 2.6;
+    keyLight.shadow.camera.bottom = -2.6;
+    keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const topSpot = new THREE.SpotLight(0xf8fafc, 18, 12, Math.PI / 4.2, 0.72, 1.4);
-    topSpot.position.set(0, 5.2, 0.4);
+    const topSpot = new THREE.SpotLight(0xffffff, isLightTheme ? 10 : 16, 12, Math.PI / 4.4, 0.78, 1.4);
+    topSpot.position.set(0, 5.4, 0.35);
     topSpot.target.position.set(0, 0.3, 0);
     scene.add(topSpot, topSpot.target);
 
-    const rimLight = new THREE.DirectionalLight(0xc8f550, 0.95);
-    rimLight.position.set(-4.8, 3.8, -4.2);
+    // Crisp cool-silver edge rim light to sculpt metallic barbell & shoulder silhouettes
+    const rimLight = new THREE.DirectionalLight(isLightTheme ? 0xffe4d6 : 0xdbeafe, isLightTheme ? 0.85 : 1.45);
+    rimLight.position.set(-4.6, 3.6, -4.4);
     scene.add(rimLight);
 
-    const coolFill = new THREE.DirectionalLight(0xe2e8f0, 0.72);
-    coolFill.position.set(3.2, 1.6, -3.2);
+    const coolFill = new THREE.DirectionalLight(0xe2e8f0, 0.68);
+    coolFill.position.set(3.2, 1.5, -3.2);
     scene.add(coolFill);
 
     const createdGeos: THREE.BufferGeometry[] = [];
@@ -494,11 +528,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     );
     const knurledSteelMat = addMat(
       new THREE.MeshStandardMaterial({
-        color: 0x9ca3af,
-        metalness: 0.9,
-        roughness: 0.3,
+        color: 0xa3abb8,
+        metalness: 0.88,
+        roughness: 0.42,
         bumpMap: knurlTex,
-        bumpScale: 0.014,
+        bumpScale: 0.032,
       })
     );
     const darkSteelMat = addMat(new THREE.MeshStandardMaterial({ color: 0x1b1e26, metalness: 0.82, roughness: 0.28 }));
@@ -510,50 +544,41 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       new THREE.MeshStandardMaterial({ color: 0x3f4451, emissive: 0x1e222b, emissiveIntensity: 0.15, roughness: 0.35, metalness: 0.65 })
     );
 
-    // Premium Satin Dark Titanium Mannequin Materials (MeshPhysicalMaterial + Clearcoat)
+    // Cohesive Sculpted Anatomical Figure Materials (matches MuscleLoad3D gallery sculpture)
     const suitMat = addMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x2c313d,
-        metalness: 0.68,
-        roughness: 0.26,
-        clearcoat: 0.65,
-        clearcoatRoughness: 0.18,
+        color: isLightTheme ? 0xc8ccd4 : 0x383e4a,
+        metalness: isLightTheme ? 0.12 : 0.36,
+        roughness: isLightTheme ? 0.52 : 0.42,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.35,
       })
     );
     const shortsMat = addMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x14161c,
-        metalness: 0.25,
-        roughness: 0.52,
-        clearcoat: 0.18,
+        color: isLightTheme ? 0xb8bdc6 : 0x2a2f3a,
+        metalness: isLightTheme ? 0.1 : 0.28,
+        roughness: 0.54,
+        clearcoat: 0.12,
         clearcoatRoughness: 0.45,
       })
     );
     const skinMat = addMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x525868,
-        metalness: 0.58,
-        roughness: 0.3,
-        clearcoat: 0.5,
-        clearcoatRoughness: 0.24,
+        color: isLightTheme ? 0xd2d5dc : 0x454c5a,
+        metalness: isLightTheme ? 0.1 : 0.34,
+        roughness: isLightTheme ? 0.48 : 0.4,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.32,
       })
     );
-    const shoeMat = addMat(new THREE.MeshStandardMaterial({ color: 0x111216, metalness: 0.22, roughness: 0.62 }));
-    const visorMat = addMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x050608,
-        metalness: 0.92,
-        roughness: 0.08,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.06,
-      })
-    );
+    const shoeMat = addMat(new THREE.MeshStandardMaterial({ color: isLightTheme ? 0x262930 : 0x16181e, metalness: 0.2, roughness: 0.68 }));
     const jointAccentMat = addMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x5c6070,
-        metalness: 0.72,
-        roughness: 0.24,
-        clearcoat: 0.4,
+        color: isLightTheme ? 0xcbd0d8 : 0x424856,
+        metalness: isLightTheme ? 0.1 : 0.34,
+        roughness: 0.44,
+        clearcoat: 0.18,
       })
     );
 
@@ -570,38 +595,81 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         })
       );
     const pecsHeatMat = makeHeatMat();
+    const deltsHeatMat = makeHeatMat();
     const tricepsHeatMat = makeHeatMat();
     const quadsHeatMat = makeHeatMat();
     const glutesHeatMat = makeHeatMat();
     const backHeatMat = makeHeatMat();
+    const faultHaloMat = addMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xff453a,
+        emissive: 0xff453a,
+        emissiveIntensity: 1.4,
+        transparent: true,
+        opacity: 0.0,
+        roughness: 0.25,
+        depthWrite: false,
+      })
+    );
 
     // Root World Pivot
     const world = new THREE.Group();
     world.position.y = -0.15;
     scene.add(world);
 
-    // Seamless Infinite Studio Floor (fades smoothly into #090a0c fog, no cut-out disc)
-    const studioFloorMat = addMat(
+    // Studio Render 2.0: Clean Matte Circular Podium + Soft Contact Shadow (Zero Unity Grid)
+    const podiumMat = addMat(
       new THREE.MeshStandardMaterial({
-        map: studioFloorTex,
-        roughness: 0.82,
-        metalness: 0.08,
+        color: isLightTheme ? 0xe7e7e3 : 0x13161c,
+        roughness: 0.86,
+        metalness: 0.1,
       })
     );
-    const studioFloor = new THREE.Mesh(addGeo(new THREE.PlaneGeometry(18, 18)), studioFloorMat);
-    studioFloor.rotation.x = -Math.PI / 2;
-    studioFloor.position.y = 0;
-    studioFloor.receiveShadow = true;
-    world.add(studioFloor);
+    const podium = new THREE.Mesh(addGeo(new THREE.CylinderGeometry(2.05, 2.18, 0.06, 64)), podiumMat);
+    podium.position.y = -0.03;
+    podium.receiveShadow = true;
+    world.add(podium);
 
-    // Subtle hairline calibration ring on studio floor
-    const floorRing = new THREE.Mesh(
-      addGeo(new THREE.RingGeometry(1.78, 1.805, 72)),
-      addMat(new THREE.MeshBasicMaterial({ color: 0xc8f550, transparent: true, opacity: 0.16, side: THREE.DoubleSide }))
+    const podiumRim = new THREE.Mesh(
+      addGeo(new THREE.TorusGeometry(2.05, 0.008, 12, 72)),
+      addMat(
+        new THREE.MeshStandardMaterial({
+          color: isLightTheme ? 0xc8cacf : 0x353b47,
+          metalness: 0.72,
+          roughness: 0.3,
+        })
+      )
     );
-    floorRing.rotation.x = -Math.PI / 2;
-    floorRing.position.y = 0.003;
-    world.add(floorRing);
+    podiumRim.rotation.x = Math.PI / 2;
+    podiumRim.position.y = 0.001;
+    world.add(podiumRim);
+
+    // Soft radial contact shadow under bench / rack
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = 256;
+    shadowCanvas.height = 256;
+    const sCtx = shadowCanvas.getContext('2d')!;
+    const sGrad = sCtx.createRadialGradient(128, 128, 18, 128, 128, 124);
+    sGrad.addColorStop(0, isLightTheme ? 'rgba(17,18,20,0.22)' : 'rgba(0,0,0,0.62)');
+    sGrad.addColorStop(0.58, isLightTheme ? 'rgba(17,18,20,0.08)' : 'rgba(0,0,0,0.24)');
+    sGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    sCtx.fillStyle = sGrad;
+    sCtx.fillRect(0, 0, 256, 256);
+    const contactShadowTex = new THREE.CanvasTexture(shadowCanvas);
+    createdTextures.push(contactShadowTex);
+    const contactShadow = new THREE.Mesh(
+      addGeo(new THREE.PlaneGeometry(2.7, 2.7)),
+      addMat(
+        new THREE.MeshBasicMaterial({
+          map: contactShadowTex,
+          transparent: true,
+          depthWrite: false,
+        })
+      )
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.002;
+    world.add(contactShadow);
 
     // ================= BUILD LOADED IPF BARBELL WITH SCULPTED COMPETITION PLATES =================
     const barbellGroup = new THREE.Group();
@@ -663,7 +731,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       clanked: boolean;
     }
     const animatedPlates: AnimatedPlatePair[] = [];
-    let animatedCollar: { rCol: THREE.Group; lCol: THREE.Group; targetX: number; startX: number; delaySec: number } | null = null;
+    let animatedCollar: { rCol: THREE.Group; lCol: THREE.Group; rLever: THREE.Group; lLever: THREE.Group; targetX: number; startX: number; delaySec: number; snapped: boolean } | null = null;
     const plateLoadStartMs = performance.now();
 
     let plateOffset = 0.05;
@@ -677,15 +745,17 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       const rimMat = addMat(
         new THREE.MeshStandardMaterial({
           color: new THREE.Color(plate.edge),
-          roughness: 0.48,
-          metalness: 0.14,
+          roughness: 0.54,
+          metalness: 0.16,
         })
       );
       const faceMat = addMat(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           map: tex,
-          roughness: 0.36,
-          metalness: 0.12,
+          roughness: 0.3,
+          metalness: 0.18,
+          clearcoat: 0.38,
+          clearcoatRoughness: 0.24,
         })
       );
 
@@ -732,86 +802,50 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       plateOffset += th + 0.008;
     });
 
-    // Competition Lever-Lock Collars
+    // Competition Machined Metallic Lock-Jaw Collars with Snap-Shut Lever
     if (plates.length > 0) {
-      const colBodyGeo = addGeo(new THREE.CylinderGeometry(0.056, 0.056, 0.048, 20));
+      const colBodyGeo = addGeo(new THREE.CylinderGeometry(0.058, 0.058, 0.052, 24));
       colBodyGeo.rotateZ(Math.PI / 2);
-      const leverGeo = addGeo(new THREE.BoxGeometry(0.022, 0.065, 0.022));
+      const colRingGeo = addGeo(new THREE.TorusGeometry(0.058, 0.005, 10, 24));
+      colRingGeo.rotateY(Math.PI / 2);
+      const leverGeo = addGeo(new THREE.BoxGeometry(0.024, 0.068, 0.018));
 
       const buildCollar = () => {
         const cg = new THREE.Group();
-        const body = new THREE.Mesh(colBodyGeo, darkSteelMat);
+        const body = new THREE.Mesh(colBodyGeo, chromeMat);
         body.castShadow = true;
-        const lever = new THREE.Mesh(leverGeo, neonTrimMat);
-        lever.position.set(0, 0.06, 0.015);
-        lever.rotation.x = 0.25;
-        cg.add(body, lever);
-        return cg;
+        const ring = new THREE.Mesh(colRingGeo, darkSteelMat);
+        const leverPivot = new THREE.Group();
+        leverPivot.position.set(0, 0.052, 0);
+        const lever = new THREE.Mesh(leverGeo, darkSteelMat);
+        lever.position.set(0, 0.03, 0.014);
+        leverPivot.add(lever);
+        leverPivot.rotation.x = -0.95; // Starts open before snapping shut
+        cg.add(body, ring, leverPivot);
+        return { cg, leverPivot };
       };
 
       const colTargetX = plateOffset + 0.03;
       const colStartX = colTargetX + 0.28;
-      const rCol = buildCollar();
-      rCol.position.x = colStartX;
-      const lCol = buildCollar();
-      lCol.position.x = -colStartX;
-      rightEndPivot.add(rCol);
-      leftEndPivot.add(lCol);
+      const rightCol = buildCollar();
+      rightCol.cg.position.x = colStartX;
+      const leftCol = buildCollar();
+      leftCol.cg.position.x = -colStartX;
+      rightEndPivot.add(rightCol.cg);
+      leftEndPivot.add(leftCol.cg);
       animatedCollar = {
-        rCol,
-        lCol,
+        rCol: rightCol.cg,
+        lCol: leftCol.cg,
+        rLever: rightCol.leverPivot,
+        lLever: leftCol.leverPivot,
         targetX: colTargetX,
         startX: colStartX,
         delaySec: plates.length * 0.055 + 0.04,
+        snapped: false,
       };
     }
 
-    // Calibrated Studio Floor Grid (Architectural Telemetry Reference)
-    const floorGrid = new THREE.GridHelper(9.6, 24, 0x262b36, 0x151820);
-    floorGrid.position.y = 0.002;
-    if (Array.isArray(floorGrid.material)) {
-      floorGrid.material.forEach((m) => {
-        m.transparent = true;
-        m.opacity = 0.32;
-        addMat(m);
-      });
-    } else {
-      floorGrid.material.transparent = true;
-      floorGrid.material.opacity = 0.32;
-      addMat(floorGrid.material);
-    }
-    world.add(floorGrid);
-
-    // Keynote Studio Concentric Pedestal Rings
-    const outerStageRing = new THREE.Mesh(
-      addGeo(new THREE.RingGeometry(1.78, 1.805, 72)),
-      addMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.12,
-          side: THREE.DoubleSide,
-        })
-      )
-    );
-    outerStageRing.rotation.x = -Math.PI / 2;
-    outerStageRing.position.y = 0.004;
-    world.add(outerStageRing);
-
-    const innerStageRing = new THREE.Mesh(
-      addGeo(new THREE.RingGeometry(1.62, 1.635, 72)),
-      addMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xc8f550,
-          transparent: true,
-          opacity: 0.22,
-          side: THREE.DoubleSide,
-        })
-      )
-    );
-    innerStageRing.rotation.x = -Math.PI / 2;
-    innerStageRing.position.y = 0.005;
-    world.add(innerStageRing);
+    // Clean Studio Podium — GridHelper & neon rings removed in Studio Render 2.0
 
     // ================= 3D BAR PATH TRAJECTORY TRAIL (VOLT LIME) =================
     const BAR_PATH_POINTS = 56;
@@ -1004,10 +1038,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     trapsMesh.castShadow = true;
     torso.add(trapsMesh);
 
-    // Subtle Spine Accent Line (Back)
-    const spineAccent = new THREE.Mesh(addGeo(new THREE.CapsuleGeometry(0.012, 0.26, 8, 12)), neonTrimMat);
-    spineAccent.position.set(0, 0.28, -0.118);
-    torso.add(spineAccent);
+
 
     // Contoured Pecs Heatmap Shells (flush with chest)
     const pecGeo = addGeo(new THREE.SphereGeometry(0.082, 20, 18));
@@ -1051,9 +1082,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     cranium.castShadow = true;
     headGroup.add(cranium);
 
-    const visor = new THREE.Mesh(addGeo(new THREE.CylinderGeometry(0.098, 0.094, 0.042, 24, 1, false, -Math.PI * 0.35, Math.PI * 0.7)), visorMat);
-    visor.position.set(0, 0.015, 0.015);
-    headGroup.add(visor);
+    // Smooth featureless sculpted head (cohesive with MuscleLoad3D)
     torso.add(headGroup);
 
     // Sculpted Arms (Deltoids + Tapered Upper Arm + Forearm + Gripping Hand)
@@ -1072,6 +1101,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       delt.position.set(side * 0.008, -0.015, 0);
       delt.castShadow = true;
       shoulderG.add(delt);
+
+      const deltHeat = new THREE.Mesh(deltGeo, deltsHeatMat);
+      deltHeat.scale.set(1.08, 1.16, 0.98);
+      deltHeat.position.set(side * 0.01, -0.012, 0.012);
+      shoulderG.add(deltHeat);
 
       const tri = new THREE.Mesh(triGeo, tricepsHeatMat);
       tri.position.set(0, -0.15, -0.018);
@@ -1132,6 +1166,16 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     const { hipG: rightHipG, kneeG: rightKneeG } = buildLeg(1);
     pelvis.add(leftHipG, rightHipG);
 
+    // Fault-Mode Joint Overload Halos (pulse red-orange on overloaded joints)
+    const haloGeo = addGeo(new THREE.SphereGeometry(0.095, 18, 18));
+    const faultHaloA = new THREE.Mesh(haloGeo, faultHaloMat);
+    const faultHaloB = new THREE.Mesh(haloGeo, faultHaloMat);
+    faultHaloA.visible = false;
+    faultHaloB.visible = false;
+    world.add(faultHaloA, faultHaloB);
+    const tmpWorldPosA = new THREE.Vector3();
+    const tmpWorldPosB = new THREE.Vector3();
+
     // ================= OPTIONAL CUSTOM .GLB MODEL LOADER (public/models/athlete.glb) =================
     let mixer: THREE.AnimationMixer | null = null;
     let glbModel: THREE.Group | null = null;
@@ -1158,10 +1202,24 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       },
       undefined,
       () => {
-        // No custom athlete.glb placed yet -> silently keep procedural cyber-athlete
+        // No custom athlete.glb placed yet -> use skinned anatomical sculpture
         setCustomGlbLoaded(false);
       }
     );
+
+    // ================= ANATOMICAL SKINNED 3D SCULPTURE (SAME MODEL AS MUSCLE MAP) =================
+    let skinnedRig: SkinnedAthleteRig | null = null;
+    let sculptureCancelled = false;
+    loadAthleteSculpture()
+      .then((sc) => {
+        if (sculptureCancelled || glbModel) return;
+        skinnedRig = createSkinnedAthleteRig(sc, isLightTheme);
+        world.add(skinnedRig.root);
+        athlete.visible = false;
+      })
+      .catch(() => {
+        // Graceful fallback to procedural figure if binary fails to load
+      });
 
     // ================= ANIMATION LOOP =================
     let frameId = 0;
@@ -1202,7 +1260,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (isPlayingRef.current) {
+      if (manualCycleRef.current !== null) {
+        cycleSec = manualCycleRef.current;
+      } else if (isPlayingRef.current) {
         const scaledDt = dt * playbackSpeedRef.current;
         cycleSec += scaledDt;
         mixer?.update(scaledDt);
@@ -1216,11 +1276,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
 
       // Staggered plate slide-on choreography with micro-overshoot & synchronized metallic clank
       const loadElapsedSec = (now - plateLoadStartMs) / 1000;
-      if (loadElapsedSec < 2.0) {
+      if (loadElapsedSec < 2.2) {
         for (let pi = 0; pi < animatedPlates.length; pi++) {
           const ap = animatedPlates[pi];
           const localT = Math.max(0, Math.min(1, (loadElapsedSec - ap.delaySec) / 0.26));
-          // Ease-out with tiny damped contact bounce at end
           const ease =
             localT < 1
               ? 1 - Math.pow(1 - localT, 3) + Math.sin(localT * Math.PI) * 0.025 * (1 - localT)
@@ -1241,44 +1300,68 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           const colX = animatedCollar.startX + (animatedCollar.targetX - animatedCollar.startX) * cEase;
           animatedCollar.rCol.position.x = colX;
           animatedCollar.lCol.position.x = -colX;
+
+          // Lever latch snaps shut right after collar seats
+          const snapT = Math.max(0, Math.min(1, (loadElapsedSec - (animatedCollar.delaySec + 0.18)) / 0.12));
+          const leverAngle = -0.95 + snapT * 1.15;
+          animatedCollar.rLever.rotation.x = leverAngle;
+          animatedCollar.lLever.rotation.x = leverAngle;
+          if (snapT >= 0.95 && !animatedCollar.snapped) {
+            animatedCollar.snapped = true;
+            NativeiOSBridge.playCollarLatch(soundEnabled);
+          }
         }
       }
 
-      // Heavy-weight barbell whip & sticking-point micro-vibration
-      const whipAngle = loadRatio * (0.045 + stickingPoint * 0.045 + Math.sin(now * 0.025) * 0.008 * effort);
+      // Realistic Bar Whip Physics (activates from 140+ kg, elastic flex + bottom/liftoff vibration)
+      const whipLoad = localWeight >= 140 ? Math.min(1, (localWeight - 135) / 145) : 0;
+      const bottomBounce = rep > 0.85 ? (rep - 0.85) / 0.15 : 0;
+      const whipOsc = Math.sin(now * 0.032) * (0.015 * stickingPoint + 0.011 * bottomBounce);
+      const whipAngle = whipLoad * (0.055 + stickingPoint * 0.05 + bottomBounce * 0.025 + whipOsc);
       rightEndPivot.rotation.z = -whipAngle;
       leftEndPivot.rotation.z = whipAngle;
-      const microShake = stickingPoint * loadRatio * Math.sin(now * 0.09) * 0.006;
+      const microShake = (stickingPoint + bottomBounce * 0.4) * Math.max(whipLoad, loadRatio * 0.35) * Math.sin(now * 0.09) * 0.007;
 
-      // Update Muscle Heatmap intensity per exercise
+      const isFault = techniqueModeRef.current === 'fault';
+      barPathMat.color.setHex(isFault ? 0xff5a1f : 0xc8f550);
+
+      let activeReadout: { label: string; pct: number }[] = [];
+
+      // Phase-Dynamic Muscle Activation + Reference vs. Fault Kinematics
       if (activeStation === 'bench') {
-        setHeat(pecsHeatMat, effort * 0.65);
-        setHeat(tricepsHeatMat, effort * 0.55);
+        const pecInt = Math.min(1, (0.24 + rep * 0.76) * (0.55 + effort * 0.45));
+        const deltInt = Math.min(1, (0.18 + stickingPoint * 0.62 + (1 - rep) * 0.3) * (0.5 + effort * 0.5));
+        const triInt = Math.min(1, (0.14 + (1 - rep) * 0.86) * (0.48 + effort * 0.52));
+        setHeat(pecsHeatMat, pecInt);
+        setHeat(deltsHeatMat, deltInt);
+        setHeat(tricepsHeatMat, triInt);
         setHeat(quadsHeatMat, 0);
         setHeat(glutesHeatMat, 0);
         setHeat(backHeatMat, 0);
+        activeReadout = [
+          { label: 'Грудь', pct: Math.round(pecInt * 100) },
+          { label: 'Дельты', pct: Math.round(deltInt * 100) },
+          { label: 'Трицепс', pct: Math.round(triInt * 100) },
+        ];
 
-        // Athlete lies flat on bench pad (pad top y = 0.51, front edge z = 0.56)
-        pelvis.position.set(0, 0.58, 0.38);
-        pelvis.rotation.set(-Math.PI / 2, 0, 0);
-        torso.rotation.set(0.03, 0, 0);
+        // Fault: hips lift off bench pad
+        const hipLiftFault = isFault ? rep * 0.085 : 0;
+        pelvis.position.set(0, 0.58 + hipLiftFault, 0.38);
+        pelvis.rotation.set(-Math.PI / 2 + (isFault ? rep * 0.14 : 0), 0, 0);
+        torso.rotation.set(0.03 - (isFault ? rep * 0.1 : 0), 0, 0);
 
-        // Legs splay cleanly around front edge of bench, shins go straight down to floor (no clipping)
         leftHipG.rotation.set(0.28, 0, -0.34);
         rightHipG.rotation.set(0.28, 0, 0.34);
         leftKneeG.rotation.set(1.25, 0, 0.18);
         rightKneeG.rotation.set(1.25, 0, -0.18);
 
-        // Barbell travels directly over chest (shoulders are at world y ~ 0.59, z ~ -0.14)
+        // Fault: bar drifts high toward neck + elbows flare to 90 deg
         const barY = 1.13 - rep * 0.39 + microShake;
-        const barZ = -0.14 + rep * 0.05;
+        const barZ = isFault ? -0.14 - rep * 0.085 : -0.14 + rep * 0.05;
         barbellGroup.position.set(0, barY, barZ);
 
-        // Exact 2-bone analytical IK in torso local space (pelvis rotated -PI/2 around X: local +Z = world UP, local +Y = world -Z)
         const shoulderY = 0.593;
         const shoulderZ = -0.145;
-        // Convert world delta (bar - shoulder) into torso local YZ plane:
-        // local_dy (towards head) = -(barZ - shoulderZ), local_dz (UP) = (barY - shoulderY)
         const localDy = -(barZ - shoulderZ);
         const localDz = barY - shoulderY;
         const dist = Math.min(upperArmLen + foreArmLen - 0.01, Math.max(0.14, Math.hypot(localDy, localDz)));
@@ -1292,36 +1375,60 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           Math.min(1, (upperArmLen * upperArmLen + dist * dist - foreArmLen * foreArmLen) / (2 * upperArmLen * dist))
         );
         const alpha = Math.acos(cosAlpha);
-        // Arm at rest points along local -Y; rotation.x by rx gives (0, -cos(rx), -sin(rx))
         const rxTarget = Math.atan2(-localDz, -localDy);
-        const upperArmPitch = rxTarget + alpha; // negative angle -> points UP towards barbell!
-        const flareOut = 0.12 + rep * 0.16;
+        const upperArmPitch = rxTarget + alpha;
+        const flareOut = isFault ? 0.58 + rep * 0.34 : 0.12 + rep * 0.16;
 
         leftShoulderG.rotation.set(upperArmPitch, 0, -flareOut);
         rightShoulderG.rotation.set(upperArmPitch, 0, flareOut);
-        leftElbowG.rotation.set(-elbowFlex, 0, flareOut * 0.9);
-        rightElbowG.rotation.set(-elbowFlex, 0, -flareOut * 0.9);
+        leftElbowG.rotation.set(-elbowFlex, 0, flareOut * (isFault ? 0.45 : 0.9));
+        rightElbowG.rotation.set(-elbowFlex, 0, -flareOut * (isFault ? 0.45 : 0.9));
+
+        if (isFault) {
+          leftShoulderG.getWorldPosition(tmpWorldPosA);
+          rightShoulderG.getWorldPosition(tmpWorldPosB);
+          world.worldToLocal(tmpWorldPosA);
+          world.worldToLocal(tmpWorldPosB);
+          faultHaloA.position.copy(tmpWorldPosA);
+          faultHaloB.position.copy(tmpWorldPosB);
+          faultHaloA.visible = true;
+          faultHaloB.visible = true;
+        } else {
+          faultHaloA.visible = false;
+          faultHaloB.visible = false;
+        }
       } else if (activeStation === 'squat') {
+        const gluteInt = Math.min(1, (0.2 + rep * 0.8) * (0.55 + effort * 0.45));
+        const quadInt = Math.min(1, (0.3 + rep * 0.38 + stickingPoint * 0.35) * (0.55 + effort * 0.45));
+        const backInt = Math.min(1, (0.22 + rep * 0.5) * effort);
         setHeat(pecsHeatMat, 0);
+        setHeat(deltsHeatMat, 0);
         setHeat(tricepsHeatMat, 0);
-        setHeat(quadsHeatMat, effort);
-        setHeat(glutesHeatMat, effort * 0.9);
-        setHeat(backHeatMat, effort * 0.45);
+        setHeat(quadsHeatMat, quadInt);
+        setHeat(glutesHeatMat, gluteInt);
+        setHeat(backHeatMat, backInt);
+        activeReadout = [
+          { label: 'Квадрицепс', pct: Math.round(quadInt * 100) },
+          { label: 'Ягодицы', pct: Math.round(gluteInt * 100) },
+          { label: 'Спина', pct: Math.round(backInt * 100) },
+        ];
 
         const hipDrop = rep * 0.42;
         const hipBack = -rep * 0.16;
         pelvis.position.set(0, 0.9 - hipDrop, hipBack);
         pelvis.rotation.set(0, 0, 0);
 
-        const torsoLean = 0.08 + rep * 0.48;
+        const torsoLean = isFault ? 0.12 + rep * 0.78 : 0.08 + rep * 0.48;
         torso.rotation.set(torsoLean, 0, 0);
 
         const hipFlex = -rep * 1.28;
         const kneeFlex = rep * 1.65;
-        leftHipG.rotation.set(hipFlex, 0, -0.14);
-        rightHipG.rotation.set(hipFlex, 0, 0.14);
-        leftKneeG.rotation.set(kneeFlex, 0, 0);
-        rightKneeG.rotation.set(kneeFlex, 0, 0);
+        // Fault: knee valgus (knees cave inward)
+        const valgus = isFault ? rep * 0.26 : 0;
+        leftHipG.rotation.set(hipFlex, 0, -0.14 + valgus);
+        rightHipG.rotation.set(hipFlex, 0, 0.14 - valgus);
+        leftKneeG.rotation.set(kneeFlex, 0, -valgus * 0.7);
+        rightKneeG.rotation.set(kneeFlex, 0, valgus * 0.7);
 
         leftShoulderG.rotation.set(-0.35, 0, -0.85);
         rightShoulderG.rotation.set(-0.35, 0, 0.85);
@@ -1329,26 +1436,51 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         rightElbowG.rotation.set(-1.75, 0, -0.35);
 
         const barY = pelvis.position.y + Math.cos(torsoLean) * 0.48 + 0.08 + microShake;
-        const barZ = pelvis.position.z + Math.sin(torsoLean) * 0.48 - 0.11;
+        const barZ = pelvis.position.z + Math.sin(torsoLean) * 0.48 - 0.11 + (isFault ? rep * 0.1 : 0);
         barbellGroup.position.set(0, barY, barZ);
+
+        if (isFault) {
+          leftKneeG.getWorldPosition(tmpWorldPosA);
+          rightKneeG.getWorldPosition(tmpWorldPosB);
+          world.worldToLocal(tmpWorldPosA);
+          world.worldToLocal(tmpWorldPosB);
+          faultHaloA.position.copy(tmpWorldPosA);
+          faultHaloB.position.copy(tmpWorldPosB);
+          faultHaloA.visible = true;
+          faultHaloB.visible = true;
+        } else {
+          faultHaloA.visible = false;
+          faultHaloB.visible = false;
+        }
       } else {
+        const backInt = Math.min(1, (0.26 + rep * 0.74) * (0.55 + effort * 0.45));
+        const quadInt = Math.min(1, (0.2 + rep * 0.68) * (0.5 + effort * 0.5));
+        const gluteInt = Math.min(1, (0.18 + (1 - rep) * 0.82) * (0.55 + effort * 0.45));
         setHeat(pecsHeatMat, 0);
+        setHeat(deltsHeatMat, 0);
         setHeat(tricepsHeatMat, 0);
-        setHeat(quadsHeatMat, effort * 0.55);
-        setHeat(glutesHeatMat, effort * 0.95);
-        setHeat(backHeatMat, effort);
+        setHeat(quadsHeatMat, quadInt);
+        setHeat(glutesHeatMat, gluteInt);
+        setHeat(backHeatMat, backInt);
+        activeReadout = [
+          { label: 'Спина', pct: Math.round(backInt * 100) },
+          { label: 'Ягодицы', pct: Math.round(gluteInt * 100) },
+          { label: 'Ноги', pct: Math.round(quadInt * 100) },
+        ];
 
         const floorBarY = plates.length > 0 ? Math.max(0.24, (PLATE_RADIUS_MAP[plates[0].weight] || 0.44) + 0.07) : 0.24;
         const lockoutBarY = 0.78;
         const barY = lockoutBarY - rep * (lockoutBarY - floorBarY) + microShake;
-        barbellGroup.position.set(0, barY, 0.22);
+        const barZ = isFault ? 0.22 + rep * 0.15 : 0.22;
+        barbellGroup.position.set(0, barY, barZ);
 
         const hipDrop = rep * 0.26;
         const hipBack = -rep * 0.22;
         pelvis.position.set(0, 0.9 - hipDrop, hipBack);
         pelvis.rotation.set(0, 0, 0);
 
-        const torsoLean = 0.05 + rep * 0.92;
+        // Fault: excessive lumbar rounding / forward pitch
+        const torsoLean = isFault ? 0.1 + rep * 1.16 : 0.05 + rep * 0.92;
         torso.rotation.set(torsoLean, 0, 0);
 
         leftHipG.rotation.set(-rep * 0.85, 0, -0.1);
@@ -1356,10 +1488,86 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         leftKneeG.rotation.set(rep * 0.92, 0, 0);
         rightKneeG.rotation.set(rep * 0.92, 0, 0);
 
-        leftShoulderG.rotation.set(-torsoLean + 0.08, 0, -0.08);
-        rightShoulderG.rotation.set(-torsoLean + 0.08, 0, 0.08);
+        leftShoulderG.rotation.set(-torsoLean + 0.08 + (isFault ? rep * 0.18 : 0), 0, -0.08);
+        rightShoulderG.rotation.set(-torsoLean + 0.08 + (isFault ? rep * 0.18 : 0), 0, 0.08);
         leftElbowG.rotation.set(-0.04, 0, 0);
         rightElbowG.rotation.set(-0.04, 0, 0);
+
+        if (isFault) {
+          pelvis.getWorldPosition(tmpWorldPosA);
+          world.worldToLocal(tmpWorldPosA);
+          faultHaloA.position.set(tmpWorldPosA.x, tmpWorldPosA.y + 0.18, tmpWorldPosA.z - 0.08);
+          faultHaloA.visible = true;
+          faultHaloB.visible = false;
+        } else {
+          faultHaloA.visible = false;
+          faultHaloB.visible = false;
+        }
+      }
+
+      // Sync Skinned Anatomical Sculpture (same model as 3D Muscle Map) with exact 3D IK & welded barbell position
+      if (skinnedRig) {
+        const deadliftPlateFloorY =
+          plates.length > 0 ? Math.max(0.38, (PLATE_RADIUS_MAP[plates[0].weight] || 0.44) + 0.072) : 0.38;
+        const poseRes = skinnedRig.updatePose({
+          station: activeStation,
+          rep,
+          isFault,
+          barY: barbellGroup.position.y,
+          barZ: barbellGroup.position.z,
+          floorBarY: deadliftPlateFloorY,
+        });
+        barbellGroup.position.set(0, poseRes.barY + microShake, poseRes.barZ);
+        if (isFault && poseRes.faultPosA) {
+          world.worldToLocal(poseRes.faultPosA);
+          faultHaloA.position.copy(poseRes.faultPosA);
+          faultHaloA.visible = true;
+          if (poseRes.faultPosB) {
+            world.worldToLocal(poseRes.faultPosB);
+            faultHaloB.position.copy(poseRes.faultPosB);
+            faultHaloB.visible = true;
+          } else {
+            faultHaloB.visible = false;
+          }
+        }
+
+        const muscleLoads: Partial<Record<MuscleGroupId, number>> = {};
+        if (activeStation === 'bench') {
+          muscleLoads.chest = Math.min(1, (0.24 + rep * 0.76) * (0.55 + effort * 0.45));
+          muscleLoads.front_delts = Math.min(1, (0.18 + stickingPoint * 0.62 + (1 - rep) * 0.3) * (0.5 + effort * 0.5));
+          muscleLoads.triceps = Math.min(1, (0.14 + (1 - rep) * 0.86) * (0.48 + effort * 0.52));
+        } else if (activeStation === 'squat') {
+          muscleLoads.quads = Math.min(1, (0.3 + rep * 0.38 + stickingPoint * 0.35) * (0.55 + effort * 0.45));
+          muscleLoads.glutes = Math.min(1, (0.2 + rep * 0.8) * (0.55 + effort * 0.45));
+          muscleLoads.lower_back = Math.min(1, (0.22 + rep * 0.5) * effort);
+          muscleLoads.core = Math.min(1, 0.32 * effort);
+        } else {
+          muscleLoads.lower_back = Math.min(1, (0.26 + rep * 0.74) * (0.55 + effort * 0.45));
+          muscleLoads.upper_back = Math.min(1, (0.2 + rep * 0.55) * effort);
+          muscleLoads.lats = Math.min(1, (0.18 + rep * 0.5) * effort);
+          muscleLoads.glutes = Math.min(1, (0.18 + (1 - rep) * 0.82) * (0.55 + effort * 0.45));
+          muscleLoads.hamstrings = Math.min(1, (0.25 + rep * 0.7) * (0.5 + effort * 0.5));
+          muscleLoads.quads = Math.min(1, (0.18 + rep * 0.52) * effort);
+        }
+        skinnedRig.updateMuscleHeatmap(muscleLoads, showHeatmapRef.current);
+      }
+
+      if (isFault) {
+        const pulse = 0.34 + 0.26 * Math.sin(now * 0.011);
+        faultHaloMat.opacity = pulse;
+        const sc = 0.95 + 0.18 * Math.sin(now * 0.011);
+        faultHaloA.scale.setScalar(sc);
+        faultHaloB.scale.setScalar(sc);
+      }
+
+      // Throttled UI sync for timeline scrubber & live muscle tension readout (~8fps)
+      if (now - lastUiSyncRef.current > 125) {
+        lastUiSyncRef.current = now;
+        if (manualCycleRef.current === null) {
+          const pct = Math.round((((cycleSec % 3.7) + 3.7) % 3.7) / 3.7 * 100);
+          setScrubPct(pct);
+        }
+        setMuscleReadout(activeReadout);
       }
 
       // Update 3D Bar Path Trajectory Trail
@@ -1395,7 +1603,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
 
       // Studio Framing: 'macro' zooms in tightly onto the barbell & athlete's lift mechanics, 'quarter' shows full lift
       const isMacro = cameraPresetRef.current === 'macro';
-      athlete.visible = !glbModel;
+      athlete.visible = !glbModel && !skinnedRig;
       const targetCamZ = isMacro ? 3.25 : 4.85;
       const targetCamY = isMacro ? barbellGroup.position.y + 0.45 : 1.54;
       const targetLookY = isMacro ? barbellGroup.position.y * 0.65 + 0.25 : 0.86;
@@ -1420,11 +1628,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       world.rotation.y = st.rotY;
       world.rotation.x = st.rotX;
 
-      if (composer) {
-        composer.render();
-      } else {
-        if (!contextLost && !document.hidden) renderer.render(scene, camera);
-      }
+      if (!contextLost && !document.hidden) renderer.render(scene, camera);
       frameId = requestAnimationFrame(animate);
     };
 
@@ -1437,11 +1641,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      composer?.setSize(w, h);
     };
     window.addEventListener('resize', handleResize);
 
     return () => {
+      sculptureCancelled = true;
+      skinnedRig?.dispose();
       io?.disconnect();
       unsubscribeLifecycle();
       cancelAnimationFrame(frameId);
@@ -1451,7 +1656,6 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       createdTextures.forEach((t) => t.dispose());
       createdGeos.forEach((g) => g.dispose());
       createdMats.forEach((m) => m.dispose());
-      composer?.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onWebglContextRestored);
       renderer.dispose();
@@ -1502,11 +1706,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           : 'slate-card slate-card-active rounded-[20px] p-4 relative overflow-hidden select-none space-y-3'
       }
     >
-      {/* Clean Telemetry Header (Zero Duplicate Title when Embedded in BottomSheet) */}
-      <div className="flex items-center justify-between gap-3">
+      {/* Luxury Minimalist Weight Header & Unified Stepper */}
+      <div className="flex items-center justify-between gap-3 px-0.5">
         <div className="min-w-0">
           {!embedded && (
-            <div className="text-xs font-medium luma-muted truncate mb-0.5">{title}</div>
+            <div className="text-[11px] font-medium luma-muted truncate mb-0.5">{title}</div>
           )}
           <button
             type="button"
@@ -1515,20 +1719,20 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
               setAssemblyTick((t) => t + 1);
             }}
             title="Нажми, чтобы повторить сборку блинов"
-            className="flex items-baseline gap-1.5 text-left active:scale-95 transition-transform"
+            className="flex items-baseline gap-1.5 text-left active:scale-[0.98] transition-transform"
           >
-            <span className="font-mono tabular text-[28px] font-bold tracking-[-0.035em] luma-title leading-none">
+            <span className="font-mono tabular text-[32px] font-semibold tracking-[-0.04em] luma-title leading-none">
               <AnimatedNumber value={localWeight} />
             </span>
             <span className="text-xs font-medium luma-muted">кг</span>
-            <span className="text-[11px] font-mono tabular luma-muted ml-1">
-              (+<AnimatedNumber value={perSideKg} /> / ст.)
+            <span className="text-[11px] font-mono tabular luma-muted opacity-70 ml-1">
+              +{perSideKg} / ст.
             </span>
           </button>
         </div>
 
-        {/* Live Weight Quick Adjust (-2.5 / +2.5 kg) */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Unified Hairline Stepper Pill */}
+        <div className="inline-flex items-center rounded-full slate-well border border-white/[0.08] overflow-hidden shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -1537,10 +1741,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
               setHighlightedPlateIdx(null);
             }}
             aria-label="Убавить 2.5 кг"
-            className="h-8 px-2.5 rounded-xl luma-surface-tile font-mono text-xs font-semibold active:scale-90 transition-transform"
+            className="h-8 px-3 font-mono text-xs font-semibold luma-title hover:bg-white/[0.05] active:scale-90 transition-all"
           >
             −2.5
           </button>
+          <span className="w-[1px] h-4 bg-current opacity-15" />
           <button
             type="button"
             onClick={() => {
@@ -1549,15 +1754,15 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
               setHighlightedPlateIdx(null);
             }}
             aria-label="Добавить 2.5 кг"
-            className="h-8 px-2.5 rounded-xl luma-surface-tile font-mono text-xs font-semibold active:scale-90 transition-transform"
+            className="h-8 px-3 font-mono text-xs font-semibold luma-title hover:bg-white/[0.05] active:scale-90 transition-all"
           >
             +2.5
           </button>
         </div>
       </div>
 
-      {/* Unified iOS Segmented Control (Жим / Присед / Становая) */}
-      <div className="slate-well rounded-xl p-1">
+      {/* Understated Monochrome Segmented Control (Жим / Присед / Становая) */}
+      <div className="slate-well rounded-full p-1 border border-white/[0.06]">
         <div className="relative grid grid-cols-3">
           <div
             style={{
@@ -1566,7 +1771,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
             }}
             className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
           >
-            <div className="w-full h-full rounded-lg luma-primary-btn shadow-sm" />
+            <div className="w-full h-full rounded-full ic-mono-pill-active" />
           </div>
           {stationLabels.map((st) => {
             const isAct = activeStation === st.id;
@@ -1579,8 +1784,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
                   NativeiOSBridge.playPlateClank(soundEnabled, st.id === 'deadlift' ? 0.85 : 1.05);
                   setActiveStation(st.id);
                 }}
-                className={`relative z-10 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  isAct ? 'text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
+                className={`relative z-10 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                  isAct ? 'luma-title' : 'luma-muted hover:opacity-100'
                 }`}
               >
                 {st.label}
@@ -1590,15 +1795,15 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         </div>
       </div>
 
-      {/* Studio 3D Viewport */}
+      {/* Uncluttered Gallery 3D Viewport */}
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
         className={`relative ${
-          compact ? 'h-56' : 'h-64'
-        } rounded-2xl overflow-hidden bg-[#07080a] border border-white/[0.07] cursor-grab active:cursor-grabbing touch-none`}
+          compact ? 'h-60' : 'h-[272px]'
+        } ic-zero-box-3d rounded-[22px] overflow-hidden cursor-grab active:cursor-grabbing touch-none`}
       >
         {webglReady ? (
           <div ref={mountRef} className="w-full h-full" />
@@ -1608,14 +1813,13 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           </div>
         )}
 
-        {/* Frosted Camera Preset Bar (Макро / 3D / Сбоку / Спереди) */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-0.5 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+        {/* Top-Left Minimal Camera Angles */}
+        <div className="absolute top-3 left-3 flex items-center gap-0.5 bg-black/45 backdrop-blur-md border border-white/[0.08] rounded-full p-0.5">
           {(
             [
               { id: 'macro', label: 'Макро' },
               { id: 'quarter', label: '3D' },
               { id: 'side', label: 'Сбоку' },
-              { id: 'front', label: 'Спереди' },
             ] as const
           ).map((cam) => (
             <button
@@ -1626,9 +1830,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setCameraPreset(cam.id);
               }}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors ${
+              className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-colors ${
                 cameraPreset === cam.id
-                  ? 'bg-white text-[#0b0d11]'
+                  ? 'bg-white/90 text-[#0b0d11] font-semibold'
                   : 'text-white/60 hover:text-white'
               }`}
             >
@@ -1637,46 +1841,37 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           ))}
         </div>
 
-        {/* Phase & Whip Telemetry Pill */}
-        <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/12 font-mono tabular text-[10px] font-semibold text-[#c8f550] flex items-center gap-1.5 pointer-events-none">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#c8f550]" />
+        {/* Top-Right Subtle Phase Indicator (No heavy border clutter) */}
+        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md font-mono tabular text-[10px] font-medium text-white/85 flex items-center gap-1.5 pointer-events-none">
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              techniqueMode === 'fault' ? 'bg-[#ff5a1f]' : 'bg-[#c8f550]'
+            }`}
+          />
           <span>{phaseLabel}</span>
-          <span className="text-white/35">·</span>
-          <span className="text-white/75">{Math.round(localWeight)}kg</span>
+          {localWeight >= 140 && (
+            <span className="text-[9px] text-[#c8f550] font-semibold">· WHIP</span>
+          )}
         </div>
 
-        {/* Clean Frosted Bottom HUD Controls */}
-        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
-          {cameraPreset !== 'macro' && (
-            <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  NativeiOSBridge.haptic('light', hapticsEnabled);
-                  setShowBarPath((v) => !v);
-                }}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-colors ${
-                  showBarPath ? 'bg-white/15 text-white' : 'text-white/45 hover:text-white/80'
-                }`}
-              >
-                Путь
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  NativeiOSBridge.haptic('light', hapticsEnabled);
-                  setShowHeatmap((v) => !v);
-                }}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-colors ${
-                  showHeatmap ? 'bg-white/15 text-white' : 'text-white/45 hover:text-white/80'
-                }`}
-              >
-                Мышцы
-              </button>
-            </>
-          )}
+        {/* Bottom-Center Single Floating Apple-Style Control Dock */}
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-0.5 bg-black/55 backdrop-blur-xl border border-white/[0.09] rounded-full px-1 py-0.5 shadow-lg max-w-[94%]">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              NativeiOSBridge.haptic('light', hapticsEnabled);
+              setIsPlaying((p) => {
+                if (!p) manualCycleRef.current = null;
+                return !p;
+              });
+            }}
+            aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
+            className="w-6 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white text-[9px] flex items-center justify-center active:scale-90 transition-transform shrink-0"
+          >
+            {isPlaying ? '❚❚' : '▶'}
+          </button>
+
           <button
             type="button"
             onClick={(e) => {
@@ -1684,39 +1879,115 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setPlaybackSpeed((s) => (s === 1 ? 0.5 : s === 0.5 ? 1.5 : 1));
             }}
-            title="Скорость анимации"
-            className={`px-2 py-1 rounded-full font-mono tabular text-[10px] font-semibold transition-colors active:scale-90 ${
-              playbackSpeed !== 1 ? 'bg-[#c8f550] text-[#0b0d11]' : 'text-white/70 hover:text-white'
+            className={`px-2 py-1 rounded-full font-mono tabular text-[10px] font-medium transition-colors shrink-0 ${
+              playbackSpeed !== 1 ? 'text-[#c8f550]' : 'text-white/65 hover:text-white'
             }`}
           >
             {playbackSpeed}×
           </button>
+
+          <span className="w-[1px] h-3.5 bg-white/15 mx-0.5 shrink-0" />
+
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               NativeiOSBridge.haptic('light', hapticsEnabled);
-              setIsPlaying((p) => !p);
+              setShowBarPath((v) => !v);
             }}
-            aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-            className="w-7 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white text-[10px] flex items-center justify-center active:scale-90 transition-transform"
+            className={`px-2 py-1 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
+              showBarPath ? 'text-white bg-white/12' : 'text-white/45 hover:text-white/80'
+            }`}
           >
-            {isPlaying ? '❚❚' : '▶'}
+            Путь
           </button>
-        </div>
 
-        <div className="absolute bottom-3 left-3 text-[10px] font-mono text-white/35 pointer-events-none">
-          360°
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              NativeiOSBridge.haptic('light', hapticsEnabled);
+              setShowHeatmap((v) => !v);
+            }}
+            className={`px-2 py-1 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
+              showHeatmap ? 'text-white bg-white/12' : 'text-white/45 hover:text-white/80'
+            }`}
+          >
+            Мышцы
+          </button>
+
+          <span className="w-[1px] h-3.5 bg-white/15 mx-0.5 shrink-0" />
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              NativeiOSBridge.haptic('medium', hapticsEnabled);
+              setTechniqueMode((m) => (m === 'reference' ? 'fault' : 'reference'));
+            }}
+            className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors shrink-0 ${
+              techniqueMode === 'fault'
+                ? 'bg-[#ff5a1f] text-white'
+                : 'text-white/75 hover:text-white'
+            }`}
+          >
+            {techniqueMode === 'fault' ? 'Ошибка' : 'Эталон'}
+          </button>
         </div>
       </div>
 
-      {/* Interactive Proportional 2D-to-3D Barbell Sleeve Diagram + Barbell Weight Selector */}
-      <div className="slate-well rounded-2xl p-3 space-y-2.5">
+      {/* Sleek Hardware Timeline Scrubber + Live Muscle Telemetry */}
+      <div className="px-1 space-y-2">
+        <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={scrubPct}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              setScrubPct(val);
+              manualCycleRef.current = (val / 100) * 3.7;
+              setIsPlaying(false);
+            }}
+            aria-label="Таймлайн повторения"
+            className="ic-luxury-slider flex-1"
+          />
+          <span className="font-mono tabular text-[10px] luma-muted w-8 text-right shrink-0">
+            {scrubPct}%
+          </span>
+        </div>
+
+        {showHeatmap && muscleReadout.length > 0 && (
+          <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono tabular">
+            {muscleReadout.map((m) => (
+              <div key={m.label} className="flex items-center gap-1.5 min-w-0">
+                <span className="luma-muted truncate">{m.label}</span>
+                <span className="luma-title font-semibold">{m.pct}%</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {techniqueMode === 'fault' && (
+          <div className="px-3 py-2 rounded-xl bg-[#ff5a1f]/10 border border-[#ff5a1f]/25 text-[11px] text-[#ff8a65] leading-snug">
+            {activeStation === 'bench'
+              ? 'Ошибка: развод локтей на 90°, уход грифа к шее и отрыв таза — перегрузка плечевых суставов.'
+              : activeStation === 'squat'
+                ? 'Ошибка: завал коленей внутрь (вальгус) и сильный наклон корпуса — перегрузка коленных связок.'
+                : 'Ошибка: округление поясницы и уход грифа от голеней — избыточная нагрузка на поясничный отдел.'}
+          </div>
+        )}
+      </div>
+
+      {/* Refined Brushed-Steel Sleeve Diagram & Barbell Weight Selector */}
+      <div className="slate-well rounded-2xl p-3 space-y-2 border border-white/[0.05]">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-medium luma-muted">
-            Блины на сторону (нажми для подсветки)
+            Блины на сторону
           </span>
-          <div className="flex items-center gap-1">
+          <div className="inline-flex items-center gap-1">
             {[20, 15, 10].map((bw) => (
               <button
                 key={bw}
@@ -1727,10 +1998,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
                   setLocalWeight((w) => Math.max(bw, w));
                   setHighlightedPlateIdx(null);
                 }}
-                className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold transition-colors ${
+                className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold transition-colors ${
                   localBarbell === bw
-                    ? 'luma-primary-btn'
-                    : 'bg-white/[0.05] luma-muted hover:opacity-100'
+                    ? 'ic-mono-pill-active luma-title'
+                    : 'luma-muted hover:opacity-100'
                 }`}
               >
                 {bw} кг
@@ -1739,17 +2010,15 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           </div>
         </div>
 
-        {/* Visual Sleeve Bar with Proportional Competition Plates */}
-        <div className="relative h-12 flex items-center px-2">
-          {/* Brushed Steel Bar & Sleeve */}
-          <div className="w-8 h-1.5 rounded-l-full bg-white/25 shrink-0" />
-          <div className="w-2 h-4 rounded-sm bg-white/40 shrink-0 mr-1" />
+        <div className="relative h-11 flex items-center px-1.5">
+          <div className="w-7 h-1.5 rounded-l-full bg-gradient-to-b from-white/35 to-white/15 shrink-0" />
+          <div className="w-2 h-4 rounded-[3px] bg-gradient-to-b from-white/50 to-white/20 shrink-0 mr-1" />
 
           {plates.length === 0 ? (
             <div className="flex-1 flex items-center gap-2">
-              <div className="h-2.5 flex-1 rounded-r-full bg-white/15" />
+              <div className="h-2 flex-1 rounded-r-full bg-white/12" />
               <span className="font-mono text-[11px] luma-muted shrink-0">
-                Пустой гриф ({localBarbell} кг)
+                Пустой гриф · {localBarbell} кг
               </span>
             </div>
           ) : (
@@ -1771,22 +2040,22 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
                     style={{
                       height: `${hPx}px`,
                       backgroundColor: p.color,
+                      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(0,0,0,0.25)',
                     }}
                     className={`min-w-[26px] px-1.5 rounded-[5px] flex items-center justify-center font-mono tabular text-[10px] font-bold transition-transform active:scale-95 shrink-0 ${
                       p.weight === 5 || p.weight === 1.25 ? 'text-[#0b0d11]' : 'text-white'
                     } ${
                       isSelected
                         ? 'ring-2 ring-white ring-offset-2 ring-offset-[#111318] scale-105'
-                        : 'opacity-90 hover:opacity-100'
+                        : 'opacity-92 hover:opacity-100'
                     }`}
                   >
                     {p.label}
                   </button>
                 );
               })}
-              {/* Locking Collar & Remaining Sleeve */}
-              <div className="w-2.5 h-5 rounded-sm bg-white/35 shrink-0 ml-0.5" />
-              <div className="h-2 flex-1 min-w-[16px] rounded-r-full bg-white/15" />
+              <div className="w-2 h-4 rounded-[3px] bg-gradient-to-b from-white/45 to-white/20 shrink-0 ml-0.5" />
+              <div className="h-1.5 flex-1 min-w-[16px] rounded-r-full bg-white/12" />
             </div>
           )}
         </div>

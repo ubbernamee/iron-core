@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { CloseIcon } from './Icons';
+
+let openBottomSheetCount = 0;
 
 interface BottomSheetProps {
   isOpen: boolean;
@@ -31,17 +34,28 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       setDragY(0);
       setIsDragging(false);
       onDragProgress?.(0);
+      openBottomSheetCount += 1;
       document.body.style.overflow = 'hidden';
       const raf = requestAnimationFrame(() => setEntered(true));
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') onClose();
+      };
+      window.addEventListener('keydown', onKeyDown);
       return () => {
         cancelAnimationFrame(raf);
-        document.body.style.overflow = '';
+        window.removeEventListener('keydown', onKeyDown);
+        openBottomSheetCount = Math.max(0, openBottomSheetCount - 1);
+        if (openBottomSheetCount === 0) {
+          document.body.style.overflow = '';
+        }
       };
     } else {
       setEntered(false);
       setDragY(0);
       setIsDragging(false);
-      document.body.style.overflow = '';
+      if (openBottomSheetCount === 0) {
+        document.body.style.overflow = '';
+      }
       onDragProgress?.(1);
     }
   }, [isOpen]);
@@ -80,7 +94,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const contentOpacity = entered ? Math.max(0.55, 1 - clampedDown / 520) : 0;
   const sheetTransform = !entered ? 'translate3d(0, 100%, 0)' : `translate3d(0, ${dragY}px, 0)`;
 
-  return (
+  const sheetNode = (
     <div
       onClick={() => {
         NativeiOSBridge.haptic('light', hapticsEnabled);
@@ -118,9 +132,9 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           onPointerUp={(e) => {
             if (e.pointerType === 'mouse') endDrag();
           }}
-          className="pt-2.5 pb-3.5 px-5 cursor-grab active:cursor-grabbing select-none shrink-0 touch-none border-b border-white/[0.07]"
+          className="pt-2.5 pb-3.5 px-5 cursor-grab active:cursor-grabbing select-none shrink-0 touch-none border-b border-current/10"
         >
-          <div className="w-9 h-1 rounded-full bg-white/20 mx-auto mb-3" />
+          <div className="w-9 h-1 rounded-full bg-current opacity-20 mx-auto mb-3" />
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               {subtitle && (
@@ -157,4 +171,6 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(sheetNode, document.body) : sheetNode;
 };

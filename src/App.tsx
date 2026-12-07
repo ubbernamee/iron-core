@@ -74,6 +74,7 @@ import {
 import { enableBackgroundPush } from './services/webPush';
 import { createVoiceCoach, isVoiceSupported, VoiceCoachController, VoiceCommand } from './services/voiceCoach';
 import { TAB_THEMES } from './components/LivingAuroraBackdrop';
+import { LiveAmbientStateSync } from './components/LiveAmbientStateSync';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import {
   DEFAULT_EXERCISES,
@@ -529,11 +530,11 @@ export default function App() {
       document.documentElement.setAttribute('data-theme', safeTheme);
       const bg =
         safeTheme === 'luma-light'
-          ? '#FAFAFA'
+          ? '#f2f2f0'
           : safeTheme === 'ios-dark'
           ? '#000000'
           : safeTheme === 'titanium'
-          ? '#0E0F12'
+          ? '#0d0f13'
           : '#0f1115';
       document.body.style.backgroundColor = bg;
       const meta = document.querySelector('meta[name="theme-color"]');
@@ -2403,6 +2404,7 @@ export default function App() {
 
   return (
     <div className="ic-app-shell min-h-[100dvh] relative transition-colors duration-300">
+      <LiveAmbientStateSync />
 
 
       {/* ================= PWA SMART UPDATE PROMPT ================= */}
@@ -2754,6 +2756,7 @@ export default function App() {
               }
               progressionStreaks={progressionStreaks}
               onApplyAutoProgression={handleApplyAutoProgression}
+              workoutSessions={workoutSessions}
             />
           </ErrorBoundary>
         )}
@@ -3603,7 +3606,7 @@ export default function App() {
             <button
               onClick={() => {
                 if (navigator.clipboard) {
-                  void navigator.clipboard.writeText(syncCode);
+                  void navigator.clipboard.writeText(syncCode).catch(() => {});
                   showToast(`Код ${syncCode} скопирован ✓`);
                 }
               }}

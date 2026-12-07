@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { calculateE1RM, formatTime, roundToStep } from '../engine/math';
+import { useRestTimer } from '../hooks/useRestTimerStore';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BarbellWebGL3D } from './BarbellWebGL3D';
 import { PendingSetInfo } from './DynamicIslandBar';
 import { CheckIcon, CloseIcon } from './Icons';
 import { PrecisionDial } from './PrecisionDial';
-import { useRestTimer } from '../hooks/useRestTimerStore';
 
 interface GymFocusModalProps {
   isOpen: boolean;
@@ -53,7 +53,6 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
   const [customReps, setCustomReps] = useState<number | null>(null);
   const [coachingHint, setCoachingHint] = useState<string | null>(null);
 
-  // Tactile Slide-to-Complete state
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [slideProgress, setSlideProgress] = useState<number>(0);
   const [isSliding, setIsSliding] = useState<boolean>(false);
@@ -83,20 +82,20 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
     if (selectedOutcome === 'easy') {
       setCoachingHint(
         nextPendingSet.weightKg
-          ? `Запас есть · e1RM ${liveE1RM} кг. Можно держать темп или добавить +2.5%.`
-          : 'Отличный темп! Отдохни 60 сек перед следующим подходом.'
+          ? `Запас есть · e1RM ${liveE1RM} кг. Можно добавить +2.5%`
+          : 'Отличный темп · отдых 60с'
       );
     } else if (selectedOutcome === 'hard') {
       setCoachingHint(
         nextPendingSet.weightKg
-          ? `Тяжёлый сет (${roundToStep(nextPendingSet.weightKg - 2.5, 2.5, 20)} кг — запасной вариант).`
-          : 'Восстанови дыхание 90–120 сек.'
+          ? `На пределе · запасной вес ${roundToStep(nextPendingSet.weightKg - 2.5, 2.5, 20)} кг`
+          : 'Восстанови дыхание 90–120с'
       );
     } else {
       setCoachingHint(
         nextPendingSet.weightKg
-          ? `По плану · e1RM ${liveE1RM} кг. Таймер отдыха запущен.`
-          : 'Подход засчитан ✓'
+          ? `По плану · e1RM ${liveE1RM} кг`
+          : 'Подход засчитан'
       );
     }
 
@@ -122,174 +121,171 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
     setSlideProgress(ratio);
     if (ratio >= 0.82 && !hapticThresholdFiredRef.current) {
       hapticThresholdFiredRef.current = true;
-      NativeiOSBridge.haptic('medium', hapticsEnabled);
-    } else if (ratio < 0.72) {
-      hapticThresholdFiredRef.current = false;
+      NativeiOSBridge.haptic('heavy', hapticsEnabled);
     }
   };
 
-  const onSlideUp = (e: React.PointerEvent<HTMLDivElement>) => {
+  const onSlideUp = () => {
     if (!isSliding) return;
     setIsSliding(false);
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-    if (slideProgress >= 0.82) {
+    if (slideProgress >= 0.78) {
       setSlideProgress(1);
       handleCompleteSet();
-      window.setTimeout(() => setSlideProgress(0), 240);
+      window.setTimeout(() => setSlideProgress(0), 220);
     } else {
       setSlideProgress(0);
     }
   };
 
-  const timerRatio =
-    timerRunning && timerTotal > 0 ? Math.max(0, Math.min(1, timerSec / timerTotal)) : 0;
-  const ringR = 54;
-  const ringCirc = 2 * Math.PI * ringR;
-  const ringOffset = ringCirc * (1 - timerRatio);
+  const timerRatio = timerTotal > 0 ? Math.max(0, Math.min(1, timerSec / timerTotal)) : 0;
+  const isFinalCountdown = timerRunning && timerSec <= 10;
 
   return (
-    <div className="fixed inset-0 z-[75] bg-[#07080a] flex flex-col justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto">
-      {/* Top Instrument Bar */}
-      <div className="flex items-center justify-between gap-3 max-w-xl w-full mx-auto">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-[#c8f550] font-semibold">
-            <span className="w-2 h-2 rounded-full bg-[#c8f550] ic-timer-breathe" />
-            <span>Режим зала</span>
-            <span className="text-white/40">·</span>
-            <span className="text-white/80">
-              {completedCount}/{totalCount}
-            </span>
-          </div>
-          <div className="text-xs text-white/50 truncate mt-0.5">
-            {activeProgramTitle} · {dayTitle}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            NativeiOSBridge.haptic('light', hapticsEnabled);
-            onClose();
-          }}
-          aria-label="Выйти из режима зала"
-          className="w-9 h-9 rounded-full luma-surface-pill flex items-center justify-center active:scale-90 transition-transform shrink-0"
-        >
-          <CloseIcon className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Main Instrument Stage */}
-      <div className="max-w-xl w-full mx-auto my-auto space-y-3.5 py-3">
-        {/* Circular Apple Watch Ultra Rest Timer when resting */}
-        {timerRunning && (
-          <div className="slate-card rounded-[24px] p-4 flex items-center justify-between gap-4 ic-collapse-in">
-            <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
-              <svg className="w-28 h-28 -rotate-90" viewBox="0 0 128 128">
-                <circle
-                  cx="64"
-                  cy="64"
-                  r={ringR}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.08)"
-                  strokeWidth="7"
-                />
-                <circle
-                  cx="64"
-                  cy="64"
-                  r={ringR}
-                  fill="none"
-                  stroke={timerSec <= 5 ? '#f59e0b' : '#c8f550'}
-                  strokeWidth="7"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCirc}
-                  strokeDashoffset={ringOffset}
-                  className="ic-ring-progress"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-mono tabular text-[22px] font-bold text-white leading-none">
-                  {formatTime(timerSec)}
-                </span>
-                <span className="text-[9px] uppercase tracking-widest text-white/45 mt-1">
-                  Отдых
-                </span>
-              </div>
+    <div
+      style={{ backgroundColor: 'var(--ic-surface)' }}
+      className="fixed inset-0 z-[75] flex flex-col justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto"
+    >
+      {/* Top Swiss Industrial HUD Header */}
+      <div className="max-w-xl w-full mx-auto space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] font-semibold">
+              <span
+                className={`w-2 h-2 rounded-full ic-timer-breathe ${
+                  isFinalCountdown ? 'bg-[#ff5a1f]' : 'bg-[#c8f550]'
+                }`}
+              />
+              <span className="ic-signal-text">HUD · ЗАЛ</span>
+              <span className="opacity-35">/</span>
+              <span className="luma-title tabular-nums">
+                {completedCount} ИЗ {totalCount}
+              </span>
             </div>
+            <div className="text-xs luma-muted truncate mt-0.5">
+              {activeProgramTitle} · {dayTitle}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              NativeiOSBridge.haptic('light', hapticsEnabled);
+              onClose();
+            }}
+            aria-label="Выйти из режима зала"
+            className="w-9 h-9 rounded-full luma-surface-pill flex items-center justify-center active:scale-90 transition-transform shrink-0"
+          >
+            <CloseIcon className="w-4 h-4" />
+          </button>
+        </div>
 
-            <div className="flex-1 space-y-2">
-              <div className="text-xs font-semibold text-white">Отдых между подходами</div>
-              <div className="text-[11px] text-white/50">
-                {timerSec <= 10 ? 'Подходи к штанге, фокус на технике' : 'Ровное дыхание перед подходом'}
+        {/* Full-Width Collapsible Top Rest Timer HUD Bar */}
+        {timerRunning && (
+          <div className="slate-card rounded-2xl p-4 space-y-3 ic-collapse-in">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <div className="ic-hud-label">
+                  {isFinalCountdown ? 'ПОДХОДИ К ШТАНГЕ' : 'ОТДЫХ МЕЖДУ ПОДХОДАМИ'}
+                </div>
+                <div
+                  className={`font-mono tabular text-[44px] leading-none font-bold tracking-[-0.04em] mt-1 ${
+                    isFinalCountdown ? 'text-[#ff5a1f]' : 'luma-title'
+                  }`}
+                >
+                  {formatTime(timerSec)}
+                </div>
               </div>
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-center gap-1.5 pb-1">
                 <button
                   type="button"
-                  onClick={() => startTimer(timerSec + 30)}
-                  className="px-3 py-1.5 rounded-xl luma-surface-tile font-mono text-xs font-semibold active:scale-95"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', hapticsEnabled);
+                    startTimer(timerSec + 30);
+                  }}
+                  className="px-3 py-2 rounded-xl luma-surface-tile font-mono text-xs font-semibold active:scale-95"
                 >
                   +30с
                 </button>
                 <button
                   type="button"
-                  onClick={stopTimer}
-                  className="px-3 py-1.5 rounded-xl luma-surface-tile text-xs font-medium text-white/70 active:scale-95"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', hapticsEnabled);
+                    stopTimer();
+                  }}
+                  className="px-3 py-2 rounded-xl luma-surface-tile text-xs font-medium luma-muted active:scale-95"
                 >
-                  Пропустить
+                  Сброс
                 </button>
               </div>
             </div>
+            <div className="ic-telemetry-track w-full h-[5px]">
+              <div
+                style={{
+                  transform: `scaleX(${timerRatio})`,
+                  transformOrigin: 'left center',
+                  backgroundColor: isFinalCountdown ? '#ff5a1f' : 'var(--ic-signal, #c8f550)',
+                  transition: 'transform 0.35s linear',
+                }}
+                className="w-full h-full rounded-full"
+              />
+            </div>
           </div>
         )}
+      </div>
 
+      {/* Center Minimalist Active Lift Stage */}
+      <div className="max-w-xl w-full mx-auto my-auto space-y-4 py-3">
         {nextPendingSet ? (
           <>
-            {/* Live 3D Barbell + Large Monospace Weight Readout */}
-            {nextPendingSet.weightKg && nextPendingSet.weightKg >= 20 ? (
-              <div className="space-y-2.5">
-                <BarbellWebGL3D
-                  targetWeight={nextPendingSet.weightKg}
-                  barbellWeight={nextPendingSet.barbellWeight}
-                  title={`${nextPendingSet.exerciseName} · Подход #${nextPendingSet.setNumber}/${nextPendingSet.totalSetsInBlock}`}
-                  hapticsEnabled={hapticsEnabled}
-                  soundEnabled={soundEnabled}
-                  compact
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="slate-card min-w-0 overflow-hidden rounded-2xl p-2.5 sm:p-3 text-center">
-                    <div className="text-[10px] uppercase tracking-wider luma-muted">Вес</div>
-                    <div className="font-mono tabular text-xl font-bold luma-title mt-0.5">
-                      <AnimatedNumber value={nextPendingSet.weightKg} />
-                      <span className="text-[11px] font-sans font-normal luma-muted ml-0.5">кг</span>
-                    </div>
-                  </div>
-                  <div className="slate-card min-w-0 overflow-hidden rounded-2xl p-2.5 sm:p-3 text-center">
-                    <div className="text-[10px] uppercase tracking-wider luma-muted">Повторы</div>
-                    <div className="font-mono tabular text-xl font-bold luma-title mt-0.5">
-                      {targetReps}
-                    </div>
-                  </div>
-                  <div className="slate-card min-w-0 overflow-hidden rounded-2xl p-2.5 sm:p-3 text-center">
-                    <div className="text-[10px] uppercase tracking-wider luma-muted">e1RM</div>
-                    <div className="font-mono tabular text-xl font-bold text-[#c8f550] mt-0.5">
-                      {liveE1RM}
-                    </div>
-                  </div>
-                </div>
+            <div className="text-center space-y-0.5">
+              <div className="ic-hud-label">
+                ПОДХОД #{nextPendingSet.setNumber} ИЗ {nextPendingSet.totalSetsInBlock}
               </div>
-            ) : (
-              <div className="slate-card rounded-[24px] p-6 text-center space-y-1.5">
-                <div className="text-[11px] uppercase tracking-[0.12em] luma-muted">
-                  Подход #{nextPendingSet.setNumber} из {nextPendingSet.totalSetsInBlock}
-                </div>
-                <div className="text-xl font-semibold luma-title">{nextPendingSet.exerciseName}</div>
-                <div className="font-mono tabular text-4xl font-bold text-[#c8f550] pt-1">
-                  {nextPendingSet.weightKg ? `${nextPendingSet.weightKg} кг × ` : ''}
-                  {targetReps}
-                </div>
-              </div>
+              <h2 className="text-xl sm:text-2xl font-semibold tracking-[-0.025em] luma-title">
+                {nextPendingSet.exerciseName}
+              </h2>
+            </div>
+
+            {nextPendingSet.weightKg && nextPendingSet.weightKg >= 20 && (
+              <BarbellWebGL3D
+                targetWeight={nextPendingSet.weightKg}
+                barbellWeight={nextPendingSet.barbellWeight}
+                title={`${nextPendingSet.exerciseName} · #${nextPendingSet.setNumber}`}
+                hapticsEnabled={hapticsEnabled}
+                soundEnabled={soundEnabled}
+                compact
+                embedded
+              />
             )}
 
-            {/* Tactile Precision Dial for Reps + Monochrome RPE Selector */}
-            <div className="slate-card rounded-[22px] p-3.5 space-y-3">
+            {/* Swiss Industrial 3-Column Instrument Readout */}
+            <div className="ic-hud-grid grid-cols-3 text-center">
+              <div className="ic-hud-cell">
+                <div className="ic-hud-label">Вес</div>
+                <div className="ic-hud-value text-2xl sm:text-3xl font-bold mt-1">
+                  {nextPendingSet.weightKg ? (
+                    <>
+                      <AnimatedNumber value={nextPendingSet.weightKg} />
+                      <span className="font-sans text-xs font-normal luma-muted ml-0.5">кг</span>
+                    </>
+                  ) : (
+                    <span className="text-base luma-muted">Свой</span>
+                  )}
+                </div>
+              </div>
+              <div className="ic-hud-cell">
+                <div className="ic-hud-label">Повторы</div>
+                <div className="ic-hud-value text-2xl sm:text-3xl font-bold mt-1">{targetReps}</div>
+              </div>
+              <div className="ic-hud-cell">
+                <div className="ic-hud-label">e1RM</div>
+                <div className="ic-hud-value text-2xl sm:text-3xl font-bold ic-signal-text mt-1">
+                  {liveE1RM > 0 ? liveE1RM : '—'}
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Reps Dial & Effort Selector */}
+            <div className="slate-card rounded-2xl p-3.5 space-y-3">
               <PrecisionDial
                 label="Факт повторений"
                 value={targetReps}
@@ -305,9 +301,9 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'easy', label: 'Легко', sub: 'Есть запас' },
-                    { id: 'solid', label: 'По плану', sub: 'Рабочий сет' },
-                    { id: 'hard', label: 'Тяжело', sub: 'На пределе' },
+                    { id: 'easy', label: 'Легко' },
+                    { id: 'solid', label: 'По плану' },
+                    { id: 'hard', label: 'Тяжело' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -317,18 +313,17 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                       NativeiOSBridge.haptic('light', hapticsEnabled);
                       setSelectedOutcome(opt.id);
                     }}
-                    className={`py-2 px-2 rounded-xl text-center transition-all active:scale-95 ${
-                      selectedOutcome === opt.id ? 'luma-primary-btn' : 'luma-surface-tile'
+                    className={`py-2 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
+                      selectedOutcome === opt.id ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
                     }`}
                   >
-                    <div className="text-xs font-semibold">{opt.label}</div>
-                    <div className="text-[10px] opacity-70 mt-0.5">{opt.sub}</div>
+                    {opt.label}
                   </button>
                 ))}
               </div>
 
               {coachingHint && (
-                <div className="p-2.5 rounded-xl slate-well text-xs luma-muted flex items-center justify-between gap-2">
+                <div className="px-3 py-2 rounded-xl slate-well text-[11px] luma-muted flex items-center justify-between gap-2">
                   <span>{coachingHint}</span>
                   {readinessShift > -5 && (
                     <button
@@ -336,53 +331,50 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                       onClick={() => {
                         NativeiOSBridge.haptic('medium', hapticsEnabled);
                         onAdjustReadiness(-2.5);
-                        setCoachingHint('Нагрузка дня снижена на -2.5%.');
+                        setCoachingHint('Нагрузка дня снижена на −2.5%');
                       }}
-                      className="px-2.5 py-1 rounded-lg luma-surface-tile font-mono text-[10px] shrink-0"
+                      className="px-2 py-1 rounded-lg luma-surface-tile font-mono text-[10px] shrink-0"
                     >
-                      -2.5%
+                      −2.5%
                     </button>
                   )}
                 </div>
               )}
             </div>
 
-            {/* Tactile Slide-to-Complete Slider (Apple Watch / iPhone Style) */}
-            <div
-              ref={trackRef}
-              className="ic-slide-track relative h-14 rounded-2xl overflow-hidden select-none flex items-center"
-            >
-              {/* Progressive fill */}
+            {/* Dual Ergonomics: Slide-to-Complete Track + Instant Tap Finish Button */}
+            <div className="space-y-2">
               <div
-                style={{
-                  width: `${Math.min(100, slideProgress * 100 + 14)}%`,
-                  transition: isSliding ? 'none' : 'width 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-                className="absolute inset-y-0 left-0 bg-[#c8f550]/20 pointer-events-none"
-              />
-
-              {/* Centered shimmering instruction */}
-              <div
-                style={{ opacity: Math.max(0, 1 - slideProgress * 1.45) }}
-                className="pointer-events-none w-full text-center text-xs font-semibold tracking-[0.01em] text-white/80 pl-14 pr-4 truncate"
+                ref={trackRef}
+                className="ic-slide-track relative h-14 rounded-2xl overflow-hidden select-none flex items-center"
               >
-                Свайп — закрыть подход #{nextPendingSet.setNumber}
-              </div>
-
-              {/* Draggable Thumb */}
-              <div
-                onPointerDown={onSlideDown}
-                onPointerMove={onSlideMove}
-                onPointerUp={onSlideUp}
-                onPointerCancel={onSlideUp}
-                style={{
-                  transform: `translate3d(${slideProgress * maxTravelRef.current}px, 0, 0)`,
-                  transition: isSliding ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
-                  touchAction: 'none',
-                }}
-                className="absolute left-1.5 top-1.5 bottom-1.5 w-12 rounded-xl bg-[#c8f550] text-[#0b0c0e] flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing z-10"
-              >
-                <CheckIcon className="w-5 h-5" />
+                <div
+                  style={{
+                    width: `${Math.min(100, slideProgress * 100 + 14)}%`,
+                    transition: isSliding ? 'none' : 'width 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                  className="absolute inset-y-0 left-0 bg-[#c8f550]/20 pointer-events-none"
+                />
+                <div
+                  style={{ opacity: Math.max(0, 1 - slideProgress * 1.45) }}
+                  className="pointer-events-none w-full text-center text-xs font-semibold luma-title opacity-85 pl-14 pr-4 truncate"
+                >
+                  Свайп — закрыть подход #{nextPendingSet.setNumber}
+                </div>
+                <div
+                  onPointerDown={onSlideDown}
+                  onPointerMove={onSlideMove}
+                  onPointerUp={onSlideUp}
+                  onPointerCancel={onSlideUp}
+                  style={{
+                    transform: `translate3d(${slideProgress * maxTravelRef.current}px, 0, 0)`,
+                    transition: isSliding ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
+                    touchAction: 'none',
+                  }}
+                  className="absolute left-1.5 top-1.5 bottom-1.5 w-12 rounded-xl bg-[#c8f550] text-[#0b0c0e] flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing z-10"
+                >
+                  <CheckIcon className="w-5 h-5" />
+                </div>
               </div>
             </div>
           </>
@@ -392,7 +384,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
               <CheckIcon className="w-6 h-6" />
             </div>
             <div className="text-xl font-semibold luma-title">Тренировка закрыта</div>
-            <div className="font-mono tabular text-sm text-[#c8f550]">
+            <div className="font-mono tabular text-sm ic-signal-text">
               Тоннаж: <AnimatedNumber value={dayTonnage} /> кг · {completedCount} подходов
             </div>
             <div className="flex items-center justify-center gap-2 pt-2">
@@ -420,12 +412,12 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
         )}
       </div>
 
-      {/* Quick Rest Presets Footer */}
+      {/* Minimal Rest Presets Footer */}
       <div className="max-w-xl w-full mx-auto grid grid-cols-3 gap-2">
         {[
-          { label: 'Отдых 60с', sec: 60 },
-          { label: 'Отдых 3м', sec: 180 },
-          { label: 'Отдых 5м', sec: 300 },
+          { label: '60с', sec: 60 },
+          { label: '3 мин', sec: 180 },
+          { label: '5 мин', sec: 300 },
         ].map((t) => (
           <button
             key={t.sec}
@@ -434,7 +426,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               startTimer(t.sec);
             }}
-            className="py-3 rounded-2xl luma-surface-pill font-mono text-xs font-semibold active:scale-95 transition-transform"
+            className="py-2.5 rounded-xl luma-surface-pill font-mono text-xs font-semibold active:scale-95 transition-transform"
           >
             {t.label}
           </button>
