@@ -75,9 +75,9 @@ interface AudioBus {
 let bus: AudioBus | null = null;
 let unlockRegistered = false;
 
-function makeWarmSaturationCurve(drive = 1.6): Float32Array {
+function makeWarmSaturationCurve(drive = 1.6): Float32Array<ArrayBuffer> {
   const n = 1024;
-  const curve = new Float32Array(n);
+  const curve = new Float32Array(new ArrayBuffer(n * 4));
   for (let i = 0; i < n; i++) {
     const x = (i * 2) / n - 1;
     curve[i] = Math.tanh(x * drive) / Math.tanh(drive);

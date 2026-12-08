@@ -125,7 +125,7 @@ export const ACCENT_PRESETS: { id: AccentPreset; label: string; hex: string; fg:
   { id: 'green', label: 'Зелёный', hex: '#30D158', fg: '#09090B', rgb: '48, 209, 88' },
 ];
 
-export type KitchenSubTab = 'ration' | 'fridge' | 'shopping';
+export type KitchenSubTab = 'ration' | 'recipes' | 'fridge' | 'shopping';
 export type RecipeSortMode = 'default' | 'protein' | 'light' | 'video';
 export type MealSlot = 'Завтрак' | 'Обед' | 'Ужин' | 'Перекус';
 

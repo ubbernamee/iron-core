@@ -17,6 +17,7 @@ export default defineConfig({
           'vision-vendor': ['@mediapipe/tasks-vision'],
           'pdf-vendor': ['pdfjs-dist'],
           'supabase-vendor': ['@supabase/supabase-js'],
+          'programs-catalog': ['./src/data/programs.ts'],
         },
       },
     },
@@ -32,8 +33,8 @@ export default defineConfig({
         description: 'Персональное приложение для силовых программ, расчёта весов от 1ПМ и ПП-рецептов',
         start_url: './',
         display: 'standalone',
-        background_color: '#0B0B0D',
-        theme_color: '#0B0B0D',
+        background_color: '#0f1115',
+        theme_color: '#0f1115',
         orientation: 'portrait',
         icons: [
           {

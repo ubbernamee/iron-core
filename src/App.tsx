@@ -14,6 +14,7 @@ import { generateWorkoutSummaryBlob } from './utils/workoutSummaryCard';
 import { BottomSheet } from './components/BottomSheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
+import { useThemeSync } from './hooks/useThemeSync';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { SplashScreen } from './components/SplashScreen';
 const WorkoutSummaryModal = lazy(() => import('./components/WorkoutSummaryModal').then((m) => ({ default: m.WorkoutSummaryModal })));
@@ -45,7 +46,6 @@ import {
   PlayIcon,
   PlusIcon,
   RotateCcwIcon,
-  SaladIcon,
   SaveIcon,
   SettingsIcon,
   ShareIcon,
@@ -502,51 +502,15 @@ export default function App() {
   }, []);
 
   // Sync unified accent across Dark & Light Luma themes
-  useEffect(() => {
-    const preset = ACCENT_PRESETS.find((p) => p.id === accentPreset) || ACCENT_PRESETS[0];
-    const isLight = visualTheme === 'luma-light';
-    const isMono = preset.id === 'mono';
-    const hex = isLight && isMono ? '#111214' : preset.hex;
-    const fg = isLight && isMono ? '#FFFFFF' : preset.fg;
-    const rgb = isLight && isMono ? '17, 18, 20' : preset.rgb;
-    document.documentElement.style.setProperty('--accent-rgb', rgb);
-    document.documentElement.style.setProperty('--accent-hex', hex);
-    document.documentElement.style.setProperty('--ic-accent', hex);
-    document.documentElement.style.setProperty('--ic-accent-fg', fg);
-    document.documentElement.style.setProperty('--ic-accent-soft', `rgba(${rgb}, ${isLight ? 0.08 : 0.14})`);
-    document.documentElement.style.setProperty('--ic-accent-border', `rgba(${rgb}, ${isLight ? 0.22 : 0.34})`);
-  }, [accentPreset, visualTheme]);
+  useThemeSync(visualTheme, accentPreset);
 
+  // Seamless backward-compat redirect if an old session saved activeTab === 'recipes'
   useEffect(() => {
-    try {
-      const safeTheme: VisualTheme =
-        visualTheme === 'luma-light' ||
-        visualTheme === 'ios-dark' ||
-        visualTheme === 'titanium' ||
-        visualTheme === 'graphite'
-          ? visualTheme
-          : 'graphite';
-      localStorage.setItem('ironcore_visual_theme_v1', JSON.stringify(safeTheme));
-      document.documentElement.setAttribute('data-theme', safeTheme);
-      const bg =
-        safeTheme === 'luma-light'
-          ? '#f2f2f0'
-          : safeTheme === 'ios-dark'
-          ? '#000000'
-          : safeTheme === 'titanium'
-          ? '#0d0f13'
-          : '#0f1115';
-      document.body.style.backgroundColor = bg;
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', bg);
-    } catch {}
-  }, [visualTheme]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('ironcore_accent_preset_v2', JSON.stringify(accentPreset));
-    } catch {}
-  }, [accentPreset]);
+    if (activeTab === 'recipes') {
+      setActiveTab('fridge');
+      setKitchenSubTab('recipes');
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     try {
@@ -2388,7 +2352,6 @@ export default function App() {
 
   const tabsList: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'workout', label: 'Тренировка', icon: <DumbbellIcon className="w-[18px] h-[18px]" /> },
-    { id: 'recipes', label: 'Рецепты', icon: <SaladIcon className="w-[18px] h-[18px]" /> },
     { id: 'fridge', label: 'Кухня', icon: <FridgeIcon className="w-[18px] h-[18px]" /> },
     { id: 'calc', label: '1ПМ', icon: <BoltIcon className="w-[18px] h-[18px]" /> },
   ];
@@ -2761,40 +2724,37 @@ export default function App() {
           </ErrorBoundary>
         )}
 
-        {/* ================= TAB 2: РЕЦЕПТЫ (ПОИСК + ИЗБРАННОЕ + БЖУ-БАЛАНС) ================= */}
-        {/* ================= TAB 2: РЕЦЕПТЫ (LAZY FEATURE) ================= */}
-        {activeTab === 'recipes' && (
-          <ErrorBoundary moduleName="Рецепты" compact>
-            <Suspense fallback={<div className="slate-card rounded-[24px] h-56 animate-pulse mt-1" />}>
-              <RecipesTab
-                recipeSearch={recipeSearch}
-                setRecipeSearch={setRecipeSearch}
-                recipeCategory={recipeCategory}
-                setRecipeCategory={setRecipeCategory}
-                recipeSort={recipeSort}
-                setRecipeSort={setRecipeSort}
-                filteredRecipes={filteredRecipes}
-                favoriteRecipes={favoriteRecipes}
-                aiFoodLoading={aiFoodLoading}
-                iosSettings={iosSettings}
-                handleFoodPhotoUpload={handleFoodPhotoUpload}
-                setIsAddRecipeSheetOpen={setIsAddRecipeSheetOpen}
-                setRecipePortionScale={setRecipePortionScale}
-                setActiveRecipeSheet={setActiveRecipeSheet}
-                toggleFavoriteRecipe={toggleFavoriteRecipe}
-                addRecipeIngredientsToShoppingList={addRecipeIngredientsToShoppingList}
-                addMealToLog={addMealToLog}
-                showToast={showToast}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        )}
-
-        {/* ================= TAB 3: КУХНЯ (LAZY FEATURE) ================= */}
+        {/* ================= TAB 2: КУХНЯ И РЕЦЕПТЫ (LAZY FEATURE) ================= */}
         {activeTab === 'fridge' && (
           <ErrorBoundary moduleName="Кухня" compact>
             <Suspense fallback={<div className="slate-card rounded-[24px] h-64 animate-pulse mt-1" />}>
               <KitchenTab
+                recipesContent={
+                  <ErrorBoundary moduleName="Рецепты" compact>
+                    <Suspense fallback={<div className="slate-card rounded-[24px] h-56 animate-pulse" />}>
+                      <RecipesTab
+                        recipeSearch={recipeSearch}
+                        setRecipeSearch={setRecipeSearch}
+                        recipeCategory={recipeCategory}
+                        setRecipeCategory={setRecipeCategory}
+                        recipeSort={recipeSort}
+                        setRecipeSort={setRecipeSort}
+                        filteredRecipes={filteredRecipes}
+                        favoriteRecipes={favoriteRecipes}
+                        aiFoodLoading={aiFoodLoading}
+                        iosSettings={iosSettings}
+                        handleFoodPhotoUpload={handleFoodPhotoUpload}
+                        setIsAddRecipeSheetOpen={setIsAddRecipeSheetOpen}
+                        setRecipePortionScale={setRecipePortionScale}
+                        setActiveRecipeSheet={setActiveRecipeSheet}
+                        toggleFavoriteRecipe={toggleFavoriteRecipe}
+                        addRecipeIngredientsToShoppingList={addRecipeIngredientsToShoppingList}
+                        addMealToLog={addMealToLog}
+                        showToast={showToast}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+                }
                 kitchenSubTab={kitchenSubTab}
                 setKitchenSubTab={setKitchenSubTab}
                 targetKcal={targetKcal}
@@ -4026,13 +3986,13 @@ export default function App() {
 
       {/* ================= CRAFTED APPLE / LINEAR FLOATING DOCK ================= */}
       <div className="fixed bottom-[calc(0.85rem+env(safe-area-inset-bottom))] left-0 right-0 px-4 z-50 pointer-events-none flex justify-center">
-        <nav className="pointer-events-auto luma-floating-nav relative rounded-full p-[5px] w-full max-w-[336px]">
-          <div className="relative grid grid-cols-4">
-            {/* Clean Sliding Tonal Pill (No double border, no muddy color tint) */}
+        <nav className="pointer-events-auto luma-floating-nav relative rounded-full p-[5px] w-full max-w-[276px]">
+          <div className="relative grid grid-cols-3">
+            {/* Clean Sliding Tonal Pill (3-Tab Luxury Floating Dock) */}
             <div
               aria-hidden="true"
               style={{
-                width: '25%',
+                width: '33.3333%',
                 transform: `translate3d(${activeTabIdx * 100}%, 0, 0)`,
               }}
               className="liquid-nav-slider absolute inset-y-0 left-0 pointer-events-none"

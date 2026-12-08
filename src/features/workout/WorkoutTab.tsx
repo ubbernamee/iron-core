@@ -960,8 +960,8 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                                     setHistoryExerciseName(item.name);
                                   }}
-                                  title="Нажми, чтобы открыть историю и рекорд упражнения"
-                                  className="text-left text-[16px] font-semibold tracking-[-0.02em] luma-title leading-snug hover:opacity-80 active:scale-[0.99] transition-all underline decoration-white/15 underline-offset-4"
+                                  title="История и рекорд упражнения"
+                                  className="text-left text-[16px] font-semibold tracking-[-0.02em] luma-title leading-snug hover:opacity-80 active:scale-[0.99] transition-all"
                                 >
                                   {item.name}
                                 </button>
@@ -975,100 +975,134 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             {item.note && !isEditingThis && (
                               <p className="text-[12px] luma-muted mt-0.5 leading-snug">{item.note}</p>
                             )}
-                            {!isEditingThis && (
-                              <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                                {(progressionStreaks[item.name] || 0) >= 2 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
-                                      onApplyAutoProgression(item.name, item.exId);
-                                    }}
-                                    className="px-2 py-0.5 rounded-full bg-[#c8f550] text-[#0b0d11] font-mono text-[10px] font-bold active:scale-95 transition-transform"
-                                    title="Последние подходы были лёгкими — поднять вес"
-                                  >
-                                    +2.5 кг · Прогрессия
-                                  </button>
-                                )}
-                                {editingNoteEx === item.name ? (
-                                  <div className="flex items-center gap-1 w-full max-w-[260px]">
-                                    <input
-                                      type="text"
-                                      autoFocus
-                                      placeholder="Напр. стойка 5, скамья 30°"
-                                      value={draftNoteText}
-                                      onChange={(e) => setDraftNoteText(e.target.value)}
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                          onUpdateEquipmentNote(item.name, draftNoteText);
-                                          setEditingNoteEx(null);
-                                        }
-                                      }}
-                                      className="flex-1 luma-surface-tile rounded-lg px-2 py-1 text-[11px] luma-title focus:outline-none"
-                                    />
+                            {!isEditingThis &&
+                              ((progressionStreaks[item.name] || 0) >= 2 ||
+                                editingNoteEx === item.name ||
+                                Boolean(equipmentNotes[item.name])) && (
+                                <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                                  {(progressionStreaks[item.name] || 0) >= 2 && (
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        onUpdateEquipmentNote(item.name, draftNoteText);
-                                        setEditingNoteEx(null);
+                                        NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                                        onApplyAutoProgression(item.name, item.exId);
                                       }}
-                                      className="luma-primary-btn px-2 py-1 rounded-lg text-[10px] font-semibold"
+                                      className="px-2 py-0.5 rounded-full bg-[#c8f550] text-[#0b0d11] font-mono text-[10px] font-bold active:scale-95 transition-transform"
+                                      title="Последние подходы были лёгкими — поднять вес"
                                     >
-                                      Ок
+                                      +2.5 кг · Прогрессия
                                     </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                      setDraftNoteText(equipmentNotes[item.name] || '');
-                                      setEditingNoteEx(item.name);
-                                    }}
-                                    className="text-[10px] luma-muted hover:opacity-100 underline decoration-dotted underline-offset-2 truncate max-w-[240px]"
-                                  >
-                                    {equipmentNotes[item.name] ? `Снаряд: ${equipmentNotes[item.name]}` : '+ Заметка снаряда'}
-                                  </button>
-                                )}
-                              </div>
-                            )}
+                                  )}
+                                  {editingNoteEx === item.name ? (
+                                    <div className="flex items-center gap-1 w-full max-w-[260px]">
+                                      <input
+                                        type="text"
+                                        autoFocus
+                                        placeholder="Напр. стойка 5, скамья 30°"
+                                        value={draftNoteText}
+                                        onChange={(e) => setDraftNoteText(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            onUpdateEquipmentNote(item.name, draftNoteText);
+                                            setEditingNoteEx(null);
+                                          }
+                                        }}
+                                        className="flex-1 luma-surface-tile rounded-lg px-2 py-1 text-[11px] luma-title focus:outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onUpdateEquipmentNote(item.name, draftNoteText);
+                                          setEditingNoteEx(null);
+                                        }}
+                                        className="ic-mono-btn px-2.5 py-1 rounded-lg text-[10px] font-semibold"
+                                      >
+                                        Ок
+                                      </button>
+                                    </div>
+                                  ) : equipmentNotes[item.name] ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                        setDraftNoteText(equipmentNotes[item.name] || '');
+                                        setEditingNoteEx(item.name);
+                                      }}
+                                      className="text-[10.5px] luma-muted hover:opacity-100 truncate max-w-[240px]"
+                                    >
+                                      Снаряд: {equipmentNotes[item.name]}
+                                    </button>
+                                  ) : null}
+                                </div>
+                              )}
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
                             {allBlocksDone && (
                               <button
+                                type="button"
                                 onClick={() => {
                                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                                   setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: false }));
                                 }}
-                                className="px-2 h-8 rounded-lg bg-slate-900/80 text-[10px] font-mono text-emerald-300"
+                                className="px-2 h-8 rounded-full luma-surface-tile text-[10px] font-mono text-emerald-400"
                               >
                                 Свернуть
                               </button>
                             )}
+                            {!isEditingThis &&
+                              item.computedBlocks.some((b) => b.weightKg && b.weightKg >= 20) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                    const wBlock = item.computedBlocks.find(
+                                      (b) => b.weightKg && b.weightKg >= 20
+                                    );
+                                    if (wBlock && wBlock.weightKg) {
+                                      setActivePlateTarget({
+                                        weight: wBlock.weightKg,
+                                        barbell: wBlock.barbellWeight || 20,
+                                        title: `${item.name} · ${
+                                          wBlock.effectivePct > 0 ? `${wBlock.effectivePct}% × ` : ''
+                                        }${wBlock.reps} повт.`,
+                                      });
+                                      setIsBarbellSheetOpen(true);
+                                    }
+                                  }}
+                                  title="3D-сборка штанги"
+                                  aria-label="3D-сборка штанги"
+                                  className="w-8 h-8 rounded-full luma-surface-tile luma-title flex items-center justify-center active:scale-90 transition-transform"
+                                >
+                                  <Cube3DIcon className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             {isEditingThis ? (
                               <button
+                                type="button"
                                 onClick={() => {
                                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                                   setEditingItemIdx(null);
                                 }}
-                                className="px-2.5 h-8 rounded-lg bg-sky-400 text-slate-950 text-xs font-bold flex items-center gap-1 active:scale-90"
+                                className="px-2.5 h-8 rounded-full ic-mono-pill-active luma-title text-xs font-semibold flex items-center gap-1 active:scale-90"
                               >
                                 <CheckIcon className="w-3.5 h-3.5" />
                                 <span>Готово</span>
                               </button>
                             ) : (
                               <button
+                                type="button"
                                 onClick={() => {
                                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                                   setOpenMenuIdx(isMenuOpen ? null : idx);
                                 }}
                                 className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-colors ${
                                   isMenuOpen
-                                    ? 'luma-surface-tile-active'
+                                    ? 'ic-mono-pill-active luma-title'
                                     : 'luma-muted hover:opacity-100 hover:bg-white/[0.06]'
                                 }`}
                                 title="Действия"
+                                aria-label="Действия"
                               >
                                 <MoreHorizontalIcon className="w-4 h-4" />
                               </button>
@@ -1076,20 +1110,43 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                           </div>
                         </div>
 
-                        {/* Compact ••• Action Strip */}
+                        {/* Compact ••• Overflow Menu (All secondary actions tucked cleanly away) */}
                         {isMenuOpen && !isEditingThis && (
-                          <div className="mt-2.5 p-1.5 rounded-xl bg-slate-950/85 border border-slate-400/15 flex items-center flex-wrap gap-1.5 animate-cascade">
+                          <div className="mt-2.5 p-1.5 rounded-2xl slate-well border border-current/10 flex items-center flex-wrap gap-1.5 animate-cascade">
                             <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuIdx(null);
+                                setHistoryExerciseName(item.name);
+                              }}
+                              className="px-2.5 py-1.5 rounded-full ic-mono-btn text-[11px] font-medium inline-flex items-center gap-1.5 active:scale-95"
+                            >
+                              <span>История и PR</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuIdx(null);
+                                setDraftNoteText(equipmentNotes[item.name] || '');
+                                setEditingNoteEx(item.name);
+                              }}
+                              className="px-2.5 py-1.5 rounded-full ic-mono-btn text-[11px] font-medium inline-flex items-center gap-1.5 active:scale-95"
+                            >
+                              <span>{equipmentNotes[item.name] ? 'Снаряд' : '+ Заметка'}</span>
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => {
                                 setOpenMenuIdx(null);
                                 setEditingItemIdx(idx);
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-100 text-[11px] font-semibold inline-flex items-center gap-1.5"
+                              className="px-2.5 py-1.5 rounded-full ic-mono-btn text-[11px] font-medium inline-flex items-center gap-1.5 active:scale-95"
                             >
-                              <PencilIcon className="w-3.5 h-3.5 text-sky-300" />
+                              <PencilIcon className="w-3 h-3 opacity-80" />
                               <span>Изменить</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => {
                                 setOpenMenuIdx(null);
                                 const firstB = item.computedBlocks[0];
@@ -1101,40 +1158,21 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                   effectivePct: firstB?.effectivePct || 0,
                                 });
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-rose-200 text-[11px] font-semibold inline-flex items-center gap-1.5"
+                              className="px-2.5 py-1.5 rounded-full ic-mono-btn text-[11px] font-medium inline-flex items-center gap-1.5 active:scale-95"
                             >
-                              <VideoIcon className="w-3.5 h-3.5" />
+                              <VideoIcon className="w-3 h-3 opacity-80" />
                               <span>HUD-видео</span>
                             </button>
-                            {item.computedBlocks.some((b) => b.weightKg && b.weightKg >= 20) && (
-                              <button
-                                onClick={() => {
-                                  setOpenMenuIdx(null);
-                                  const wBlock = item.computedBlocks.find((b) => b.weightKg && b.weightKg >= 20);
-                                  if (wBlock && wBlock.weightKg) {
-                                    setActivePlateTarget({
-                                      weight: wBlock.weightKg,
-                                      barbell: wBlock.barbellWeight || 20,
-                                      title: `${item.name} · ${wBlock.effectivePct > 0 ? `${wBlock.effectivePct}% × ` : ''}${wBlock.reps} повт.`,
-                                    });
-                                    setIsBarbellSheetOpen(true);
-                                  }
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-sky-300 text-[11px] font-semibold inline-flex items-center gap-1.5"
-                              >
-                                <Cube3DIcon className="w-3.5 h-3.5" />
-                                <span>3D гриф</span>
-                              </button>
-                            )}
                             {item.isExtra && item.extraId && (
                               <button
+                                type="button"
                                 onClick={() => {
                                   setOpenMenuIdx(null);
                                   handleRemoveExtraExercise(item.extraId!);
                                 }}
-                                className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[11px] font-semibold inline-flex items-center gap-1.5 ml-auto"
+                                className="px-2.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-[11px] font-semibold inline-flex items-center gap-1.5 ml-auto active:scale-95"
                               >
-                                <TrashIcon className="w-3.5 h-3.5" />
+                                <TrashIcon className="w-3 h-3" />
                                 <span>Удалить</span>
                               </button>
                             )}

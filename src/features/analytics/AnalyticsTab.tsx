@@ -6,7 +6,7 @@ import { PrecisionDial } from '../../components/PrecisionDial';
 import { BodyTimelineWidget } from '../../components/BodyTimelineWidget';
 import { StrengthPassportWidgets } from '../../components/StrengthPassportWidgets';
 import { NativeiOSBridge } from '../../engine/iosBridge';
-import { calculateE1RM, calculatePlatesPerSide, roundToStep } from '../../engine/math';
+import { calculateE1RM, roundToStep } from '../../engine/math';
 import {
   ExerciseConfig,
   ExerciseId,
@@ -59,8 +59,6 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   showToast,
 }) => {
   const [calcSubTab, setCalcSubTab] = useState<'strength' | 'body3d' | 'progress'>('strength');
-  const [plannerExId, setPlannerExId] = useState<ExerciseId>('bench');
-  const [plannerGoalKg, setPlannerGoalKg] = useState<number>(100);
   const [calcExId, setCalcExId] = useState<ExerciseId>('bench');
   const [calcWeight, setCalcWeight] = useState<number>(85);
   const [calcReps, setCalcReps] = useState<number>(5);
@@ -185,117 +183,6 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                     </div>
                   </div>
                 </div>
-
-                {/* PR Forecast & 3-Attempt Meet Planner */}
-                {(() => {
-                  const targetEx = exercises.find((e) => e.id === plannerExId) || exercises[0];
-                  const cur1RM = targetEx?.oneRepMax || 0;
-                  const hist = targetEx?.history || [];
-                  let weeklyRate = 1.25;
-                  if (hist.length >= 2) {
-                    const first = hist[0];
-                    const last = hist[hist.length - 1];
-                    const daysDiff = Math.max(
-                      7,
-                      (new Date(last.date).getTime() - new Date(first.date).getTime()) / (1000 * 60 * 60 * 24)
-                    );
-                    const gain = last.weight - first.weight;
-                    if (gain > 0) {
-                      weeklyRate = Math.max(0.5, Math.min(5, (gain / daysDiff) * 7));
-                    }
-                  }
-                  const kgLeft = Math.max(0, plannerGoalKg - cur1RM);
-                  const weeksEst = kgLeft > 0 ? Math.ceil(kgLeft / weeklyRate) : 0;
-                  const attempts = [
-                    { label: '1-я · Уверенная', pct: 92, kg: roundToStep(cur1RM * 0.92, 2.5, 20) },
-                    { label: '2-я · Рабочий макс', pct: 97, kg: roundToStep(cur1RM * 0.97, 2.5, 20) },
-                    { label: '3-я · Новый PR', pct: 102, kg: roundToStep(Math.max(cur1RM * 1.02, cur1RM + 2.5), 2.5, 20) },
-                  ];
-                  return (
-                    <div className="slate-card rounded-[20px] p-5 space-y-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-[10px] font-mono uppercase tracking-widest text-sky-300 font-bold">
-                            Прогноз и проходка
-                          </div>
-                          <h3 className="text-sm font-semibold text-slate-50 mt-0.5">План на рекорд</h3>
-                        </div>
-                        <select
-                          value={plannerExId}
-                          onChange={(e) => {
-                            const nextId = e.target.value as ExerciseId;
-                            setPlannerExId(nextId);
-                            const found = exercises.find((x) => x.id === nextId);
-                            if (found) setPlannerGoalKg(Math.ceil((found.oneRepMax + 10) / 5) * 5);
-                          }}
-                          className="slate-well rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
-                        >
-                          {exercises.map((ex) => (
-                            <option key={ex.id} value={ex.id} className="bg-slate-950">
-                              {ex.shortName}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-[10px] uppercase tracking-wider text-slate-400">Цель (кг)</div>
-                          <div className="flex items-center gap-1.5 mt-1">
-                            <input
-                              type="number"
-                              step="2.5"
-                              value={plannerGoalKg || ''}
-                              onChange={(e) => setPlannerGoalKg(parseFloat(e.target.value) || 0)}
-                              className="w-16 bg-slate-950/80 border border-slate-400/15 rounded-lg px-2 py-1 font-mono text-sm font-bold text-sky-300 focus:outline-none"
-                            />
-                            <span className="font-mono text-xs text-slate-400">кг</span>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wider text-slate-400">Ориентир</div>
-                          <div className="font-mono text-sm font-extrabold text-slate-50 mt-1">
-                            {kgLeft <= 0 ? 'Цель достигнута ✓' : `~${weeksEst} нед.`}
-                          </div>
-                          {kgLeft > 0 && (
-                            <div className="text-[11px] luma-muted">
-                              +{kgLeft.toFixed(1)} кг · ~{weeklyRate.toFixed(1)} кг/нед
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                          Раскладка 3 попыток проходки:
-                        </div>
-                        {attempts.map((att, idx) => {
-                          const { plates } = calculatePlatesPerSide(att.kg, targetEx?.barbellWeight || 20);
-                          return (
-                            <div
-                              key={att.pct}
-                              className="px-3 py-2 rounded-xl slate-well flex items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-slate-100">{att.label}</div>
-                                <div className="text-[11px] luma-muted">
-                                  {att.pct}% · блины: {plates.map((p) => p.label).join('+') || 'гриф'}
-                                </div>
-                              </div>
-                              <span
-                                className={`font-mono tabular text-sm font-extrabold shrink-0 ${
-                                  idx === 2 ? 'text-sky-300' : 'text-slate-100'
-                                }`}
-                              >
-                                {att.kg} кг
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()}
 
                 <div className="slate-card rounded-[20px] p-5">
                   <h3 className="text-sm font-semibold text-slate-50">Калькулятор e1RM (Эпли / Бжицки)</h3>

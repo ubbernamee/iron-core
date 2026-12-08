@@ -71,6 +71,7 @@ export interface KitchenTabProps {
   setIsQuickAddMealOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setRecipePortionScale: React.Dispatch<React.SetStateAction<number>>;
   setActiveRecipeSheet: React.Dispatch<React.SetStateAction<MealTemplate | null>>;
+  recipesContent?: React.ReactNode;
   iosSettings: IOSSettings;
   showToast: (msg: string, ms?: number) => void;
 }
@@ -163,6 +164,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   setIsQuickAddMealOpen,
   setRecipePortionScale,
   setActiveRecipeSheet,
+  recipesContent,
   iosSettings,
   showToast,
 }) => {
@@ -233,6 +235,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
 
   const kitchenSubTabs: { id: KitchenSubTab; label: string; badge?: number }[] = [
     { id: 'ration', label: 'Дневник' },
+    { id: 'recipes', label: 'Рецепты' },
     { id: 'fridge', label: 'Холодильник', badge: fridgeMatchedRecipes.length },
     { id: 'shopping', label: 'Покупки', badge: shoppingList.filter((i) => !i.done).length },
   ];
@@ -312,17 +315,17 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
 
   return (
     <div className="max-w-3xl mx-auto space-y-5 mt-1">
-      {/* Native Segmented Control */}
-      <div className="slate-card rounded-2xl p-1">
-        <div className="relative grid grid-cols-3">
+      {/* Understated Monochrome 4-Tab Segmented Control */}
+      <div className="slate-well rounded-full p-1 border border-white/[0.06]">
+        <div className="relative grid grid-cols-4">
           <div
             style={{
-              width: '33.3333%',
+              width: '25%',
               transform: `translate3d(${activeSubIdx * 100}%, 0, 0)`,
             }}
             className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
           >
-            <div className="w-full h-full rounded-xl luma-primary-btn shadow-sm" />
+            <div className="w-full h-full rounded-full ic-mono-pill-active" />
           </div>
           {kitchenSubTabs.map((st) => {
             const active = kitchenSubTab === st.id;
@@ -331,15 +334,15 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                 key={st.id}
                 type="button"
                 onClick={() => handleSelectSubTab(st.id)}
-                className={`relative z-10 min-w-0 px-1.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors flex items-center justify-center gap-1 ${
-                  active ? 'text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
+                className={`relative z-10 min-w-0 px-1 py-2 rounded-full text-[11px] font-semibold transition-colors flex items-center justify-center gap-1 ${
+                  active ? 'luma-title' : 'luma-muted hover:opacity-100'
                 }`}
               >
                 <span className="truncate">{st.label}</span>
                 {st.badge !== undefined && st.badge > 0 && (
                   <span
-                    className={`shrink-0 px-1.5 py-0.2 rounded-full font-mono tabular text-[10px] ${
-                      active ? 'bg-black/15 text-current' : 'bg-white/[0.07] luma-title'
+                    className={`shrink-0 px-1.5 rounded-full font-mono tabular text-[9.5px] ${
+                      active ? 'bg-white/15 luma-title' : 'bg-white/[0.07] luma-muted'
                     }`}
                   >
                     {st.badge}
@@ -350,6 +353,16 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
           })}
         </div>
       </div>
+
+      {/* ================= SUB-TAB: РЕЦЕПТЫ ================= */}
+      {kitchenSubTab === 'recipes' && recipesContent && (
+        <div
+          key="recipes"
+          className={subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'}
+        >
+          {recipesContent}
+        </div>
+      )}
 
       {/* ================= SUB-TAB 1: ДНЕВНИК ================= */}
       {kitchenSubTab === 'ration' && (
