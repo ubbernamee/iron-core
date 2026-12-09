@@ -309,7 +309,7 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-current/10">
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--ic-card-border)]">
           <span className="text-[11px] luma-muted">Прогрессия</span>
           <div className="flex items-center gap-1">
             {(
@@ -379,7 +379,7 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
                   prev.map((d, i) => (i === safeDayIdx ? { ...d, title: e.target.value } : d))
                 )
               }
-              className="flex-1 bg-transparent text-xs font-semibold luma-title focus:outline-none border-b border-current/15 pb-1"
+              className="flex-1 bg-transparent text-xs font-semibold luma-title focus:outline-none border-b border-[var(--ic-card-border)] pb-1"
               placeholder="Название дня..."
             />
             {days.length > 1 && (

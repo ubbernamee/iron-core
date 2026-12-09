@@ -1659,6 +1659,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onWebglContextRestored);
       renderer.dispose();
+      try {
+        renderer.forceContextLoss();
+      } catch {}
     };
   }, [activeStation, plates, localWeight, assemblyTick]);
 

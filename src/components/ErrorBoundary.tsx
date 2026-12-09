@@ -40,10 +40,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     if (this.props.compact) {
       return (
         <div className="p-5 rounded-2xl bg-[#141519] border border-white/10 text-center space-y-2.5">
-          <div className="text-xs font-bold text-slate-100">
+          <div className="text-xs font-bold luma-title">
             Модуль {this.props.moduleName || ''} временно недоступен
           </div>
-          <p className="text-[11px] font-mono text-slate-400 break-words">{this.state.errorMsg}</p>
+          <p className="text-[11px] font-mono luma-muted break-words">{this.state.errorMsg}</p>
           <button
             onClick={this.handleReset}
             className="px-4 py-2 rounded-xl bg-[#c8f550] text-[#09090b] text-xs font-extrabold active:scale-95 transition-transform"
@@ -76,11 +76,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <div className="text-base font-bold">
             Произошёл сбой{this.props.moduleName ? ` (${this.props.moduleName})` : ''}
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs luma-muted leading-relaxed">
             Твои подходы и данные в безопасности в IndexedDB. Перезагрузи модуль или обнови страницу.
           </p>
           {this.state.errorMsg && (
-            <div className="p-2.5 rounded-xl bg-black/40 font-mono text-[10px] text-slate-400 break-words">
+            <div className="p-2.5 rounded-xl slate-well font-mono text-[10px] luma-muted break-words">
               {this.state.errorMsg}
             </div>
           )}
@@ -93,7 +93,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             </button>
             <button
               onClick={() => window.location.reload()}
-              className="py-2.5 rounded-xl bg-white/10 text-slate-100 text-xs font-semibold active:scale-95 transition-transform"
+              className="py-2.5 rounded-xl ic-mono-btn luma-title text-xs font-semibold active:scale-95 transition-transform"
             >
               Обновить
             </button>

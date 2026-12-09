@@ -48,39 +48,56 @@ function clearTick() {
   }
 }
 
+let visibilityBound = false;
+
+function syncTimerTick() {
+  if (!state.timerRunning || !state.timerEndTime) {
+    clearTick();
+    return;
+  }
+  const left = Math.max(0, Math.round((state.timerEndTime - Date.now()) / 1000));
+  if (left > 0 && left <= 5 && preCueFiredFor !== state.timerEndTime) {
+    preCueFiredFor = state.timerEndTime;
+    NativeiOSBridge.haptic('light', config.hapticsEnabled);
+    window.setTimeout(() => NativeiOSBridge.haptic('light', config.hapticsEnabled), 150);
+  }
+
+  if (left <= 0) {
+    clearTick();
+    state = { ...state, timerSec: 0, timerRunning: false, timerEndTime: null };
+    emit();
+    config.onPersist?.(null, state.timerTotal);
+    if (config.soundEffectsEnabled) NativeiOSBridge.playChime();
+    sendLocalRestNotification('IRON CORE · Отдых завершён!', 'Пора выходить на следующий подход');
+    NativeiOSBridge.haptic('heavy', config.hapticsEnabled);
+    return;
+  }
+
+  if (left !== state.timerSec) {
+    state = { ...state, timerSec: left };
+    if (left > 0 && left <= 3 && config.soundEffectsEnabled) {
+      NativeiOSBridge.playCountdownTick(true, left);
+    }
+    emit();
+  }
+}
+
+function bindVisibilityResync() {
+  if (visibilityBound || typeof document === 'undefined') return;
+  visibilityBound = true;
+  const onResume = () => {
+    if (document.visibilityState === 'visible' && state.timerRunning) {
+      syncTimerTick();
+    }
+  };
+  document.addEventListener('visibilitychange', onResume);
+  window.addEventListener('pageshow', onResume);
+}
+
 function startTick() {
   clearTick();
-  intervalId = window.setInterval(() => {
-    if (!state.timerRunning || !state.timerEndTime) {
-      clearTick();
-      return;
-    }
-    const left = Math.max(0, Math.round((state.timerEndTime - Date.now()) / 1000));
-    if (left > 0 && left <= 5 && preCueFiredFor !== state.timerEndTime) {
-      preCueFiredFor = state.timerEndTime;
-      NativeiOSBridge.haptic('light', config.hapticsEnabled);
-      window.setTimeout(() => NativeiOSBridge.haptic('light', config.hapticsEnabled), 150);
-    }
-
-    if (left <= 0) {
-      clearTick();
-      state = { ...state, timerSec: 0, timerRunning: false, timerEndTime: null };
-      emit();
-      config.onPersist?.(null, state.timerTotal);
-      if (config.soundEffectsEnabled) NativeiOSBridge.playChime();
-      sendLocalRestNotification('IRON CORE · Отдых завершён!', 'Пора выходить на следующий подход');
-      NativeiOSBridge.haptic('heavy', config.hapticsEnabled);
-      return;
-    }
-
-    if (left !== state.timerSec) {
-      state = { ...state, timerSec: left };
-      if (left > 0 && left <= 3 && config.soundEffectsEnabled) {
-        NativeiOSBridge.playCountdownTick(true, left);
-      }
-      emit();
-    }
-  }, 400);
+  bindVisibilityResync();
+  intervalId = window.setInterval(syncTimerTick, 400);
 }
 
 export const restTimerStore = {

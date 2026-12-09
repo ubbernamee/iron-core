@@ -76,7 +76,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     >
       <div className="space-y-4 mt-2 text-xs">
         {/* Understated Monochrome 3-Tab Segmented Control */}
-        <div className="slate-well rounded-full p-1 border border-current/10">
+        <div className="slate-well rounded-full p-1 border border-[var(--ic-card-border)]">
           <div className="relative grid grid-cols-3">
             <div
               style={{
@@ -114,12 +114,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           <div className="space-y-3.5">
             <div className="ic-grouped-section">
               <div className="ic-grouped-row space-y-3">
-                <div>
-                  <div className="font-semibold luma-title">Материалы и палитра</div>
-                  <div className="text-[11px] luma-muted mt-0.5">
-                    Инженерные профили поверхности и света
-                  </div>
-                </div>
+                <div className="font-semibold luma-title">Материалы</div>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
@@ -177,7 +172,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       >
                         <span
                           style={{ backgroundColor: th.swatch }}
-                          className="w-7 h-7 rounded-lg border border-current/15 shrink-0 flex items-center justify-center shadow-inner"
+                          className="w-7 h-7 rounded-lg border border-[var(--ic-card-border)] shrink-0 flex items-center justify-center shadow-inner"
                         >
                           <span
                             style={{ backgroundColor: th.dot }}
@@ -238,7 +233,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div>
                   <div className="font-medium luma-title">Тактильный отклик (Taptic)</div>
                   <div className="text-[11px] luma-muted mt-0.5">
-                    Микровибрация при кликах и подходах
+                    Вибрация на кликах и подходах
                   </div>
                 </div>
                 <button
@@ -261,7 +256,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="font-medium luma-title">Студийная акустика</div>
                     <div className="text-[11px] luma-muted mt-0.5">
-                      Клики, железо в 3D, таймер и PR
+                      Клики, штанга и таймер
                     </div>
                   </div>
                   <button
@@ -356,7 +351,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div>
                   <div className="font-medium luma-title">Не гасить экран</div>
                   <div className="text-[11px] luma-muted mt-0.5">
-                    Экран остаётся активным между подходами
+                    Не выключать дисплей в зале
                   </div>
                 </div>
                 <button
@@ -381,7 +376,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="font-medium luma-title">Фоновые Push-уведомления</div>
                     <div className="text-[11px] luma-muted mt-0.5">
-                      Сигнал отдыха на экране блокировки
+                      Сигнал отдыха в фоне
                     </div>
                   </div>
                   <button
@@ -403,7 +398,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   <div>
                     <div className="font-medium luma-title">Системный Dynamic Island</div>
                     <div className="text-[11px] luma-muted mt-0.5">
-                      Таймер iPhone через Команды
+                      Через Команды iOS
                     </div>
                   </div>
                   <button
@@ -424,7 +419,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
 
                 {iosSettings.shortcutsIslandEnabled && (
-                  <div className="pt-2.5 border-t border-current/10 space-y-2">
+                  <div className="pt-2.5 border-t border-[var(--ic-card-border)] space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] luma-muted">Имя команды iOS</span>
                       <input
@@ -463,7 +458,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div>
                   <div className="font-medium luma-title">Бэкап базы (JSON)</div>
                   <div className="text-[11px] luma-muted mt-0.5">
-                    Локальный экспорт и восстановление
+                    Экспорт и восстановление
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">

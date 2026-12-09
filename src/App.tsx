@@ -15,6 +15,9 @@ import { BottomSheet } from './components/BottomSheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
 import { useThemeSync } from './hooks/useThemeSync';
+import { WorkoutNavigatorSheet } from './features/sheets/WorkoutNavigatorSheet';
+import { HistoryDateSheet } from './features/sheets/HistoryDateSheet';
+import { SystemDialogs } from './features/sheets/SystemDialogs';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { SplashScreen } from './components/SplashScreen';
 const WorkoutSummaryModal = lazy(() => import('./components/WorkoutSummaryModal').then((m) => ({ default: m.WorkoutSummaryModal })));
@@ -2345,10 +2348,9 @@ export default function App() {
     }
   };
 
-  const stageScale = isAnySheetOpen ? 0.952 + 0.048 * sheetDragRatio : 1;
+  const stageScale = isAnySheetOpen ? 0.962 + 0.038 * sheetDragRatio : 1;
   const stageTranslateY = isAnySheetOpen ? 8 * (1 - sheetDragRatio) : 0;
-  const stageBrightness = isAnySheetOpen ? 0.65 + 0.35 * sheetDragRatio : 1;
-  const stageRadius = isAnySheetOpen ? Math.round(28 * (1 - sheetDragRatio)) : 0;
+  const stageRadius = isAnySheetOpen ? Math.round(24 * (1 - sheetDragRatio)) : 0;
 
   const tabsList: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'workout', label: 'Тренировка', icon: <DumbbellIcon className="w-[18px] h-[18px]" /> },
@@ -2464,6 +2466,7 @@ export default function App() {
         isReady={isHydrated}
         hapticsEnabled={iosSettings.hapticsEnabled}
         soundEnabled={iosSettings.soundEffectsEnabled}
+        calibrationKg={sbdTotal}
         onExitStart={() => setSplashExiting(true)}
       />
 
@@ -2494,12 +2497,13 @@ export default function App() {
         style={
           isAnySheetOpen
             ? {
-                transform: `scale(${stageScale}) translateY(${stageTranslateY}px)`,
-                filter: `brightness(${stageBrightness})`,
+                transform: `scale(${stageScale}) translate3d(0, ${stageTranslateY}px, 0)`,
+                transformOrigin: 'center top',
                 borderRadius: `${stageRadius}px`,
+                willChange: 'transform',
                 transition:
                   sheetDragRatio === 0 || sheetDragRatio === 1
-                    ? 'transform 0.32s var(--spring-ios), filter 0.32s var(--spring-ios), border-radius 0.32s var(--spring-ios)'
+                    ? 'transform 0.36s var(--spring-ios), border-radius 0.36s var(--spring-ios)'
                     : 'none',
               }
             : undefined
@@ -2727,11 +2731,11 @@ export default function App() {
         {/* ================= TAB 2: КУХНЯ И РЕЦЕПТЫ (LAZY FEATURE) ================= */}
         {activeTab === 'fridge' && (
           <ErrorBoundary moduleName="Кухня" compact>
-            <Suspense fallback={<div className="slate-card rounded-[24px] h-64 animate-pulse mt-1" />}>
+            <Suspense fallback={<div className="ic-arch-skeleton h-64 mt-1" />}>
               <KitchenTab
                 recipesContent={
                   <ErrorBoundary moduleName="Рецепты" compact>
-                    <Suspense fallback={<div className="slate-card rounded-[24px] h-56 animate-pulse" />}>
+                    <Suspense fallback={<div className="ic-arch-skeleton h-56" />}>
                       <RecipesTab
                         recipeSearch={recipeSearch}
                         setRecipeSearch={setRecipeSearch}
@@ -2801,7 +2805,7 @@ export default function App() {
         {/* ================= TAB 4: СИЛА & АНАЛИТИКА (LAZY FEATURE) ================= */}
         {activeTab === 'calc' && (
           <ErrorBoundary moduleName="Аналитика" compact>
-            <Suspense fallback={<div className="slate-card rounded-[24px] h-64 animate-pulse mt-1" />}>
+            <Suspense fallback={<div className="ic-arch-skeleton h-64 mt-1" />}>
               <AnalyticsTab
                 exercises={exercises}
                 handleUpdate1RM={handleUpdate1RM}
@@ -3097,7 +3101,7 @@ export default function App() {
         {pendingAiMeal && (
           <div className="space-y-3 mt-2 text-xs">
             <div>
-              <label className="text-[10px] uppercase tracking-wider text-slate-400 block mb-1">Название блюда</label>
+              <label className="text-[10px] uppercase tracking-wider luma-muted block mb-1">Название блюда</label>
               <input
                 type="text"
                 value={pendingAiMeal.name}
@@ -3106,7 +3110,7 @@ export default function App() {
                     prev ? { ...prev, name: sanitizePlainText(e.target.value, 80) } : null
                   )
                 }
-                className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none"
+                className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
               />
             </div>
 
@@ -3120,7 +3124,7 @@ export default function App() {
                 ] as const
               ).map((field) => (
                 <div key={field.key} className="p-2 rounded-xl slate-well">
-                  <div className="text-[10px] text-slate-400">{field.label}</div>
+                  <div className="text-[10px] luma-muted">{field.label}</div>
                   <input
                     type="number"
                     min={0}
@@ -3131,15 +3135,15 @@ export default function App() {
                       const safeVal = Number.isFinite(raw) ? Math.max(0, Math.min(field.max, Math.round(raw))) : 0;
                       setPendingAiMeal((prev) => (prev ? { ...prev, [field.key]: safeVal } : null));
                     }}
-                    className="w-full mt-1 bg-transparent font-mono font-bold text-sm text-sky-300 focus:outline-none"
+                    className="w-full mt-1 bg-transparent font-mono font-bold text-sm ic-signal-text focus:outline-none"
                   />
                 </div>
               ))}
             </div>
 
             {pendingAiMeal.ingredients && (
-              <div className="p-2.5 rounded-xl slate-well text-[11px] text-slate-300">
-                <span className="text-slate-400">Состав: </span>
+              <div className="p-2.5 rounded-xl slate-well text-[11px] luma-muted">
+                <span className="luma-muted">Состав: </span>
                 {pendingAiMeal.ingredients}
               </div>
             )}
@@ -3147,7 +3151,7 @@ export default function App() {
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 onClick={() => setPendingAiMeal(null)}
-                className="py-3 rounded-xl bg-slate-900 text-slate-200 font-bold active:scale-95"
+                className="py-3 rounded-xl luma-surface-tile luma-title font-bold active:scale-95"
               >
                 Отмена
               </button>
@@ -3160,7 +3164,7 @@ export default function App() {
                   NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
                   showToast(`Добавлено: ${finalMeal.name} (${finalMeal.kcal} ккал) ✓`);
                 }}
-                className="py-3 rounded-xl bg-sky-400 text-slate-950 font-extrabold active:scale-95"
+                className="py-3 rounded-xl luma-primary-btn font-extrabold active:scale-95"
               >
                 Добавить в дневник ✓
               </button>
@@ -3200,141 +3204,27 @@ export default function App() {
           />
         </Suspense>
       )}
-      {/* ================= BOTTOM SHEET: НАВИГАТОР ТРЕНИРОВКИ (НЕДЕЛИ / ДНИ / РЕГУЛЯЦИЯ) ================= */}
-      <BottomSheet
+      {/* ================= BOTTOM SHEET: НАВИГАТОР ТРЕНИРОВКИ ================= */}
+      <WorkoutNavigatorSheet
         isOpen={isDaySelectorSheetOpen}
         onClose={() => setIsDaySelectorSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
-        title={activeProgram.title}
-        subtitle={`Неделя ${weekObj.week} из ${activeProgram.weeks.length} · ${weekObj.title}`}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        <div className="space-y-4 mt-2">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                setIsDaySelectorSheetOpen(false);
-                setProgramsSheetMode('list');
-                setIsProgramsSheetOpen(true);
-              }}
-              className="flex-1 py-2.5 px-3 rounded-xl slate-well text-xs font-bold text-slate-100 active:scale-95 transition-transform"
-            >
-              Сменить программу ({programs.length})
-            </button>
-            <button
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                setIsDaySelectorSheetOpen(false);
-                setProgramsSheetMode('add');
-                setIsProgramsSheetOpen(true);
-              }}
-              className="py-2.5 px-3.5 rounded-xl bg-sky-400/15 border border-sky-400/30 text-sky-200 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition-transform"
-            >
-              <PlusIcon className="w-3.5 h-3.5" />
-              <span>Новая</span>
-            </button>
-          </div>
-
-          <div>
-            <div className="text-[11px] text-slate-400 mb-2">Неделя цикла:</div>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              {activeProgram.weeks.map((w) => {
-                const active = weekObj.week === w.week;
-                return (
-                  <button
-                    key={w.week}
-                    onClick={() => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setSelectedWeek(w.week);
-                    }}
-                    className={`px-3.5 py-2 rounded-xl font-mono tabular text-xs font-semibold shrink-0 transition-all active:scale-95 ${
-                      active
-                        ? 'bg-sky-400 text-slate-950 font-bold shadow-lg shadow-sky-400/25'
-                        : 'bg-slate-950/75 text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Нед {w.week}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[11px] text-slate-400 mb-2">Тренировочный день:</div>
-            <div
-              className="relative slate-well rounded-2xl p-1 grid"
-              style={{ gridTemplateColumns: `repeat(${weekObj.days.length}, minmax(0, 1fr))` }}
-            >
-              <div
-                style={{
-                  width: `${100 / weekObj.days.length}%`,
-                  transform: `translateX(${selectedDayIdx * 100}%)`,
-                }}
-                className="magnetic-pill absolute top-1 bottom-1 left-0 px-1 pointer-events-none"
-              >
-                <div className="w-full h-full rounded-xl bg-slate-100 shadow-lg" />
-              </div>
-              {weekObj.days.map((d, idx) => (
-                <button
-                  key={`${d.day}-${idx}`}
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setSelectedDayIdx(idx);
-                  }}
-                  className={`relative z-10 py-2.5 px-2 rounded-xl text-xs font-bold transition-colors truncate ${
-                    selectedDayIdx === idx ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
-                  }`}
-                >
-                  {d.day}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-400/10">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] text-slate-400">Авто-регуляция дня (сдвиг %):</span>
-              <span className="font-mono tabular text-xs font-bold text-sky-300">
-                {readinessShift > 0 ? `+${readinessShift}%` : `${readinessShift}%`}
-              </span>
-            </div>
-            <div className="relative slate-well rounded-xl p-1 grid grid-cols-4">
-              <div
-                style={{
-                  width: '25%',
-                  transform: `translateX(${activeReadinessIdx * 100}%)`,
-                }}
-                className="magnetic-pill absolute top-1 bottom-1 left-0 px-1 pointer-events-none"
-              >
-                <div className="w-full h-full rounded-lg bg-slate-800 shadow" />
-              </div>
-              {readinessOptions.map((opt) => (
-                <button
-                  key={opt.val}
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setReadinessShift(opt.val);
-                  }}
-                  className={`relative z-10 py-2 rounded-lg font-mono text-[11px] font-medium transition-colors ${
-                    readinessShift === opt.val ? 'text-slate-50 font-semibold' : 'text-slate-400'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            onClick={() => setIsDaySelectorSheetOpen(false)}
-            className="w-full py-3 rounded-xl bg-sky-400 text-slate-950 text-xs font-extrabold active:scale-95 transition-transform"
-          >
-            Готово
-          </button>
-        </div>
-      </BottomSheet>
+        setSheetDragRatio={setSheetDragRatio}
+        activeProgram={activeProgram}
+        programsCount={programs.length}
+        weekObj={weekObj}
+        selectedDayIdx={selectedDayIdx}
+        setSelectedWeek={setSelectedWeek}
+        setSelectedDayIdx={setSelectedDayIdx}
+        readinessShift={readinessShift}
+        setReadinessShift={setReadinessShift}
+        readinessOptions={readinessOptions}
+        activeReadinessIdx={activeReadinessIdx}
+        onOpenPrograms={(mode) => {
+          setProgramsSheetMode(mode);
+          setIsProgramsSheetOpen(true);
+        }}
+        iosSettings={iosSettings}
+      />
 
       {/* ================= BOTTOM SHEET: 3D WEBGL ШТАНГА ================= */}
       <BottomSheet
@@ -3350,7 +3240,7 @@ export default function App() {
             <ErrorBoundary moduleName="3D-штанга" compact>
               <Suspense
                 fallback={
-                  <div className="p-8 text-center text-xs font-mono text-slate-400 slate-well rounded-2xl">
+                  <div className="p-8 text-center text-xs font-mono luma-muted slate-well rounded-2xl">
                     Загрузка 3D WebGL-сцены...
                   </div>
                 }
@@ -3366,88 +3256,22 @@ export default function App() {
               </Suspense>
             </ErrorBoundary>
           ) : (
-            <div className="p-6 text-center text-xs text-slate-400 slate-well rounded-2xl">
+            <div className="p-6 text-center text-xs luma-muted slate-well rounded-2xl">
               В сегодняшнем дне нет упражнений со штангой от 20 кг.
             </div>
           )}
         </div>
       </BottomSheet>
 
-      {/* ================= NATIVE iOS CONFIRMATION SHEET ================= */}
-      <BottomSheet
-        isOpen={Boolean(confirmDialog)}
-        onClose={() => setConfirmDialog(null)}
-        onDragProgress={setSheetDragRatio}
-        title={confirmDialog?.title || ''}
-        subtitle="Подтверждение действия"
+      {/* ================= NATIVE iOS CONFIRMATION & PROMPT SHEETS ================= */}
+      <SystemDialogs
+        confirmDialog={confirmDialog}
+        setConfirmDialog={setConfirmDialog}
+        promptDialog={promptDialog}
+        setPromptDialog={setPromptDialog}
+        setSheetDragRatio={setSheetDragRatio}
         hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        {confirmDialog && (
-          <div className="space-y-4 mt-2">
-            <p className="text-xs text-slate-300 leading-relaxed">{confirmDialog.message}</p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                onClick={() => setConfirmDialog(null)}
-                className="py-3 rounded-xl slate-well text-xs font-bold text-slate-200 active:scale-95"
-              >
-                Отмена
-              </button>
-              <button
-                onClick={confirmDialog.onConfirm}
-                className={`py-3 rounded-xl text-xs font-extrabold active:scale-95 ${
-                  confirmDialog.danger
-                    ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/25'
-                    : 'bg-sky-400 text-slate-950'
-                }`}
-              >
-                {confirmDialog.confirmLabel}
-              </button>
-            </div>
-          </div>
-        )}
-      </BottomSheet>
-
-      {/* ================= NATIVE iOS PROMPT SHEET ================= */}
-      <BottomSheet
-        isOpen={Boolean(promptDialog)}
-        onClose={() => setPromptDialog(null)}
-        onDragProgress={setSheetDragRatio}
-        title={promptDialog?.title || ''}
-        subtitle="Введи название"
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        {promptDialog && (
-          <div className="space-y-3 mt-2">
-            <input
-              type="text"
-              autoFocus
-              placeholder={promptDialog.placeholder}
-              value={promptDialog.value}
-              onChange={(e) =>
-                setPromptDialog((prev) => (prev ? { ...prev, value: e.target.value } : null))
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') promptDialog.onSubmit(promptDialog.value);
-              }}
-              className="w-full slate-well rounded-xl px-3.5 py-3 text-sm text-slate-50 focus:outline-none"
-            />
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                onClick={() => setPromptDialog(null)}
-                className="py-3 rounded-xl slate-well text-xs font-bold text-slate-200 active:scale-95"
-              >
-                Отмена
-              </button>
-              <button
-                onClick={() => promptDialog.onSubmit(promptDialog.value)}
-                className="py-3 rounded-xl bg-sky-400 text-slate-950 text-xs font-extrabold active:scale-95"
-              >
-                {promptDialog.confirmLabel}
-              </button>
-            </div>
-          </div>
-        )}
-      </BottomSheet>
+      />
 
       {/* ================= BOTTOM SHEET: БЫСТРЫЙ ПРОФИЛЬ АТЛЕТА ================= */}
       <BottomSheet
@@ -3472,7 +3296,7 @@ export default function App() {
               {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
-              <label className="text-[10px] uppercase tracking-wider text-slate-400 block mb-1">
+              <label className="text-[10px] uppercase tracking-wider luma-muted block mb-1">
                 Имя или ник (для Co-op зала)
               </label>
               <input
@@ -3480,7 +3304,7 @@ export default function App() {
                 value={userProfile.name}
                 onChange={(e) => setUserProfile((p) => ({ ...p, name: e.target.value }))}
                 placeholder="Например: Максим"
-                className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-sm font-bold text-slate-50 focus:outline-none"
+                className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-sm font-bold luma-title focus:outline-none"
               />
             </div>
           </div>
@@ -3488,7 +3312,7 @@ export default function App() {
           {/* Gender (for DOTS) & Bodyweight */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="p-3 rounded-2xl slate-well space-y-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Пол (для DOTS)</span>
+              <span className="text-[10px] uppercase tracking-wider luma-muted block">Пол (для DOTS)</span>
               <div className="grid grid-cols-2 gap-1">
                 <button
                   onClick={() => {
@@ -3496,7 +3320,7 @@ export default function App() {
                     setUserProfile((p) => ({ ...p, gender: 'male' }));
                   }}
                   className={`py-2 rounded-xl font-bold text-[11px] transition-all ${
-                    userProfile.gender === 'male' ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-300'
+                    userProfile.gender === 'male' ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
                   }`}
                 >
                   Муж
@@ -3507,7 +3331,7 @@ export default function App() {
                     setUserProfile((p) => ({ ...p, gender: 'female' }));
                   }}
                   className={`py-2 rounded-xl font-bold text-[11px] transition-all ${
-                    userProfile.gender === 'female' ? 'bg-rose-400 text-slate-950' : 'bg-slate-900 text-slate-300'
+                    userProfile.gender === 'female' ? 'bg-rose-400 text-slate-950' : 'luma-surface-tile luma-muted'
                   }`}
                 >
                   Жен
@@ -3516,8 +3340,8 @@ export default function App() {
             </div>
 
             <div className="p-3 rounded-2xl slate-well space-y-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Вес тела (кг)</span>
-              <div className="flex items-baseline gap-1 bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-1.5">
+              <span className="text-[10px] uppercase tracking-wider luma-muted block">Вес тела (кг)</span>
+              <div className="flex items-baseline gap-1 slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-1.5">
                 <input
                   type="number"
                   step="0.1"
@@ -3528,16 +3352,16 @@ export default function App() {
                       bodyweight: parseFloat(e.target.value) || 0,
                     }))
                   }
-                  className="w-full bg-transparent font-mono tabular text-sm font-bold text-slate-50 focus:outline-none"
+                  className="w-full bg-transparent font-mono tabular text-sm font-bold luma-title focus:outline-none"
                 />
-                <span className="font-mono text-[11px] text-slate-400">кг</span>
+                <span className="font-mono text-[11px] luma-muted">кг</span>
               </div>
             </div>
           </div>
 
           {/* Avatar Color Picker */}
           <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-400">Цвет аватара:</span>
+            <span className="text-[11px] luma-muted">Цвет аватара:</span>
             <div className="flex items-center gap-2">
               {AVATAR_COLORS.map((col) => (
                 <button
@@ -3560,8 +3384,8 @@ export default function App() {
           {/* Personal Cloud Code */}
           <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-400">Твой личный код облака</div>
-              <div className="font-mono text-xs font-bold text-sky-300 mt-0.5">{syncCode}</div>
+              <div className="text-[10px] uppercase tracking-wider luma-muted">Твой личный код облака</div>
+              <div className="font-mono text-xs font-bold ic-signal-text mt-0.5">{syncCode}</div>
             </div>
             <button
               onClick={() => {
@@ -3570,7 +3394,7 @@ export default function App() {
                   showToast(`Код ${syncCode} скопирован ✓`);
                 }
               }}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 text-slate-200 font-mono text-[11px] font-bold active:scale-90"
+              className="px-3 py-1.5 rounded-xl luma-surface-tile luma-title font-mono text-[11px] font-bold active:scale-90"
             >
               Копировать
             </button>
@@ -3586,7 +3410,7 @@ export default function App() {
               setIsProfileSheetOpen(false);
               showToast(`Профиль «${cleanName}» сохранён ✓`);
             }}
-            className="w-full py-3.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold shadow-lg shadow-sky-400/25 active:scale-95 transition-transform"
+            className="w-full py-3.5 rounded-xl luma-primary-btn text-xs font-extrabold shadow-lg shadow-sky-400/25 active:scale-95 transition-transform"
           >
             {userProfile.onboarded ? 'Сохранить профиль ✓' : 'Начать тренировки ✓'}
           </button>
@@ -3604,7 +3428,7 @@ export default function App() {
       >
         <div className="space-y-3.5 mt-2 text-xs">
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">В 1 тап:</div>
+            <div className="text-[10px] uppercase tracking-wider luma-muted mb-1.5">В 1 тап:</div>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_SNACK_PRESETS.map((pr, idx) => (
                 <button
@@ -3618,13 +3442,13 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-400/10 space-y-2.5">
+          <div className="pt-2 border-t border-[var(--ic-card-border)] space-y-2.5">
             <input
               type="text"
               placeholder="Название (напр. Банановые панкейки)"
               value={quickMealName}
               onChange={(e) => setQuickMealName(e.target.value)}
-              className="w-full slate-well rounded-xl px-3 py-2.5 text-xs text-slate-50 focus:outline-none"
+              className="w-full slate-well rounded-xl px-3 py-2.5 text-xs luma-title focus:outline-none"
             />
 
             <div className="grid grid-cols-4 gap-1.5">
@@ -3633,7 +3457,7 @@ export default function App() {
                   key={sl}
                   onClick={() => setQuickMealSlot(sl)}
                   className={`py-2 rounded-xl text-[11px] font-bold transition-all ${
-                    quickMealSlot === sl ? 'bg-teal-400 text-slate-950' : 'slate-well text-slate-300'
+                    quickMealSlot === sl ? 'bg-teal-400 text-slate-950' : 'slate-well luma-muted'
                   }`}
                 >
                   {sl}
@@ -3643,7 +3467,7 @@ export default function App() {
 
             <div className="grid grid-cols-4 gap-2">
               <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] text-slate-400 block">Ккал</span>
+                <span className="text-[10px] luma-muted block">Ккал</span>
                 <input
                   type="number"
                   placeholder="250"
@@ -3653,7 +3477,7 @@ export default function App() {
                 />
               </div>
               <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] text-slate-400 block">Белки</span>
+                <span className="text-[10px] luma-muted block">Белки</span>
                 <input
                   type="number"
                   placeholder="20"
@@ -3663,7 +3487,7 @@ export default function App() {
                 />
               </div>
               <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] text-slate-400 block">Жиры</span>
+                <span className="text-[10px] luma-muted block">Жиры</span>
                 <input
                   type="number"
                   placeholder="8"
@@ -3673,13 +3497,13 @@ export default function App() {
                 />
               </div>
               <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] text-slate-400 block">Углев.</span>
+                <span className="text-[10px] luma-muted block">Углев.</span>
                 <input
                   type="number"
                   placeholder="25"
                   value={quickMealC}
                   onChange={(e) => setQuickMealC(e.target.value)}
-                  className="w-full bg-transparent font-mono text-xs font-bold text-sky-300 focus:outline-none"
+                  className="w-full bg-transparent font-mono text-xs font-bold ic-signal-text focus:outline-none"
                 />
               </div>
             </div>
@@ -3687,7 +3511,7 @@ export default function App() {
             <button
               disabled={!quickMealName.trim() || !(parseInt(quickMealKcal, 10) > 0)}
               onClick={() => handleAddQuickMeal()}
-              className="w-full py-3 rounded-xl bg-teal-400 disabled:bg-slate-900 disabled:text-slate-500 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
+              className="w-full py-3 rounded-xl bg-teal-400 disabled:luma-surface-tile disabled:luma-title0 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
             >
               Добавить в рацион ✓
             </button>
@@ -3707,24 +3531,24 @@ export default function App() {
         <div className="space-y-3 mt-2 text-xs">
           <div className="grid grid-cols-3 gap-2">
             <div className="col-span-2">
-              <label className="text-[10px] text-slate-400 block mb-1">Название блюда:</label>
+              <label className="text-[10px] luma-muted block mb-1">Название блюда:</label>
               <input
                 type="text"
                 placeholder="Напр. Банановые панкейки"
                 value={customRecName}
                 onChange={(e) => setCustomRecName(e.target.value)}
-                className="w-full slate-well rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
+                className="w-full slate-well rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
               />
             </div>
             <div>
-              <label className="text-[10px] text-slate-400 block mb-1">Категория:</label>
+              <label className="text-[10px] luma-muted block mb-1">Категория:</label>
               <select
                 value={customRecCat}
                 onChange={(e) => setCustomRecCat(e.target.value)}
-                className="w-full slate-well rounded-xl px-2.5 py-2 text-xs text-slate-100 focus:outline-none"
+                className="w-full slate-well rounded-xl px-2.5 py-2 text-xs luma-title focus:outline-none"
               >
                 {['Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'].map((c) => (
-                  <option key={c} value={c} className="bg-slate-950">
+                  <option key={c} value={c} className="bg-[var(--ic-surface)]">
                     {c}
                   </option>
                 ))}
@@ -3734,7 +3558,7 @@ export default function App() {
 
           <div className="grid grid-cols-4 gap-2">
             <div className="slate-well rounded-xl p-2">
-              <span className="text-[10px] text-slate-400 block">Ккал</span>
+              <span className="text-[10px] luma-muted block">Ккал</span>
               <input
                 type="number"
                 value={customRecKcal}
@@ -3743,7 +3567,7 @@ export default function App() {
               />
             </div>
             <div className="slate-well rounded-xl p-2">
-              <span className="text-[10px] text-slate-400 block">Белки</span>
+              <span className="text-[10px] luma-muted block">Белки</span>
               <input
                 type="number"
                 value={customRecP}
@@ -3752,51 +3576,51 @@ export default function App() {
               />
             </div>
             <div className="slate-well rounded-xl p-2">
-              <span className="text-[10px] text-slate-400 block">Жиры</span>
+              <span className="text-[10px] luma-muted block">Жиры</span>
               <input
                 type="number"
                 value={customRecF}
                 onChange={(e) => setCustomRecF(e.target.value)}
-                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
               />
             </div>
             <div className="slate-well rounded-xl p-2">
-              <span className="text-[10px] text-slate-400 block">Углев.</span>
+              <span className="text-[10px] luma-muted block">Углев.</span>
               <input
                 type="number"
                 value={customRecC}
                 onChange={(e) => setCustomRecC(e.target.value)}
-                className="w-full bg-transparent font-mono text-xs font-bold text-sky-300 focus:outline-none"
+                className="w-full bg-transparent font-mono text-xs font-bold ic-signal-text focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="text-[10px] text-slate-400 block mb-1">Ингредиенты (через запятую):</label>
+            <label className="text-[10px] luma-muted block mb-1">Ингредиенты (через запятую):</label>
             <textarea
               rows={2}
               placeholder="Банан — 100 г, яйцо — 2 шт., овсянка — 40 г"
               value={customRecIng}
               onChange={(e) => setCustomRecIng(e.target.value)}
-              className="w-full slate-well rounded-xl p-2.5 text-xs text-slate-100 focus:outline-none"
+              className="w-full slate-well rounded-xl p-2.5 text-xs luma-title focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="text-[10px] text-slate-400 block mb-1">Приготовление:</label>
+            <label className="text-[10px] luma-muted block mb-1">Приготовление:</label>
             <textarea
               rows={2}
               placeholder="Смешать и жарить по 3 минуты с каждой стороны."
               value={customRecSteps}
               onChange={(e) => setCustomRecSteps(e.target.value)}
-              className="w-full slate-well rounded-xl p-2.5 text-xs text-slate-100 focus:outline-none"
+              className="w-full slate-well rounded-xl p-2.5 text-xs luma-title focus:outline-none"
             />
           </div>
 
           <button
             disabled={!customRecName.trim()}
             onClick={handleSaveCustomRecipe}
-            className="w-full py-3.5 rounded-xl bg-amber-400 disabled:bg-slate-900 disabled:text-slate-500 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
+            className="w-full py-3.5 rounded-xl bg-amber-400 disabled:luma-surface-tile disabled:luma-title0 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
           >
             Сохранить рецепт ✓
           </button>
@@ -3804,56 +3628,13 @@ export default function App() {
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: ДНЕВНИК ТРЕНИРОВКИ ПО ДАТЕ (HEATMAP) ================= */}
-      <BottomSheet
-        isOpen={Boolean(selectedHistoryDate)}
+      <HistoryDateSheet
+        selectedHistoryDate={selectedHistoryDate}
         onClose={() => setSelectedHistoryDate(null)}
-        onDragProgress={setSheetDragRatio}
-        title={selectedHistoryDate ? `Дневник · ${selectedHistoryDate}` : 'Дневник'}
-        subtitle="Архив выполненных тренировок"
+        setSheetDragRatio={setSheetDragRatio}
+        workoutSessions={workoutSessions}
         hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        {selectedHistoryDate && (() => {
-          const daySessions = workoutSessions.filter((s) => s.date === selectedHistoryDate);
-          if (daySessions.length === 0) {
-            return (
-              <div className="py-8 text-center text-xs text-slate-400">
-                В этот день тренировок не записано (день отдыха).
-              </div>
-            );
-          }
-          return (
-            <div className="space-y-3 mt-2">
-              {daySessions.map((sess) => (
-                <div key={sess.id} className="p-3.5 rounded-2xl slate-well space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-50 truncate">{sess.programTitle}</div>
-                      <div className="text-[11px] text-slate-400 truncate">{sess.dayTitle}</div>
-                    </div>
-                    <div className="text-right font-mono shrink-0">
-                      <div className="text-sm font-extrabold text-sky-300">{sess.tonnageKg} кг</div>
-                      <div className="text-[10px] text-slate-400">
-                        {sess.completedSets}/{sess.totalSets} подх.
-                      </div>
-                    </div>
-                  </div>
-                  <div className="space-y-1 pt-2 border-t border-white/[0.06]">
-                    {sess.exercises.map((ex, i) => (
-                      <div key={i} className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-200 truncate">{ex.name}</span>
-                        <span className="font-mono text-[11px] text-slate-400 shrink-0">
-                          {ex.sets.length} подх.
-                          {ex.sets[0]?.weightKg ? ` · ${ex.sets[0].weightKg} кг` : ''}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          );
-        })()}
-      </BottomSheet>
+      />
 
       {/* ================= BOTTOM SHEET: ИТОГИ ТРЕНИРОВКИ (SUMMARY) ================= */}
       <BottomSheet
@@ -3868,26 +3649,26 @@ export default function App() {
           {sessionPrHit && (
             <div className="p-3.5 rounded-2xl bg-sky-400/15 border border-sky-400/35 flex items-center justify-between gap-3">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-widest text-sky-300 font-bold">
+                <div className="font-mono text-[10px] uppercase tracking-widest ic-signal-text font-bold">
                   Новый расчётный рекорд · PR
                 </div>
-                <div className="text-sm font-bold text-slate-50 mt-0.5">{sessionPrHit.name}</div>
+                <div className="text-sm font-bold luma-title mt-0.5">{sessionPrHit.name}</div>
               </div>
               <div className="text-right font-mono tabular shrink-0">
-                <div className="text-base font-extrabold text-sky-300">{sessionPrHit.est1RM} кг</div>
-                <div className="text-[10px] text-slate-400">было {sessionPrHit.prev1RM} кг</div>
+                <div className="text-base font-extrabold ic-signal-text">{sessionPrHit.est1RM} кг</div>
+                <div className="text-[10px] luma-muted">было {sessionPrHit.prev1RM} кг</div>
               </div>
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="p-4 rounded-2xl slate-well">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">Общий тоннаж</div>
-              <div className="font-mono tabular text-2xl font-extrabold text-slate-50 mt-1">
-                <AnimatedNumber value={dayTonnage} /> <span className="text-xs text-slate-400">кг</span>
+              <div className="text-[10px] font-mono uppercase tracking-wider luma-muted">Общий тоннаж</div>
+              <div className="font-mono tabular text-2xl font-extrabold luma-title mt-1">
+                <AnimatedNumber value={dayTonnage} /> <span className="text-xs luma-muted">кг</span>
               </div>
               {tonnageDelta && (
-                <div className="font-mono text-[11px] font-bold text-sky-300 mt-1">
+                <div className="font-mono text-[11px] font-bold ic-signal-text mt-1">
                   {tonnageDelta.diff >= 0 ? `+${tonnageDelta.diff} кг` : `${tonnageDelta.diff} кг`} (
                   {tonnageDelta.pct >= 0 ? `+${tonnageDelta.pct}%` : `${tonnageDelta.pct}%`}) к прошл.
                 </div>
@@ -3895,11 +3676,11 @@ export default function App() {
             </div>
 
             <div className="p-4 rounded-2xl slate-well">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">Подходы</div>
+              <div className="text-[10px] font-mono uppercase tracking-wider luma-muted">Подходы</div>
               <div className="font-mono tabular text-2xl font-extrabold text-emerald-300 mt-1">
                 {completedSetsCount}/{flatDaySets.length}
               </div>
-              <div className="font-mono text-[11px] text-slate-400 mt-1">
+              <div className="font-mono text-[11px] luma-muted mt-1">
                 {flatDaySets.length > 0 ? Math.round((completedSetsCount / flatDaySets.length) * 100) : 100}% плана
               </div>
             </div>
@@ -3908,15 +3689,15 @@ export default function App() {
           {/* Post-Workout AI Debrief */}
           <div className="p-3.5 rounded-2xl slate-well space-y-2 border border-white/[0.07]">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-sky-300 font-bold">
+              <span className="font-mono text-[10px] uppercase tracking-widest ic-signal-text font-bold">
                 Разбор тренировки · Debrief
               </span>
-              <span className="font-mono text-[10px] text-slate-400">
+              <span className="font-mono text-[10px] luma-muted">
                 Восст. {workoutDebrief.recoveryHours}
               </span>
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed">
-              Пиковая нагрузка: <span className="font-bold text-slate-50">{workoutDebrief.peakName}</span>
+            <p className="text-xs luma-title leading-relaxed">
+              Пиковая нагрузка: <span className="font-bold luma-title">{workoutDebrief.peakName}</span>
               {workoutDebrief.peakPct > 0 ? ` (${workoutDebrief.peakPct}%)` : ''}.
               {tonnageDelta
                 ? tonnageDelta.diff >= 0
@@ -3928,7 +3709,7 @@ export default function App() {
 
           <button
             onClick={() => void handleShareWorkout()}
-            className="w-full py-3.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 active:scale-95 transition-transform"
+            className="w-full py-3.5 rounded-xl luma-primary-btn text-xs font-extrabold flex items-center justify-center gap-2 active:scale-95 transition-transform"
           >
             <ShareIcon className="w-4 h-4" />
             <span>Сохранить PNG-карточку итогов</span>
@@ -3936,7 +3717,7 @@ export default function App() {
 
           <button
             onClick={() => setIsWorkoutSummaryOpen(false)}
-            className="w-full py-2.5 rounded-xl slate-well text-xs font-semibold text-slate-300 active:scale-95 transition-transform"
+            className="w-full py-2.5 rounded-xl slate-well text-xs font-semibold luma-muted active:scale-95 transition-transform"
           >
             Готово
           </button>

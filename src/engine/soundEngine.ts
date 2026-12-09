@@ -123,7 +123,7 @@ function createStudioRoomImpulse(ctx: AudioContext): AudioBuffer {
   return impulse;
 }
 
-function getBus(): AudioBus | null {
+function getBus(allowCreateWhenSuspended = false): AudioBus | null {
   try {
     const AudioCtx =
       window.AudioContext ||
@@ -188,8 +188,12 @@ function getBus(): AudioBus | null {
       };
     }
 
-    if (bus.ctx.state === 'suspended') {
-      void bus.ctx.resume();
+    // On iOS Safari, AudioContext stays 'suspended' or 'interrupted' until a user gesture.
+    // Never schedule oscillators while suspended — otherwise WebKit piles them at t=0
+    // and blasts all queued splash sounds simultaneously on the first tap.
+    if (bus.ctx.state !== 'running') {
+      void bus.ctx.resume().catch(() => {});
+      if (!allowCreateWhenSuspended) return null;
     }
     return bus;
   } catch {
@@ -200,12 +204,16 @@ function getBus(): AudioBus | null {
 export function initAudioUnlock(): void {
   if (unlockRegistered || typeof window === 'undefined') return;
   unlockRegistered = true;
+  let primed = false;
+
   const unlock = () => {
-    const b = getBus();
-    if (b && b.ctx.state === 'suspended') {
-      void b.ctx.resume();
+    const b = getBus(true);
+    if (!b) return;
+    if (b.ctx.state !== 'running') {
+      void b.ctx.resume().catch(() => {});
     }
-    if (b) {
+    if (!primed) {
+      primed = true;
       try {
         const silent = b.ctx.createBuffer(1, 1, 22050);
         const src = b.ctx.createBufferSource();
@@ -215,9 +223,18 @@ export function initAudioUnlock(): void {
       } catch {}
     }
   };
-  window.addEventListener('pointerdown', unlock, { passive: true, once: true });
-  window.addEventListener('touchstart', unlock, { passive: true, once: true });
-  window.addEventListener('keydown', unlock, { passive: true, once: true });
+
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && bus && bus.ctx.state !== 'running') {
+      void bus.ctx.resume().catch(() => {});
+    }
+  };
+
+  // Persistent passive listeners recover cleanly from iOS 'interrupted' state after calls/lock screen
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('touchstart', unlock, { passive: true });
+  window.addEventListener('keydown', unlock, { passive: true });
+  document.addEventListener('visibilitychange', onVisible);
 }
 
 function connectWithPan(b: AudioBus, node: AudioNode, pan = 0, wetSend = 0.2): void {

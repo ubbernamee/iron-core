@@ -4,7 +4,10 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installGlobalCrashHandlers } from './utils/crashLogger';
 
+import { initSavedThemeSync } from './hooks/useThemeSync';
+
 installGlobalCrashHandlers();
+initSavedThemeSync();
 import './index.css';
 import './styles/ios-optimizations.css';
 import './styles/theme-tokens.css';

@@ -212,16 +212,11 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
       {/* 1. Unified PR Planner & Forecast Card */}
       {(section === 'all' || section === 'predictor') && (
         <div className="slate-card rounded-[20px] p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[10px] font-mono uppercase tracking-widest ic-signal-text font-bold">
-                Прогноз и проходка
-              </div>
-              <h3 className="text-[15px] font-semibold luma-title mt-0.5">
-                План на рекорд и прогноз
-              </h3>
-            </div>
-            <span className="font-mono tabular text-[11px] font-semibold ic-signal-text">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-[15px] font-semibold tracking-[-0.02em] luma-title">
+              План на рекорд
+            </h3>
+            <span className="font-mono tabular text-[11px] luma-muted">
               +{plan.weeklyGainKg} кг/нед
             </span>
           </div>
@@ -266,7 +261,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
                     step="2.5"
                     value={targetKg || ''}
                     onChange={(e) => setTargetKg(parseFloat(e.target.value) || 0)}
-                    className="w-20 bg-black/25 border border-current/15 rounded-lg px-2 py-1 font-mono text-sm font-bold ic-signal-text focus:outline-none"
+                    className="w-20 bg-transparent border border-[var(--ic-card-border)] rounded-lg px-2 py-1 ic-metric-display text-[18px] font-semibold luma-title focus:outline-none"
                   />
                   <span className="font-mono text-xs luma-muted">кг</span>
                 </div>
@@ -300,7 +295,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
           {/* 3-Attempt Meet Progression with Plate Breakdown */}
           <div className="space-y-1.5">
             <div className="text-[10px] font-mono uppercase tracking-wider luma-muted">
-              Раскладка 3 попыток проходки:
+              3 попытки
             </div>
             {plan.attempts.map((att, idx) => {
               const { plates } = calculatePlatesPerSide(att.kg, barbellKg);
@@ -335,7 +330,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-[14px] font-semibold luma-title">Нагрузка и Deload</h3>
-              <div className="text-[11px] luma-muted mt-0.5">Недельный тоннаж за 8 недель</div>
+              <div className="text-[11px] luma-muted mt-0.5">8 недель</div>
             </div>
             <span
               className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-bold ${
@@ -378,7 +373,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
             })}
           </div>
 
-          <div className="text-[11px] luma-muted leading-relaxed pt-1 border-t border-current/10">
+          <div className="text-[11px] luma-muted leading-relaxed pt-1 border-t border-[var(--ic-card-border)]">
             {weeklyData.status.hint}
           </div>
         </div>

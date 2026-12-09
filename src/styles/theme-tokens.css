@@ -14,7 +14,7 @@
   --ic-canvas: #0f1115;
   --ic-surface: #0f1115;
   --ic-bg-gradient:
-    radial-gradient(85% 36% at 50% -8%, rgba(255, 255, 255, 0.055) 0%, transparent 72%);
+    radial-gradient(80% 30% at 50% -10%, rgba(255, 255, 255, 0.032) 0%, transparent 68%);
 
   --ic-card-bg: #181b21;
   --ic-card-solid: #181b21;
@@ -46,6 +46,7 @@
   --accent-rgb: 255, 255, 255;
   --accent-hex: #ffffff;
   --ic-accent: #ffffff;
+  --ic-accent-rgb: 255, 255, 255;
   --ic-accent-fg: #0f1115;
   --ic-accent-soft: rgba(255, 255, 255, 0.12);
   --ic-accent-border: rgba(255, 255, 255, 0.24);
@@ -59,7 +60,7 @@
 [data-theme="ios-dark"] {
   --ic-canvas: #000000;
   --ic-surface: #000000;
-  --ic-bg-gradient: radial-gradient(75% 28% at 50% -10%, rgba(255, 90, 31, 0.08) 0%, transparent 70%);
+  --ic-bg-gradient: none;
   --ic-card-bg: #0c0d10;
   --ic-card-solid: #0c0d10;
   --ic-card-border: rgba(255, 255, 255, 0.09);
@@ -75,7 +76,7 @@
 [data-theme="titanium"] {
   --ic-canvas: #0d0f13;
   --ic-surface: #0d0f13;
-  --ic-bg-gradient: radial-gradient(90% 42% at 50% -10%, rgba(186, 200, 220, 0.11) 0%, transparent 72%);
+  --ic-bg-gradient: radial-gradient(80% 34% at 50% -12%, rgba(203, 213, 225, 0.055) 0%, transparent 68%);
   --ic-card-bg: #161920;
   --ic-card-solid: #161920;
   --ic-card-border: rgba(210, 224, 244, 0.11);
@@ -125,6 +126,7 @@
   --accent-rgb: 17, 18, 20;
   --accent-hex: #111214;
   --ic-accent: #111214;
+  --ic-accent-rgb: 17, 18, 20;
   --ic-accent-fg: #ffffff;
   --ic-accent-soft: rgba(17, 18, 20, 0.075);
   --ic-accent-border: rgba(17, 18, 20, 0.2);
@@ -167,7 +169,7 @@ body {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  opacity: 0.024;
+  opacity: 0.018;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-repeat: repeat;
   background-size: 140px 140px;
@@ -332,25 +334,36 @@ body {
 /* ================= 2. ELEVATED CARDS & WELLS ================= */
 .ic-app-shell .slate-card {
   position: relative;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0) 42%),
-    var(--ic-card-bg) !important;
+  background: var(--ic-card-bg) !important;
   border: 1px solid var(--ic-card-border) !important;
-  border-top-color: rgba(255, 255, 255, 0.13) !important;
+  border-top-color: rgba(255, 255, 255, 0.11) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.085),
-    0 10px 28px rgba(0, 0, 0, 0.3) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.065),
+    0 2px 12px rgba(0, 0, 0, 0.22) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-radius: 20px !important;
+  border-radius: 18px !important;
 }
 
 [data-theme="luma-light"] .ic-app-shell .slate-card {
   background: var(--ic-card-bg) !important;
-  border-top-color: rgba(0, 0, 0, 0.06) !important;
+  border: 1px solid rgba(17, 18, 20, 0.085) !important;
+  border-top-color: rgba(17, 18, 20, 0.085) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 2px 12px rgba(0, 0, 0, 0.045) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 4px rgba(17, 18, 20, 0.04) !important;
+}
+
+/* Open-canvas architectural helpers (hierarchy without uniform boxes) */
+.ic-hairline-divider {
+  border-color: var(--ic-card-border);
+}
+
+.ic-metric-display {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
 }
 
 .ic-app-shell .slate-card-active {
@@ -1168,6 +1181,7 @@ body {
 .ic-island-spring {
   transition:
     width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
     max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
     border-radius 0.36s cubic-bezier(0.22, 1, 0.36, 1),
     padding 0.32s cubic-bezier(0.22, 1, 0.36, 1),
@@ -2186,7 +2200,7 @@ body {
   width: 2.5px;
   border-radius: 9999px;
   background: var(--ic-accent, #c8f550);
-  box-shadow: 0 0 10px rgba(200, 245, 80, 0.45);
+  box-shadow: none;
 }
 
 .ic-app-shell .slate-card {
@@ -2308,17 +2322,74 @@ body {
 /* Smooth GPU-only stage reveal behind parting shutters */
 @keyframes icStageRevealSmooth {
   0% {
-    transform: scale(0.988);
-    opacity: 0.92;
+    transform: scale(0.965) translate3d(0, 10px, 0);
+    opacity: 0.88;
   }
   100% {
-    transform: scale(1);
+    transform: scale(1) translate3d(0, 0, 0);
     opacity: 1;
   }
 }
 
 .ic-stage-reveal {
-  animation: icStageRevealSmooth 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: icStageRevealSmooth 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Dynamic Island delicate 3-2-1 countdown pulse */
+@keyframes icIslandFinalPulse {
+  0%, 100% {
+    transform: scale(1);
+    border-color: rgba(245, 158, 11, 0.42);
+  }
+  50% {
+    transform: scale(1.022);
+    border-color: rgba(245, 158, 11, 0.82);
+  }
+}
+
+.ic-island-final-pulse {
+  animation: icIslandFinalPulse 0.95s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Architectural 1px Hairline Skeleton (replaces generic animate-pulse blocks) */
+.ic-arch-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--ic-card-border);
+  background: var(--ic-card-bg);
+}
+
+.ic-arch-skeleton::before {
+  content: "";
+  position: absolute;
+  inset: 18px;
+  border: 1px dashed var(--ic-card-border);
+  border-radius: 12px;
+  opacity: 0.7;
+}
+
+.ic-arch-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.055) 50%,
+    transparent 65%
+  );
+  animation: icSkeletonShimmer 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+[data-theme="luma-light"] .ic-arch-skeleton::after {
+  background: linear-gradient(
+    112deg,
+    transparent 35%,
+    rgba(17, 18, 20, 0.045) 50%,
+    transparent 65%
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -123,41 +123,41 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
 
             {calcSubTab === 'strength' ? (
               <div key="strength" className="space-y-4 ic-tab-from-left">
-                <div className="slate-card rounded-[20px] p-5">
-                  <h2 className="text-sm font-semibold text-slate-50">Твои 1ПМ: Жим, Присед, Становая</h2>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Любое изменение мгновенно пересчитывает веса во всех программах.
-                  </p>
+                <div className="slate-card rounded-[18px] p-5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="text-[15px] font-semibold tracking-[-0.02em] luma-title">База 1ПМ</h2>
+                    <span className="text-[11px] luma-muted">Автопересчёт программ</span>
+                  </div>
                   <div className="mt-4 space-y-3">
                     {exercises.map((ex) => (
                       <div key={ex.id} className="p-3.5 rounded-2xl slate-well">
                         <div className="flex items-center justify-between gap-2">
                           <div>
-                            <div className="text-sm font-medium text-slate-50">{ex.name}</div>
-                            <div className="text-[11px] font-mono text-slate-400">
+                            <div className="text-sm font-medium luma-title">{ex.name}</div>
+                            <div className="text-[11px] font-mono luma-muted">
                               Гриф {ex.barbellWeight} кг · Шаг 2.5 кг
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
                             <button
                               onClick={() => handleUpdate1RM(ex.id, ex.oneRepMax - 2.5)}
-                              className="w-9 h-9 rounded-xl bg-slate-900 font-mono text-xs text-slate-200 active:scale-90 transition-transform"
+                              className="w-9 h-9 rounded-xl luma-surface-tile font-mono text-xs luma-title active:scale-90 transition-transform"
                             >
                               -2.5
                             </button>
-                            <div className="flex items-baseline bg-slate-950/90 border border-slate-400/15 rounded-xl px-3 py-1.5">
+                            <div className="flex items-baseline slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-1.5">
                               <input
                                 type="number"
                                 step="2.5"
                                 value={ex.oneRepMax || ''}
                                 onChange={(e) => handleUpdate1RM(ex.id, e.target.value)}
-                                className="w-16 text-center bg-transparent font-mono tabular text-base font-bold text-violet-300 focus:outline-none"
+                                className="w-16 text-center bg-transparent ic-metric-display text-[18px] font-semibold luma-title focus:outline-none"
                               />
-                              <span className="text-xs text-slate-400 font-mono">кг</span>
+                              <span className="text-xs luma-muted font-mono">кг</span>
                             </div>
                             <button
                               onClick={() => handleUpdate1RM(ex.id, ex.oneRepMax + 2.5)}
-                              className="w-9 h-9 rounded-xl bg-slate-900 font-mono text-xs text-slate-200 active:scale-90 transition-transform"
+                              className="w-9 h-9 rounded-xl luma-surface-tile font-mono text-xs luma-title active:scale-90 transition-transform"
                             >
                               +2.5
                             </button>
@@ -168,16 +168,17 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-400/10">
-                    <div className="p-3.5 rounded-2xl slate-well">
-                      <div className="text-[10px] uppercase text-slate-400">Сумма троеборья (SBD)</div>
-                      <div className="font-mono tabular text-xl font-bold text-slate-50 mt-1">
-                        <AnimatedNumber value={sbdTotal} /> кг
+                  <div className="grid grid-cols-2 divide-x divide-[var(--ic-card-border)] mt-5 pt-4 border-t border-[var(--ic-card-border)]">
+                    <div className="pr-4">
+                      <div className="text-[10.5px] luma-muted">Сумма SBD</div>
+                      <div className="ic-metric-display text-[26px] font-semibold luma-title mt-1.5">
+                        <AnimatedNumber value={sbdTotal} />
+                        <span className="font-sans text-xs font-normal luma-muted ml-1">кг</span>
                       </div>
                     </div>
-                    <div className="p-3.5 rounded-2xl slate-well">
-                      <div className="text-[10px] uppercase text-slate-400">Коэффициент DOTS</div>
-                      <div className="font-mono tabular text-xl font-bold text-violet-300 mt-1">
+                    <div className="pl-4">
+                      <div className="text-[10.5px] luma-muted">DOTS</div>
+                      <div className="ic-metric-display text-[26px] font-semibold luma-title mt-1.5">
                         <AnimatedNumber value={dotsScore} decimals={1} />
                       </div>
                     </div>
@@ -185,15 +186,15 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                 </div>
 
                 <div className="slate-card rounded-[20px] p-5">
-                  <h3 className="text-sm font-semibold text-slate-50">Калькулятор e1RM (Эпли / Бжицки)</h3>
+                  <h3 className="text-[15px] font-semibold tracking-[-0.02em] luma-title">Расчёт 1ПМ</h3>
                   <div className="mt-3">
                     <select
                       value={calcExId}
                       onChange={(e) => setCalcExId(e.target.value as ExerciseId)}
-                      className="w-full slate-well rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-none"
+                      className="w-full slate-well rounded-xl px-3 py-2.5 text-xs luma-title focus:outline-none"
                     >
                       {exercises.map((ex) => (
-                        <option key={ex.id} value={ex.id} className="bg-slate-950">
+                        <option key={ex.id} value={ex.id} className="bg-[var(--ic-surface)] luma-title">
                           {ex.name}
                         </option>
                       ))}
@@ -238,7 +239,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                           </span>
                         )}
                       </div>
-                      <div className={`font-mono tabular text-2xl font-bold mt-0.5 ${isCalcPR ? 'text-[#c8f550]' : 'luma-title'}`}>
+                      <div className={`ic-metric-display text-[30px] font-semibold mt-1 ${isCalcPR ? 'ic-signal-text' : 'luma-title'}`}>
                         <AnimatedNumber value={liveCalcE1RM} decimals={1} />{' '}
                         <span className="font-sans text-xs font-normal luma-muted">кг</span>
                       </div>

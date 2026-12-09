@@ -149,7 +149,7 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-[10px] luma-muted pt-1 border-t border-current/10">
+        <div className="flex items-center justify-between text-[10px] luma-muted pt-1 border-t border-[var(--ic-card-border)]">
           <span>
             Тоннаж в истории:{' '}
             <strong className="font-mono tabular luma-title">
@@ -177,7 +177,7 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
               <div className="text-[10.5px] luma-muted">
                 {latest
                   ? `Обновлено ${Number.isNaN(new Date(latest.date).getTime()) ? latest.date : new Date(latest.date).toLocaleDateString('ru-RU')}`
-                  : 'Объёмы в см · добавь первый замер'}
+                  : 'Объёмы в см'}
               </div>
             </div>
             <button
@@ -193,7 +193,7 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
           </div>
 
           {latest && (
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1 border-t border-current/10">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1 border-t border-[var(--ic-card-border)]">
               {MEASUREMENT_FIELDS.map(({ key, label }) => {
                 const val = latest[key];
                 if (!val) return null;

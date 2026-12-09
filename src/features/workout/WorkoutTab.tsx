@@ -473,7 +473,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   <span className="text-xs font-bold text-emerald-300">Добавить в свободную тренировку</span>
                   <button
                     onClick={() => setIsFreestyleBuilderOpen(false)}
-                    className="text-[11px] text-slate-400 hover:text-slate-200"
+                    className="text-[11px] luma-muted hover:luma-title"
                   >
                     Готово
                   </button>
@@ -486,39 +486,39 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     value={fsName}
                     onChange={(e) => setFsName(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleAddFreestyleExercise()}
-                    className="w-full slate-well rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
+                    className="w-full slate-well rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
                   />
                   <div className="grid grid-cols-3 gap-2">
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
-                      <span className="text-[10px] text-slate-400 block">Вес (кг)</span>
+                      <span className="text-[10px] luma-muted block">Вес (кг)</span>
                       <input
                         type="number"
                         step="2.5"
                         placeholder="0"
                         value={fsWeight}
                         onChange={(e) => setFsWeight(e.target.value)}
-                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                        className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
                       />
                     </div>
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
-                      <span className="text-[10px] text-slate-400 block">Повторы</span>
+                      <span className="text-[10px] luma-muted block">Повторы</span>
                       <input
                         type="number"
                         min="1"
                         value={fsReps}
                         onChange={(e) => setFsReps(parseInt(e.target.value, 10) || 1)}
-                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                        className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
                       />
                     </div>
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
-                      <span className="text-[10px] text-slate-400 block">Подходы</span>
+                      <span className="text-[10px] luma-muted block">Подходы</span>
                       <input
                         type="number"
                         min="1"
                         max="12"
                         value={fsSets}
                         onChange={(e) => setFsSets(parseInt(e.target.value, 10) || 1)}
-                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                        className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
                       />
                     </div>
                   </div>
@@ -532,7 +532,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                 </div>
 
                 <div className="pt-2 border-t border-slate-400/10">
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">
+                  <div className="text-[10px] uppercase tracking-wider luma-muted mb-1.5">
                     Быстро в 1 тап:
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -540,7 +540,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       <button
                         key={exTitle}
                         onClick={() => handleAddFreestyleExercise(exTitle)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-400/10 text-[11px] text-slate-200 active:scale-95"
+                        className="px-2.5 py-1 rounded-lg luma-surface-tile border border-[var(--ic-card-border)] text-[11px] luma-title active:scale-95"
                       >
                         + {exTitle}
                       </button>
@@ -552,7 +552,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   <button
                     disabled={freestyleItems.length === 0}
                     onClick={handleSaveFreestyleAsProgram}
-                    className="py-2 rounded-xl bg-sky-400/15 border border-sky-400/30 text-sky-200 text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95"
+                    className="py-2 rounded-xl ic-mono-btn text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95"
                   >
                     <SaveIcon className="w-3.5 h-3.5" />
                     <span>В программы</span>
@@ -572,7 +572,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                         },
                       });
                     }}
-                    className="py-2 rounded-xl bg-slate-900 text-slate-400 hover:text-rose-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95"
+                    className="py-2 rounded-xl luma-surface-tile luma-muted hover:text-rose-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95"
                   >
                     <TrashIcon className="w-3.5 h-3.5" />
                     <span>Очистить</span>
@@ -583,7 +583,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
 
             {/* ================= LUMA-STYLE CLEAN SESSION HEADER ================= */}
             <section
-              className="animate-cascade pt-1 space-y-4"
+              className="animate-cascade pt-1 pb-3 space-y-4 border-b ic-hairline-divider"
               style={{ animationDelay: '20ms' }}
               onTouchStart={handleWorkoutTouchStart}
               onTouchEnd={handleWorkoutTouchEnd}
@@ -601,7 +601,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   </span>
                 </div>
 
-                <h2 ref={heroTitleRef} className="luma-title text-[24px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-tight">
+                <h2 ref={heroTitleRef} className="luma-title text-[26px] sm:text-[29px] font-semibold tracking-[-0.035em] leading-[1.12]">
                   {heroTitle}
                 </h2>
 
@@ -647,7 +647,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             }}
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums transition-all active:scale-90 ${
                               active
-                                ? 'luma-primary-btn font-bold'
+                                ? 'ic-mono-pill-active luma-title font-semibold'
                                 : 'luma-muted hover:opacity-100'
                             }`}
                           >
@@ -856,11 +856,11 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                 <div className="space-y-3">
                   {computedDayItems.length === 0 && (
                     <div className="py-10 px-6 text-center flex flex-col items-center">
-                      <div className="w-11 h-11 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-3">
+                      <div className="w-11 h-11 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center luma-muted mb-3">
                         <DumbbellIcon className="w-5 h-5" />
                       </div>
-                      <div className="text-sm font-semibold text-slate-100">Тренировка пока пуста</div>
-                      <p className="text-xs text-slate-400 mt-1 max-w-[240px]">
+                      <div className="text-sm font-semibold luma-title">Тренировка пока пуста</div>
+                      <p className="text-xs luma-muted mt-1 max-w-[240px]">
                         Добавь первое упражнение, чтобы начать считать подходы и тоннаж.
                       </p>
                       {isFreestyleMode && (
@@ -909,11 +909,11 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             <span className="w-5 h-5 rounded-full bg-emerald-400/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
                               <CheckIcon className="w-3 h-3" />
                             </span>
-                            <span className="text-xs font-medium text-slate-400 line-through truncate">
+                            <span className="text-xs font-medium luma-muted line-through truncate">
                               {idx + 1}. {item.name}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] text-slate-500">
+                          <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] luma-title0">
                             <span>
                               {totalItemSets} подх.{itemTonnage > 0 ? ` · ${itemTonnage} кг` : ''}
                             </span>
@@ -949,7 +949,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                     name: e.target.value,
                                   })
                                 }
-                                className="w-full slate-well rounded-xl px-2.5 py-1.5 text-sm font-semibold text-sky-200 focus:outline-none"
+                                className="w-full slate-well rounded-xl px-2.5 py-1.5 text-sm font-semibold luma-title focus:outline-none"
                               />
                             ) : (
                               <div className="flex items-baseline gap-2 flex-wrap">
@@ -1112,7 +1112,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
 
                         {/* Compact ••• Overflow Menu (All secondary actions tucked cleanly away) */}
                         {isMenuOpen && !isEditingThis && (
-                          <div className="mt-2.5 p-1.5 rounded-2xl slate-well border border-current/10 flex items-center flex-wrap gap-1.5 animate-cascade">
+                          <div className="mt-2.5 p-1.5 rounded-2xl slate-well border border-[var(--ic-card-border)] flex items-center flex-wrap gap-1.5 animate-cascade">
                             <button
                               type="button"
                               onClick={() => {
@@ -1281,10 +1281,10 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
 
                               {/* Surgical Native iOS Set Table (Zero Empty Canyon) */}
                               <div className="space-y-1.5">
-                                <div className="grid grid-cols-[24px_1fr_1fr_38px] items-center gap-2 px-1 pb-0.5 text-[11px] font-medium luma-muted opacity-80">
+                                <div className="grid grid-cols-[26px_minmax(0,1.18fr)_minmax(0,0.82fr)_40px] items-center gap-2 px-1 pb-1 border-b ic-hairline-divider text-[10.5px] font-mono uppercase tracking-[0.06em] luma-muted opacity-75">
                                   <span className="text-center">#</span>
                                   <span className="text-center">Вес</span>
-                                  <span className="text-center">Повторы</span>
+                                  <span className="text-center">Повт</span>
                                   <span className="text-center"></span>
                                 </div>
 
@@ -1312,7 +1312,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                           setEditingItemIdx(idx);
                                         }
                                       }}
-                                      className={`native-set-row relative grid grid-cols-[24px_1fr_1fr_38px] items-center gap-2 px-1 py-1 rounded-xl transition-colors ${
+                                      className={`native-set-row relative grid grid-cols-[26px_minmax(0,1.18fr)_minmax(0,0.82fr)_40px] items-center gap-2 px-1 py-1 rounded-xl transition-colors ${
                                         done
                                           ? 'native-set-row-done'
                                           : isNextFocus
@@ -1329,7 +1329,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                           tag === 'warmup'
                                             ? 'bg-amber-400/15 text-amber-400 font-bold'
                                             : tag === 'drop'
-                                            ? 'bg-sky-400/15 text-sky-400 font-bold'
+                                            ? 'ic-mono-pill-active ic-signal-text font-bold'
                                             : tag === 'failure'
                                             ? 'bg-rose-400/15 text-rose-400 font-bold'
                                             : done
@@ -1366,7 +1366,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                             });
                                             setIsBarbellSheetOpen(true);
                                           }}
-                                          className="native-cell-pill ic-tactile h-9 px-3 rounded-[10px] flex items-center justify-center gap-1 font-mono tabular text-[14px] font-semibold luma-title transition-all"
+                                          className="native-cell-pill ic-tactile h-9 px-3 rounded-[10px] flex items-center justify-center gap-1 ic-metric-display text-[15px] font-semibold luma-title transition-all"
                                           title="Открыть раскладку блинов и 3D"
                                         >
                                           <AnimatedNumber value={b.weightKg} />
@@ -1379,7 +1379,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                       )}
 
                                       {/* Tactile Reps Cell */}
-                                      <div className="native-cell-pill h-9 px-3 rounded-[10px] flex items-center justify-center font-mono tabular text-[14px] font-semibold luma-title">
+                                      <div className="native-cell-pill h-9 px-3 rounded-[10px] flex items-center justify-center ic-metric-display text-[15px] font-semibold luma-title">
                                         {b.reps}
                                       </div>
 
@@ -1429,10 +1429,10 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       {isAddingExtraEx ? (
                         <div className="p-3 rounded-2xl slate-well space-y-2.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-sky-300">+ Упражнение на сегодня</span>
+                            <span className="text-xs font-bold ic-signal-text">+ Упражнение на сегодня</span>
                             <button
                               onClick={() => setIsAddingExtraEx(false)}
-                              className="text-[11px] text-slate-400"
+                              className="text-[11px] luma-muted"
                             >
                               Отмена
                             </button>
@@ -1442,45 +1442,45 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             placeholder="Напр. Разгибания на трицепс"
                             value={extraExName}
                             onChange={(e) => setExtraExName(e.target.value)}
-                            className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
+                            className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
                           />
                           <div className="grid grid-cols-3 gap-2">
-                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
-                              <span className="text-[10px] text-slate-400 block">Вес (кг)</span>
+                            <div className="slate-well rounded-xl px-2.5 py-1.5">
+                              <span className="text-[10px] luma-muted block">Вес (кг)</span>
                               <input
                                 type="number"
                                 step="2.5"
                                 placeholder="0"
                                 value={extraExWeight}
                                 onChange={(e) => setExtraExWeight(e.target.value)}
-                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
                               />
                             </div>
-                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
-                              <span className="text-[10px] text-slate-400 block">Повторы</span>
+                            <div className="slate-well rounded-xl px-2.5 py-1.5">
+                              <span className="text-[10px] luma-muted block">Повторы</span>
                               <input
                                 type="number"
                                 min="1"
                                 value={extraExReps}
                                 onChange={(e) => setExtraExReps(parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
                               />
                             </div>
-                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
-                              <span className="text-[10px] text-slate-400 block">Подходы</span>
+                            <div className="slate-well rounded-xl px-2.5 py-1.5">
+                              <span className="text-[10px] luma-muted block">Подходы</span>
                               <input
                                 type="number"
                                 min="1"
                                 max="12"
                                 value={extraExSets}
                                 onChange={(e) => setExtraExSets(parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
                               />
                             </div>
                           </div>
                           <button
                             onClick={handleAddExtraExerciseToday}
-                            className="w-full py-2.5 rounded-xl bg-sky-400 text-slate-950 text-xs font-extrabold active:scale-95"
+                            className="w-full py-2.5 rounded-xl luma-primary-btn text-xs font-extrabold active:scale-95"
                           >
                             Добавить в сегодняшний день
                           </button>
@@ -1491,7 +1491,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                             setIsAddingExtraEx(true);
                           }}
-                          className="w-full py-2.5 rounded-xl border border-dashed border-slate-400/20 hover:border-sky-400/40 text-xs font-semibold text-slate-400 hover:text-sky-300 flex items-center justify-center gap-1.5 transition-colors active:scale-95"
+                          className="w-full py-2.5 rounded-xl border border-dashed border-[var(--ic-card-active-border)] hover:border-[var(--ic-card-active-border)] text-xs font-semibold luma-muted hover:ic-signal-text flex items-center justify-center gap-1.5 transition-colors active:scale-95"
                         >
                           <PlusIcon className="w-3.5 h-3.5" />
                           <span>Добавить упражнение на сегодня</span>
@@ -1501,7 +1501,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   )}
                 </div>
                 {/* Morning Check-In & 1-Tap Lighten Day Strip */}
-                <div className="pt-2 border-t border-current/10">
+                <div className="pt-2 border-t border-[var(--ic-card-border)]">
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"

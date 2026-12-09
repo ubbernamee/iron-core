@@ -104,7 +104,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         backgroundColor: `rgba(2, 4, 9, ${backdropOpacity})`,
         transition: isDragging ? 'none' : 'background-color 0.32s var(--spring-ios)',
       }}
-      className="fixed inset-0 backdrop-blur-md z-[80] flex items-end sm:items-center justify-center"
+      className="fixed inset-0 backdrop-blur-md z-[80] flex items-end sm:items-center justify-center touch-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -115,7 +115,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           borderTop: '1px solid var(--ic-sheet-border)',
           boxShadow: 'var(--ic-sheet-shadow)',
         }}
-        className="w-full max-w-lg rounded-t-[20px] sm:rounded-[18px] max-h-[88dvh] flex flex-col will-change-transform"
+        className="w-full max-w-lg rounded-t-[24px] sm:rounded-[20px] max-h-[88dvh] flex flex-col will-change-transform"
       >
         {/* Drag Handle & Header */}
         <div
@@ -132,7 +132,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           onPointerUp={(e) => {
             if (e.pointerType === 'mouse') endDrag();
           }}
-          className="pt-2.5 pb-3.5 px-5 cursor-grab active:cursor-grabbing select-none shrink-0 touch-none border-b border-current/10"
+          className="pt-2.5 pb-3.5 px-5 cursor-grab active:cursor-grabbing select-none shrink-0 touch-none border-b border-[var(--ic-card-border)]"
         >
           <div className="w-9 h-1 rounded-full bg-current opacity-20 mx-auto mb-3" />
           <div className="flex items-center justify-between gap-3">
@@ -164,7 +164,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         {/* Scrollable Content */}
         <div
           style={{ WebkitOverflowScrolling: 'touch', opacity: contentOpacity, transition: isDragging ? 'none' : 'opacity 0.28s ease' }}
-          className="ios-scroll-container px-5 pt-3 pb-[max(1.75rem,calc(1.25rem+env(safe-area-inset-bottom)))] flex-1"
+          className="ios-scroll-container touch-pan-y px-5 pt-3 pb-[max(1.75rem,calc(1.25rem+env(safe-area-inset-bottom)))] flex-1"
         >
           {children}
         </div>

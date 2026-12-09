@@ -298,7 +298,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
             {/* Monthly Goals */}
             <div className="ic-grouped-section p-3.5 space-y-3">
               {/* Weekly Duel Card */}
-              <div className="pb-3 mb-2 border-b border-current/10 space-y-2.5">
+              <div className="pb-3 mb-2 border-b border-[var(--ic-card-border)] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-semibold luma-title">Недельная дуэль</div>

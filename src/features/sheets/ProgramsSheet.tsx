@@ -276,7 +276,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                   </button>
                 </div>
             <div>
-              <div className="text-[11px] text-slate-400 mb-1.5">Быстрые шаблоны (нажми для примера):</div>
+              <div className="text-[11px] luma-muted mb-1.5">Быстрые шаблоны (нажми для примера):</div>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_PROGRAM_PRESETS.map((pr, idx) => (
                   <button
@@ -288,7 +288,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                       setNewProgRawText(pr.text);
                       setPdfImportStatus('');
                     }}
-                    className="px-2.5 py-1.5 rounded-lg slate-well hover:bg-slate-900 text-[11px] luma-title font-medium active:scale-95"
+                    className="px-2.5 py-1.5 rounded-lg slate-well hover:opacity-90 text-[11px] luma-title font-medium active:scale-95"
                   >
                     {pr.label}
                   </button>
@@ -298,17 +298,17 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
 
             <div className="grid grid-cols-3 gap-2">
               <div className="col-span-2">
-                <label className="text-[11px] text-slate-400 block mb-1">Название программы:</label>
+                <label className="text-[11px] luma-muted block mb-1">Название программы:</label>
                 <input
                   type="text"
                   placeholder="Напр. Русский цикл 6 нед"
                   value={newProgTitle}
                   onChange={(e) => setNewProgTitle(e.target.value)}
-                  className="w-full slate-well rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
+                  className="w-full slate-well rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Бейдж:</label>
+                <label className="text-[11px] luma-muted block mb-1">Бейдж:</label>
                 <input
                   type="text"
                   maxLength={6}
@@ -322,7 +322,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
 
             <div
               onClick={() => pdfFileInputRef.current?.click()}
-              className="slate-well rounded-xl p-3 text-center cursor-pointer hover:bg-slate-900/80 transition-colors"
+              className="slate-well rounded-xl p-3 text-center cursor-pointer hover:opacity-90 transition-colors"
             >
               <input
                 ref={pdfFileInputRef}
@@ -332,14 +332,14 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                 onChange={(e) => void handlePdfProgramUpload(e.target.files?.[0])}
               />
               <div className="flex items-center justify-center gap-3">
-                <span className="text-xs font-medium text-slate-100 inline-flex items-center gap-1.5"><FileTextIcon className="w-3.5 h-3.5 luma-title" /><span>Загрузить PDF</span></span>
+                <span className="text-xs font-medium luma-title inline-flex items-center gap-1.5"><FileTextIcon className="w-3.5 h-3.5 luma-title" /><span>Загрузить PDF</span></span>
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     progPhotoInputRef.current?.click();
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-sky-400/20 border border-sky-400/35 text-sky-200 text-[11px] font-bold"
+                  className="px-2.5 py-1 rounded-lg ic-mono-btn text-[11px] font-bold"
                 >
                   <span className="inline-flex items-center gap-1"><CameraIcon className="w-3.5 h-3.5" /><span>С фото</span></span>
                 </button>
@@ -351,7 +351,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                   onChange={(e) => void handleProgramPhotoUpload(e.target.files?.[0])}
                 />
               </div>
-              <div className="text-[10px] text-slate-400 mt-0.5">
+              <div className="text-[10px] luma-muted mt-0.5">
                 Или вставь текст в любом формате: «Жим 5х5 @ 80%» или «Жим 75х3х5»
               </div>
               {pdfImportStatus && <div className="mt-1.5 text-[11px] font-mono luma-title">{pdfImportStatus}</div>}
@@ -369,18 +369,18 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
 Подтягивания 4х10
 Ср
 Становая тяга 4х4 @ 82.5%`}
-                className="w-full slate-well rounded-xl p-3 text-xs text-slate-100 leading-relaxed focus:outline-none"
+                className="w-full slate-well rounded-xl p-3 text-xs luma-title leading-relaxed focus:outline-none"
               />
             </div>
 
             <div className="p-3 rounded-xl slate-well flex items-center justify-between">
-              <span className="text-[11px] text-slate-400">Распознано парсером:</span>
+              <span className="text-[11px] luma-muted">Распознано парсером:</span>
               {parsedNewStats.wCount > 0 ? (
                 <span className="text-xs font-semibold luma-title">
                   {parsedNewStats.wCount} нед · {parsedNewStats.dCount} дн · {parsedNewStats.exCount} упр
                 </span>
               ) : (
-                <span className="text-xs text-slate-500">Жду текст программы...</span>
+                <span className="text-xs luma-title0">Жду текст программы...</span>
               )}
             </div>
 

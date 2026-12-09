@@ -69,12 +69,15 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
     }
     prevRunningRef.current = timerRunning;
   }, [timerRunning, timerSec]);
+
   const progressPct =
     timerRunning && timerTotal > 0
-      ? Math.max(0, (timerSec / timerTotal) * 100)
+      ? Math.max(0, Math.min(100, (timerSec / timerTotal) * 100))
       : totalCount > 0
       ? (completedCount / totalCount) * 100
       : 0;
+
+  const isFinalThree = timerRunning && timerSec > 0 && timerSec <= 3;
   const isPreStart = timerRunning && timerSec > 0 && timerSec <= 5;
   const isUrgent = timerRunning && timerSec > 0 && timerSec <= 10;
   const radius = 9;
@@ -88,16 +91,40 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
           NativeiOSBridge.haptic('light', hapticsEnabled);
           setExpanded((v) => !v);
         }}
-        className={`pointer-events-auto island-pill ic-island-spring cursor-pointer select-none overflow-hidden ${
+        className={`relative pointer-events-auto island-pill ic-island-spring cursor-pointer select-none overflow-hidden ${
           isUrgent ? 'island-urgent' : ''
-        } ${timerFinishedPulse ? 'ic-island-done-pulse' : ''} ${
-          !expanded && toastMessage ? 'ic-island-toast px-4 py-2 rounded-full max-w-[92vw]' :
-          expanded ? 'w-full max-w-md rounded-[20px] p-4' : 'rounded-full px-3.5 py-2 max-w-[92vw]'
+        } ${isFinalThree ? 'ic-island-final-pulse' : ''} ${
+          timerFinishedPulse ? 'ic-island-done-pulse' : ''
+        } ${
+          !expanded && toastMessage
+            ? 'ic-island-toast px-4 py-2 rounded-full max-w-[92vw]'
+            : expanded
+            ? 'w-full max-w-md rounded-[22px] p-4'
+            : timerRunning
+            ? 'rounded-full px-4 py-2 min-w-[232px] max-w-[92vw]'
+            : 'rounded-full px-3.5 py-2 min-w-[196px] max-w-[92vw]'
         }`}
       >
+        {/* Precision perimeter progress hairline on compact capsule while resting */}
+        {!expanded && timerRunning && !toastMessage && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-4 bottom-0 h-[1.5px] rounded-full overflow-hidden bg-[var(--ic-card-border)]"
+          >
+            <div
+              style={{
+                transform: `scaleX(${Math.max(0.02, progressPct / 100)})`,
+                transformOrigin: 'left center',
+                backgroundColor: isFinalThree ? '#F59E0B' : 'var(--ic-accent)',
+              }}
+              className="w-full h-full transition-transform duration-500 ease-linear"
+            />
+          </div>
+        )}
+
         {!expanded && toastMessage ? (
           <div key={toastMessage} className="ic-island-toast-in flex items-center gap-2 min-w-0">
-            <span className="w-4 h-4 rounded-full bg-[#c8f550] text-[#0b0d11] flex items-center justify-center shrink-0">
+            <span className="w-4 h-4 rounded-full luma-primary-btn flex items-center justify-center shrink-0">
               <CheckIcon className="w-2.5 h-2.5" />
             </span>
             <span className="text-xs font-medium luma-title truncate max-w-[74vw]">
@@ -107,16 +134,29 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
         ) : !expanded ? (
           <div className="ic-island-compact-in flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className={`relative w-5 h-5 flex items-center justify-center shrink-0 ${timerRunning ? 'ic-timer-breathe' : ''}`}>
+              <div
+                className={`relative w-5 h-5 flex items-center justify-center shrink-0 ${
+                  timerRunning ? 'ic-timer-breathe' : ''
+                }`}
+              >
                 <svg className="w-5 h-5 -rotate-90" viewBox="0 0 24 24">
-                  <circle cx="12" cy="12" r={radius} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="2.5" />
                   <circle
                     cx="12"
                     cy="12"
                     r={radius}
                     fill="none"
-                    stroke={isPreStart ? '#F59E0B' : timerRunning ? '#4ADE80' : '#C8F550'}
-                    strokeWidth="2.5"
+                    stroke="currentColor"
+                    strokeOpacity="0.14"
+                    strokeWidth="2.2"
+                  />
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r={radius}
+                    fill="none"
+                    stroke={isPreStart ? '#F59E0B' : timerRunning ? 'var(--ic-accent)' : 'var(--ic-ink)'}
+                    strokeOpacity={timerRunning ? 1 : 0.72}
+                    strokeWidth="2.2"
                     strokeDasharray={circumference}
                     strokeDashoffset={strokeDashoffset}
                     strokeLinecap="round"
@@ -126,12 +166,16 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
               </div>
 
               <span
-                className={`font-mono tabular text-xs font-bold truncate ${
-                  timerRunning ? (isUrgent ? 'text-emerald-300 ' : 'text-emerald-400') : 'text-slate-50'
+                className={`font-mono tabular text-xs font-semibold truncate ${
+                  isFinalThree
+                    ? 'text-amber-400'
+                    : timerRunning
+                    ? 'ic-signal-text'
+                    : 'luma-title'
                 }`}
               >
                 {timerRunning
-                  ? `${isPreStart ? 'Готовься' : 'Отдых'} ${formatTime(timerSec)}`
+                  ? `${isPreStart ? 'Старт' : 'Отдых'} ${formatTime(timerSec)}`
                   : nextPendingSet
                   ? nextPendingSet.weightKg
                     ? `${nextPendingSet.weightKg} кг × ${nextPendingSet.reps}`
@@ -141,10 +185,12 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="px-2 py-0.5 rounded-full bg-white/[0.08] font-mono tabular text-[10px] luma-title font-semibold">
+              <span className="px-2 py-0.5 rounded-full luma-surface-tile font-mono tabular text-[10px] luma-title font-semibold">
                 {completedCount}/{totalCount}
               </span>
-              {(isNativeApp || shortcutsEnabled) && <span className="w-1.5 h-1.5 rounded-full bg-white/45" />}
+              {(isNativeApp || shortcutsEnabled) && (
+                <span className="w-1.5 h-1.5 rounded-full bg-current opacity-40" />
+              )}
             </div>
           </div>
         ) : (
@@ -152,14 +198,14 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium luma-muted">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white/50" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-45" />
                   {activeProgramTitle} · {completedCount}/{totalCount}
                 </div>
-                <div className="text-sm font-bold text-slate-50 mt-0.5 truncate">
-                  {nextPendingSet ? nextPendingSet.exerciseName : 'Все подходы закрыты!'}
+                <div className="text-sm font-semibold luma-title mt-0.5 truncate">
+                  {nextPendingSet ? nextPendingSet.exerciseName : 'Все подходы закрыты'}
                 </div>
                 {nextPendingSet && (
-                  <div className="font-mono tabular text-xs text-slate-300 mt-0.5">
+                  <div className="font-mono tabular text-xs luma-muted mt-0.5">
                     {nextPendingSet.weightKg
                       ? `${nextPendingSet.weightKg} кг × ${nextPendingSet.reps} повт. · Подход #${nextPendingSet.setNumber}`
                       : `${nextPendingSet.reps} повт. · Подход #${nextPendingSet.setNumber}`}
@@ -167,12 +213,13 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                 )}
               </div>
               <button
+                type="button"
                 onClick={() => {
                   NativeiOSBridge.haptic('light', hapticsEnabled);
                   setExpanded(false);
                 }}
                 aria-label="Свернуть"
-                className="w-7 h-7 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                className="w-7 h-7 rounded-full luma-surface-tile luma-muted hover:opacity-100 flex items-center justify-center shrink-0 active:scale-90 transition-transform"
               >
                 <CloseIcon className="w-3.5 h-3.5" />
               </button>
@@ -181,21 +228,25 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
             {timerRunning && (
               <div className="slate-well rounded-2xl p-2.5 flex items-center gap-3">
                 <span
-                  className={`font-mono tabular text-base font-bold ${
-                    isUrgent ? 'text-emerald-300 ' : 'text-emerald-400'
+                  className={`ic-metric-display text-[18px] font-semibold ${
+                    isFinalThree ? 'text-amber-400' : 'ic-signal-text'
                   }`}
                 >
                   {formatTime(timerSec)}
                 </span>
                 <div className="ic-telemetry-track flex-1">
                   <div
-                    style={{ width: `${progressPct}%` }}
-                    className="h-full bg-emerald-400 transition-all duration-500 linear"
+                    style={{
+                      width: `${progressPct}%`,
+                      backgroundColor: isFinalThree ? '#F59E0B' : 'var(--ic-accent)',
+                    }}
+                    className="h-full transition-all duration-500 ease-linear"
                   />
                 </div>
                 <button
+                  type="button"
                   onClick={stopTimer}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-mono text-[10px] active:scale-95"
+                  className="px-2.5 py-1 rounded-lg ic-mono-btn font-mono text-[10px] active:scale-95"
                 >
                   Стоп
                 </button>
@@ -210,8 +261,9 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
               ].map((t) => (
                 <button
                   key={t.sec}
+                  type="button"
                   onClick={() => startTimer(t.sec)}
-                  className="py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 font-mono text-xs text-slate-100 active:scale-95 transition-all"
+                  className="py-2 rounded-xl luma-surface-tile font-mono text-xs luma-title active:scale-95 transition-all"
                 >
                   {t.label}
                 </button>
@@ -221,29 +273,32 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
             <div className="flex gap-2">
               {nextPendingSet && (
                 <button
+                  type="button"
                   onClick={onCompleteNext}
                   className="luma-primary-btn flex-1 py-2.5 rounded-xl text-xs font-semibold active:scale-95 transition-all"
                 >
-                  Следующий подход ✓
+                  Закрыть подход ✓
                 </button>
               )}
               <button
+                type="button"
                 onClick={() => {
                   NativeiOSBridge.haptic('light', hapticsEnabled);
                   setExpanded(false);
                   onOpenPrograms();
                 }}
-                className="luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium active:scale-95"
+                className="luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium luma-title active:scale-95"
               >
                 Циклы
               </button>
               <button
+                type="button"
                 onClick={() => {
                   NativeiOSBridge.haptic('light', hapticsEnabled);
                   setExpanded(false);
                   onOpenSettings();
                 }}
-                className="luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium active:scale-95"
+                className="luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium luma-title active:scale-95"
               >
                 Настройки
               </button>

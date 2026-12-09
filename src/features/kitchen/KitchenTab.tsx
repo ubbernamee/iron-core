@@ -467,7 +467,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
             </div>
 
             {/* Season Phase Selector (Bulk / Maintain / Cut) */}
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-current/10">
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--ic-card-border)]">
               <span className="text-[11px] luma-muted">Фаза сезона</span>
               <div className="inline-flex items-center gap-1">
                 {(

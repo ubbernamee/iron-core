@@ -70,12 +70,12 @@ export const Sparkline1RM = React.memo(function Sparkline1RM({
       <div className="text-right shrink-0">
         <div
           className={`font-mono tabular text-[11px] font-bold ${
-            delta > 0 ? 'text-sky-300' : delta < 0 ? 'text-rose-300' : 'text-slate-400'
+            delta > 0 ? 'ic-signal-text' : delta < 0 ? 'text-rose-300' : 'luma-muted'
           }`}
         >
           {pts.length > 1 ? `${delta > 0 ? '+' : ''}${delta} кг` : 'База'}
         </div>
-        <div className="font-mono text-[9px] text-slate-500">
+        <div className="font-mono text-[9px] luma-muted">
           {pts.length > 1 ? `${pts.length} зам.` : '1 запись'}
         </div>
       </div>
