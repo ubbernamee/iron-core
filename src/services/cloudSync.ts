@@ -47,12 +47,19 @@ export async function ensureCloudAuthSession(): Promise<string | null> {
 }
 
 
-export async function getCloudAccessToken(): Promise<string | null> {
+export async function getCloudAccessToken(ensureSession = false): Promise<string | null> {
   const sb = getSupabaseClient();
   if (!sb) return null;
   try {
     const { data } = await sb.auth.getSession();
-    return data.session?.access_token || null;
+    if (data.session?.access_token) {
+      return data.session.access_token;
+    }
+    if (!ensureSession) return null;
+    const uid = await ensureCloudAuthSession();
+    if (!uid) return null;
+    const { data: refreshed } = await sb.auth.getSession();
+    return refreshed.session?.access_token || null;
   } catch {
     return null;
   }
@@ -149,21 +156,24 @@ export async function syncWorkoutSessionToCloud(
   const userId = await ensureCloudAuthSession();
   if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
 
-  const { error } = await sb.from('workout_sessions').upsert({
-    id: sanitizePlainText(session.id, 80),
-    user_id: userId,
-    session_date: sanitizePlainText(session.date, 20),
-    program_id: sanitizePlainText(session.programId, 64),
-    program_title: sanitizePlainText(session.programTitle, 80),
-    week: clampFiniteNumber(session.week, 1, 52, 1, false),
-    day_title: sanitizePlainText(session.dayTitle, 80),
-    tonnage_kg: clampFiniteNumber(session.tonnageKg, 0, 250000, 0, false),
-    completed_sets: clampFiniteNumber(session.completedSets, 0, 500, 0, false),
-    total_sets: clampFiniteNumber(session.totalSets, 0, 500, 0, false),
-    exercises: session.exercises,
-    muscle_load: session.muscleLoad,
-    updated_at: session.updatedAt,
-  });
+  const { error } = await sb.from('workout_sessions').upsert(
+    {
+      id: sanitizePlainText(session.id, 80),
+      user_id: userId,
+      session_date: sanitizePlainText(session.date, 20),
+      program_id: sanitizePlainText(session.programId, 64),
+      program_title: sanitizePlainText(session.programTitle, 80),
+      week: clampFiniteNumber(session.week, 1, 52, 1, false),
+      day_title: sanitizePlainText(session.dayTitle, 80),
+      tonnage_kg: clampFiniteNumber(session.tonnageKg, 0, 250000, 0, false),
+      completed_sets: clampFiniteNumber(session.completedSets, 0, 500, 0, false),
+      total_sets: clampFiniteNumber(session.totalSets, 0, 500, 0, false),
+      exercises: session.exercises,
+      muscle_load: session.muscleLoad,
+      updated_at: session.updatedAt,
+    },
+    { onConflict: 'user_id,id' }
+  );
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
@@ -216,19 +226,26 @@ export async function pushBackupToCloud(
     };
   }
 
-  let storedPayload: unknown = payload;
+  // Fail-closed E2EE: never fall back to storing plaintext backup in the cloud
+  let storedPayload: unknown;
   try {
     storedPayload = await encryptBackupEnvelope(payload, cleanCode);
   } catch {
-    storedPayload = payload;
+    return {
+      ok: false,
+      error: 'Ошибка шифрования бэкапа (AES-256-GCM). Загрузка в облако отменена ради безопасности.',
+    };
   }
 
-  const { error } = await sb.from('ironcore_backups').upsert({
-    sync_code: cleanCode,
-    user_id: userId,
-    payload: storedPayload,
-    updated_at: new Date().toISOString(),
-  });
+  const { error } = await sb.from('ironcore_backups').upsert(
+    {
+      sync_code: cleanCode,
+      user_id: userId,
+      payload: storedPayload,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,sync_code' }
+  );
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
@@ -333,11 +350,26 @@ export function joinLiveGymRoom(
   const sb = getSupabaseClient();
   if (!sb) return null;
 
-  const safeRoom = normalizeRoomOrSyncCode(roomCode, 3, 32) || 'gym-bros';
-  const myKey = `${sanitizePlainText(myState.name, 16) || 'athlete'}-${Math.random().toString(36).slice(2, 8)}`;
+  const safeRoom = normalizeRoomOrSyncCode(roomCode, 6, 32) || 'gym-01-live';
+  const randBytes = new Uint8Array(8);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(randBytes);
+  } else {
+    for (let i = 0; i < randBytes.length; i++) randBytes[i] = Math.floor(Math.random() * 256);
+  }
+  const randHex = Array.from(randBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const myKey = `${sanitizePlainText(myState.name, 16) || 'athlete'}-${randHex}`;
+
   let latestState: LiveGymPeerState = sanitizePeerState(myState) || myState;
   let isSubscribed = false;
   const peersMap = new Map<string, LiveGymPeerState>();
+  const verifiedPresenceKeys = new Set<string>([myKey]);
+  const MAX_ROOM_PEERS = 24;
+
+  // Client-side anti-flood rate limiters for untrusted Realtime broadcasts
+  let updateWindowStart = Date.now();
+  let updateWindowCount = 0;
+  const lastReactionByKey = new Map<string, number>();
 
   const emitPeers = () => {
     onPeersChange(Array.from(peersMap.values()));
@@ -346,15 +378,17 @@ export function joinLiveGymRoom(
   const channel: RealtimeChannel = sb.channel(`ironcore-gym-${safeRoom}`, {
     config: {
       presence: { key: myKey },
-      broadcast: { self: true },
+      broadcast: { self: false },
     },
   });
 
   channel
     .on('presence', { event: 'sync' }, () => {
       const state = channel.presenceState<LiveGymPeerState>();
-      const activeKeys = new Set<string>();
+      const activeKeys = new Set<string>([myKey]);
+      let added = 0;
       Object.entries(state).forEach(([key, entries]) => {
+        if (added >= MAX_ROOM_PEERS && !peersMap.has(key)) return;
         activeKeys.add(key);
         const latest = sanitizePeerState(entries[entries.length - 1]);
         if (latest) {
@@ -362,30 +396,55 @@ export function joinLiveGymRoom(
           if (!prev || (latest.updatedAt || 0) >= (prev.updatedAt || 0)) {
             peersMap.set(key, latest);
           }
+          added += 1;
         }
       });
+      verifiedPresenceKeys.clear();
+      activeKeys.forEach((k) => verifiedPresenceKeys.add(k));
       for (const key of Array.from(peersMap.keys())) {
         if (!activeKeys.has(key)) peersMap.delete(key);
       }
       emitPeers();
     })
     .on('broadcast', { event: 'peer-update' }, ({ payload }) => {
-      if (payload?.key && typeof payload.key === 'string' && payload?.state) {
+      const now = Date.now();
+      if (now - updateWindowStart > 1000) {
+        updateWindowStart = now;
+        updateWindowCount = 0;
+      }
+      if (++updateWindowCount > 25) return;
+
+      const senderKey = typeof payload?.key === 'string' ? payload.key : '';
+      // Anti-spoofing: ignore attempts to overwrite own card or spoof keys outside active presence
+      if (!senderKey || senderKey === myKey || !verifiedPresenceKeys.has(senderKey)) return;
+      if (payload?.state) {
         const cleanPeer = sanitizePeerState(payload.state);
         if (cleanPeer) {
-          peersMap.set(payload.key, cleanPeer);
+          peersMap.set(senderKey, cleanPeer);
           emitPeers();
         }
       }
     })
     .on('broadcast', { event: 'gym-reaction' }, ({ payload }) => {
-      if (payload?.from && payload?.key !== myKey) {
+      const senderKey = typeof payload?.key === 'string' ? payload.key : '';
+      if (!senderKey || senderKey === myKey || !verifiedPresenceKeys.has(senderKey)) return;
+
+      const now = Date.now();
+      const prevAt = lastReactionByKey.get(senderKey) || 0;
+      if (now - prevAt < 1500) return;
+      lastReactionByKey.set(senderKey, now);
+      if (lastReactionByKey.size > 64) {
+        const oldest = lastReactionByKey.keys().next().value;
+        if (oldest) lastReactionByKey.delete(oldest);
+      }
+
+      if (payload?.from) {
         const rawEmoji = String(payload.emoji || '🔥');
         onReaction?.({
           from: sanitizePlainText(payload.from, 28) || 'Атлет',
           emoji: ALLOWED_REACTION_EMOJIS.has(rawEmoji) ? rawEmoji : '🔥',
           label: sanitizePlainText(payload.label, 24),
-          at: clampFiniteNumber(payload.at, 0, Number.MAX_SAFE_INTEGER, Date.now(), false),
+          at: clampFiniteNumber(payload.at, 0, Number.MAX_SAFE_INTEGER, now, false),
         });
       }
     })

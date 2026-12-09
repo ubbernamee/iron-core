@@ -1,4 +1,10 @@
-import { checkDistributedRateLimit, getClientIp, verifySupabaseJwt } from './_security';
+import {
+  applyApiSecurityHeaders,
+  checkDistributedRateLimit,
+  getClientIp,
+  verifySupabaseJwt,
+  verifyTrustedRequestOrigin,
+} from './_security';
 declare const process: { env: Record<string, string | undefined> };
 
 export const config = {
@@ -19,26 +25,7 @@ const FREE_VISION_MODELS = [
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BASE64_LENGTH = 5_600_000;
-
-const ipRequests = new Map<string, number[]>();
-const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQ = 12;
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const prev = (ipRequests.get(ip) || []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
-  if (prev.length >= RATE_LIMIT_MAX_REQ) {
-    ipRequests.set(ip, prev);
-    return true;
-  }
-  prev.push(now);
-  ipRequests.set(ip, prev);
-  if (ipRequests.size > 500) {
-    const firstKey = ipRequests.keys().next().value;
-    if (firstKey) ipRequests.delete(firstKey);
-  }
-  return false;
-}
 
 function sanitizeTextField(val: unknown, maxLen: number): string {
   if (typeof val !== 'string') return '';
@@ -82,17 +69,10 @@ function verifyMagicBytes(base64: string, mimeType: string): boolean {
 }
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'no-store');
+  applyApiSecurityHeaders(res);
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
-  }
-
-  // Origin / Sec-Fetch-Site check to mitigate cross-site API abuse
-  const fetchSite = String(req.headers?.['sec-fetch-site'] || '');
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') {
-    return res.status(403).json({ error: 'Cross-site requests are forbidden' });
   }
 
   const contentType = String(req.headers?.['content-type'] || '');
@@ -103,6 +83,10 @@ export default async function handler(req: any, res: any) {
   const auth = await verifySupabaseJwt(req);
   if (!auth.ok) {
     return res.status(401).json({ error: 'Требуется авторизация.' });
+  }
+
+  if (!verifyTrustedRequestOrigin(req, Boolean(auth.userId))) {
+    return res.status(403).json({ error: 'Forbidden origin' });
   }
 
   const rlKey = auth.userId || getClientIp(req);
@@ -118,7 +102,10 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const { mode, imageBase64, mimeType = 'image/jpeg' } = req.body || {};
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ error: 'Некорректное тело запроса.' });
+    }
+    const { mode, imageBase64, mimeType = 'image/jpeg' } = req.body;
 
     if (mode !== 'food' && mode !== 'program') {
       return res.status(400).json({ error: 'Недопустимый режим анализа (разрешены только food и program).' });
@@ -166,34 +153,33 @@ export default async function handler(req: any, res: any) {
         response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
           signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'HTTP-Referer': 'https://iron-core-sandy.vercel.app',
-          'X-Title': 'IRON CORE',
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0.2,
-          max_tokens: 900,
-          messages: [
-            { role: 'system', content: systemGuard },
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: prompt },
-                {
-                  type: 'image_url',
-                  image_url: {
-                    url: `data:${mimeType};base64,${cleanBase64}`,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+            'HTTP-Referer': 'https://iron-core-sandy.vercel.app',
+            'X-Title': 'IRON CORE',
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.2,
+            max_tokens: 900,
+            messages: [
+              { role: 'system', content: systemGuard },
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: prompt },
+                  {
+                    type: 'image_url',
+                    image_url: {
+                      url: `data:${mimeType};base64,${cleanBase64}`,
+                    },
                   },
-                },
-              ],
-            },
-          ],
-        }),
-      });
-
+                ],
+              },
+            ],
+          }),
+        });
       } catch {
         lastError = 'Таймаут внешнего сервиса распознавания';
         continue;
@@ -261,7 +247,7 @@ export default async function handler(req: any, res: any) {
     }
 
     return res.status(502).json({ error: lastError });
-  } catch (err: any) {
+  } catch {
     return res.status(500).json({ error: 'Внутренняя ошибка распознавания. Попробуй позже.' });
   }
 }

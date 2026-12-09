@@ -1,6 +1,42 @@
 import { FullBackupPayload, MealTemplate, TrainingProgram } from '../types';
 import { BlockOverride, DayOverride, ExtraWorkoutItem, UserProfile } from './appHelpers';
 
+const DANGEROUS_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_JSON_DEPTH = 24;
+
+/**
+ * Recursively strips prototype-pollution keys (__proto__, constructor, prototype)
+ * and rejects excessively deep object graphs (DoS protection).
+ */
+export function stripDangerousKeys<T>(input: T, depth = 0): T {
+  if (depth > MAX_JSON_DEPTH) {
+    throw new Error('Превышена допустимая глубина структуры данных');
+  }
+  if (Array.isArray(input)) {
+    return input.map((item) => stripDangerousKeys(item, depth + 1)) as unknown as T;
+  }
+  if (input && typeof input === 'object') {
+    const clean: Record<string, unknown> = Object.create(null);
+    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      if (DANGEROUS_OBJECT_KEYS.has(k)) continue;
+      clean[k] = stripDangerousKeys(v, depth + 1);
+    }
+    return { ...clean } as T;
+  }
+  return input;
+}
+
+export function safeJsonParse<T = unknown>(rawText: string, maxBytes = 2_097_152): T {
+  if (typeof rawText !== 'string' || rawText.length > maxBytes) {
+    throw new Error('JSON превышает допустимый размер');
+  }
+  const parsed = JSON.parse(rawText, (key, value) => {
+    if (DANGEROUS_OBJECT_KEYS.has(key)) return undefined;
+    return value;
+  });
+  return stripDangerousKeys(parsed) as T;
+}
+
 const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 export function sanitizePlainText(input: unknown, maxLength = 120): string {
@@ -265,7 +301,7 @@ export function sanitizeBackupPayload(
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('Некорректная структура JSON-бэкапа');
   }
-  const src = raw as Record<string, unknown>;
+  const src = stripDangerousKeys(raw as Record<string, unknown>);
   const clean: Partial<FullBackupPayload> = {};
 
   if (Array.isArray(src.programs)) {
@@ -568,7 +604,7 @@ export function decodeProgramShareCode(rawInput: string): TrainingProgram | null
 
   try {
     const jsonText = base64ToUtf8(payloadB64);
-    const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+    const parsed = safeJsonParse<Record<string, unknown>>(jsonText, MAX_PROGRAM_SHARE_CODE_LEN * 2);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     if (!Array.isArray(parsed.w) || parsed.w.length === 0) return null;
 

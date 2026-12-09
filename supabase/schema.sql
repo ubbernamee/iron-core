@@ -1,17 +1,44 @@
--- IRON CORE v14.1 // Hardened Supabase PostgreSQL Schema (Strict Auth + RLS + Anti-IDOR)
+-- IRON CORE v15.0 // Hardened Supabase PostgreSQL Schema
+-- Composite PKs (anti-IDOR / anti-collision) + Strict Authenticated RLS + Least Privilege
 -- Выполни этот SQL в Supabase -> SQL Editor
 
 create table if not exists public.ironcore_backups (
-  sync_code text primary key check (char_length(sync_code) between 8 and 64 and sync_code ~ '^[a-z0-9_-]+$'),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  sync_code text not null check (char_length(sync_code) between 8 and 64 and sync_code ~ '^[a-z0-9_-]+$'),
   payload jsonb not null check (pg_column_size(payload) <= 1572864),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (user_id, sync_code)
 );
+
+-- Safe idempotent migration if table previously had single-column PK (sync_code)
+do $$
+begin
+  if exists (
+    select 1 from information_schema.table_constraints
+    where table_schema = 'public'
+      and table_name = 'ironcore_backups'
+      and constraint_type = 'PRIMARY KEY'
+  ) then
+    if (
+      select count(*) from information_schema.key_column_usage
+      where table_schema = 'public'
+        and table_name = 'ironcore_backups'
+        and constraint_name = 'ironcore_backups_pkey'
+    ) = 1 then
+      alter table public.ironcore_backups drop constraint ironcore_backups_pkey;
+      alter table public.ironcore_backups add primary key (user_id, sync_code);
+    end if;
+  end if;
+end $$;
 
 alter table public.ironcore_backups
   alter column user_id set default auth.uid();
 
 alter table public.ironcore_backups enable row level security;
+alter table public.ironcore_backups force row level security;
+
+revoke all on table public.ironcore_backups from public, anon;
+grant select, insert, update, delete on table public.ironcore_backups to authenticated;
 
 drop policy if exists "Allow read/write by sync_code" on public.ironcore_backups;
 drop policy if exists "Allow owner or sync_code access" on public.ironcore_backups;
@@ -19,13 +46,15 @@ drop policy if exists "Users manage own backups" on public.ironcore_backups;
 
 create policy "Users manage own backups"
   on public.ironcore_backups
+  as permissive
   for all
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
 create table if not exists public.workout_sessions (
-  id text primary key,
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  id text not null check (char_length(id) between 1 and 80),
   session_date date not null,
   program_id text not null,
   program_title text not null,
@@ -36,18 +65,46 @@ create table if not exists public.workout_sessions (
   total_sets integer not null default 0 check (total_sets >= 0 and total_sets <= 500),
   exercises jsonb not null default '[]'::jsonb check (pg_column_size(exercises) <= 262144),
   muscle_load jsonb not null default '{}'::jsonb check (pg_column_size(muscle_load) <= 16384),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
 );
+
+-- Safe idempotent migration if workout_sessions previously had single-column PK (id)
+do $$
+begin
+  if exists (
+    select 1 from information_schema.table_constraints
+    where table_schema = 'public'
+      and table_name = 'workout_sessions'
+      and constraint_type = 'PRIMARY KEY'
+  ) then
+    if (
+      select count(*) from information_schema.key_column_usage
+      where table_schema = 'public'
+        and table_name = 'workout_sessions'
+        and constraint_name = 'workout_sessions_pkey'
+    ) = 1 then
+      alter table public.workout_sessions drop constraint workout_sessions_pkey;
+      alter table public.workout_sessions add primary key (user_id, id);
+    end if;
+  end if;
+end $$;
 
 create index if not exists idx_workout_sessions_user_date
   on public.workout_sessions (user_id, session_date desc);
 
 alter table public.workout_sessions enable row level security;
+alter table public.workout_sessions force row level security;
+
+revoke all on table public.workout_sessions from public, anon;
+grant select, insert, update, delete on table public.workout_sessions to authenticated;
 
 drop policy if exists "Users manage own workout_sessions" on public.workout_sessions;
 create policy "Users manage own workout_sessions"
   on public.workout_sessions
+  as permissive
   for all
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
@@ -67,10 +124,16 @@ create table if not exists public.nutrition_days (
 );
 
 alter table public.nutrition_days enable row level security;
+alter table public.nutrition_days force row level security;
+
+revoke all on table public.nutrition_days from public, anon;
+grant select, insert, update, delete on table public.nutrition_days to authenticated;
 
 drop policy if exists "Users manage own nutrition_days" on public.nutrition_days;
 create policy "Users manage own nutrition_days"
   on public.nutrition_days
+  as permissive
   for all
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);

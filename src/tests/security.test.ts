@@ -5,7 +5,9 @@ import {
   encodeProgramShareCode,
   generateSecureSyncCode,
   normalizeRoomOrSyncCode,
+  safeJsonParse,
   sanitizeBackupPayload,
+  stripDangerousKeys,
   sanitizeMealTemplate,
   sanitizeMultilineText,
   sanitizePlainText,
@@ -205,5 +207,34 @@ describe('IRON CORE security & input sanitization', () => {
     expect(clean).not.toContain('eyJhbGci');
     expect(clean).not.toContain('iron-abc123-def456');
     expect(clean).not.toContain('IRON-PROG:AAAA');
+  });
+
+  it('strips __proto__, constructor, and prototype pollution keys in safeJsonParse and backup import', () => {
+    const poisonedJson = '{"__proto__":{"polluted":true},"constructor":{"prototype":{"hacked":1}},"activeProgramId":"p1","completedSets":{"__proto__":true,"w1-d0-i0-b0-s0":true}}';
+    const parsed = safeJsonParse<Record<string, unknown>>(poisonedJson);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(parsed, '__proto__')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(parsed, 'constructor')).toBe(false);
+
+    const sanitized = sanitizeBackupPayload(parsed, 'iron-safe1234');
+    expect(sanitized.activeProgramId).toBe('p1');
+    expect(sanitized.completedSets?.['w1-d0-i0-b0-s0']).toBe(true);
+  });
+
+  it('guards against deeply nested JSON DoS payloads', () => {
+    let deep: Record<string, unknown> = { leaf: 1 };
+    for (let i = 0; i < 30; i++) {
+      deep = { nested: deep };
+    }
+    expect(() => stripDangerousKeys(deep)).toThrow();
+  });
+
+  it('redacts OpenRouter keys, Supabase keys, and query secrets from crash logs', () => {
+    const raw = 'Failed request sk-or-v1-abcdef1234567890 sbp_secretkey123456789 ?apikey=mysecret123&token=tok999';
+    const clean = redactSensitiveText(raw);
+    expect(clean).not.toContain('sk-or-v1-');
+    expect(clean).not.toContain('sbp_secretkey');
+    expect(clean).not.toContain('mysecret123');
+    expect(clean).not.toContain('tok999');
   });
 });

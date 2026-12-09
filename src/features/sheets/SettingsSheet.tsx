@@ -24,6 +24,7 @@ export interface SettingsSheetProps {
   setIosSettings: React.Dispatch<React.SetStateAction<IOSSettings>>;
   snapshots: SnapshotRecord[];
   handleExportBackup: () => void;
+  handleExportEncryptedBackup?: () => void;
   handleImportBackup: (file?: File) => Promise<void>;
   applyBackupPayload: (rawIncoming: Partial<FullBackupPayload>, reason: string) => Promise<void>;
 }
@@ -49,6 +50,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   setIosSettings,
   snapshots,
   handleExportBackup,
+  handleExportEncryptedBackup,
   handleImportBackup,
   applyBackupPayload,
 }) => {
@@ -462,12 +464,22 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {handleExportEncryptedBackup && (
+                    <button
+                      type="button"
+                      onClick={handleExportEncryptedBackup}
+                      title="Зашифрованный экспорт AES-256-GCM с паролем"
+                      className="ic-mono-btn px-2.5 py-1.5 rounded-full text-[11px] font-semibold active:scale-95 transition-transform"
+                    >
+                      AES-256
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleExportBackup}
-                    className="ic-mono-btn px-3 py-1.5 rounded-full text-[11px] font-semibold active:scale-95 transition-transform"
+                    className="luma-surface-tile px-2.5 py-1.5 rounded-full text-[11px] font-medium active:scale-95 transition-transform"
                   >
-                    Экспорт
+                    JSON
                   </button>
                   <button
                     type="button"

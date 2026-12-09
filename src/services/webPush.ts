@@ -36,7 +36,7 @@ export async function enableBackgroundPush(): Promise<{ ok: boolean; message: st
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
     });
-    const token = await getCloudAccessToken();
+    const token = await getCloudAccessToken(true);
     await fetch('/api/push-notify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -67,7 +67,7 @@ export async function scheduleBackgroundPush(
     const sub = await reg.pushManager.getSubscription();
     if (!sub) return;
 
-    const token = await getCloudAccessToken();
+    const token = await getCloudAccessToken(true);
     await fetch('/api/push-notify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },

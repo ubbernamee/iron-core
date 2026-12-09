@@ -42,7 +42,8 @@ describe('E2EE Backup Encryption (cryptoBackup)', () => {
   it('encrypts and decrypts FullBackupPayload with integrity verification', async () => {
     const env = await encryptBackupEnvelope(SAMPLE_PAYLOAD, 'IRON-TEST-KEY-99');
     expect(isEncryptedBackupEnvelope(env)).toBe(true);
-    expect(env.__e2ee).toBe('aes-256-gcm-v1');
+    expect(env.__e2ee).toBe('aes-256-gcm-v2');
+    expect(env.iterations).toBe(310_000);
     expect(env.ciphertext.length).toBeGreaterThan(20);
 
     const restored = await decryptBackupEnvelope(env, '  iron-test-key-99 ');

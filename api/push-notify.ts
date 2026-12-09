@@ -1,4 +1,11 @@
-import { checkDistributedRateLimit, getClientIp, verifySupabaseJwt } from './_security';
+import {
+  applyApiSecurityHeaders,
+  checkDistributedRateLimit,
+  getClientIp,
+  timingSafeMatch,
+  verifySupabaseJwt,
+  verifyTrustedRequestOrigin,
+} from './_security';
 declare const process: { env: Record<string, string | undefined> };
 // @ts-ignore
 import webpush from 'web-push';
@@ -10,12 +17,36 @@ const ALLOWED_PUSH_HOST_SUFFIXES = [
   '.notify.windows.com',
 ];
 
+const BASE64URL_RE = /^[A-Za-z0-9+/_=-]+$/;
+
 function isValidPushSubscription(sub: any): boolean {
-  if (!sub || typeof sub !== 'object') return false;
-  if (typeof sub.endpoint !== 'string') return false;
+  if (!sub || typeof sub !== 'object' || Array.isArray(sub)) return false;
+  if (typeof sub.endpoint !== 'string' || sub.endpoint.length > 2048) return false;
+
+  // Validate Web Push encryption keys (p256dh + auth)
+  const keys = sub.keys;
+  if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return false;
+  if (
+    typeof keys.p256dh !== 'string' ||
+    keys.p256dh.length < 60 ||
+    keys.p256dh.length > 140 ||
+    !BASE64URL_RE.test(keys.p256dh)
+  ) {
+    return false;
+  }
+  if (
+    typeof keys.auth !== 'string' ||
+    keys.auth.length < 16 ||
+    keys.auth.length > 64 ||
+    !BASE64URL_RE.test(keys.auth)
+  ) {
+    return false;
+  }
+
   try {
     const u = new URL(sub.endpoint);
     if (u.protocol !== 'https:') return false;
+    if (u.username || u.password) return false;
     const host = u.hostname.toLowerCase();
     return ALLOWED_PUSH_HOST_SUFFIXES.some(
       (suffix) => host === suffix.replace(/^\./, '') || host.endsWith(suffix)
@@ -23,32 +54,6 @@ function isValidPushSubscription(sub: any): boolean {
   } catch {
     return false;
   }
-}
-
-const pushIpHits = new Map<string, number[]>();
-function isPushRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const hits = (pushIpHits.get(ip) || []).filter((ts) => now - ts < 60_000);
-  if (hits.length >= 20) {
-    pushIpHits.set(ip, hits);
-    return true;
-  }
-  hits.push(now);
-  pushIpHits.set(ip, hits);
-  if (pushIpHits.size > 500) {
-    const first = pushIpHits.keys().next().value;
-    if (first) pushIpHits.delete(first);
-  }
-  return false;
-}
-
-function timingSafeMatch(a: string, b: string): boolean {
-  if (!a || !b || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
 }
 
 function cleanPushText(raw: unknown, fallback: string, maxLen: number): string {
@@ -62,8 +67,7 @@ function cleanPushText(raw: unknown, fallback: string, maxLen: number): string {
 }
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'no-store');
+  applyApiSecurityHeaders(res);
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -74,16 +78,26 @@ export default async function handler(req: any, res: any) {
     return res.status(415).json({ error: 'Unsupported Media Type' });
   }
 
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'Invalid request body' });
+  }
+
   const clientIp = getClientIp(req);
-  const isWebhookSend = req.body?.action === 'send';
+  const { action, subscription, delaySec = 0, title, body } = req.body;
+  const isWebhookSend = action === 'send';
+
   let rlKey = clientIp;
   if (!isWebhookSend) {
     const auth = await verifySupabaseJwt(req);
     if (!auth.ok) {
       return res.status(401).json({ error: 'Требуется авторизация.' });
     }
+    if (!verifyTrustedRequestOrigin(req, Boolean(auth.userId))) {
+      return res.status(403).json({ error: 'Forbidden origin' });
+    }
     rlKey = auth.userId || clientIp;
   }
+
   if (await checkDistributedRateLimit('push', rlKey, 20, 60)) {
     return res.status(429).json({ error: 'Слишком много push-запросов. Подожди минуту.' });
   }
@@ -93,15 +107,9 @@ export default async function handler(req: any, res: any) {
   const qstashToken = process.env.QSTASH_TOKEN;
   const internalWebhookSecret = process.env.PUSH_WEBHOOK_SECRET || '';
 
-  const { action, subscription, delaySec = 0, title, body, webhookSecret } = req.body || {};
-
   if (action === 'register') {
-    const fetchSite = String(req.headers?.['sec-fetch-site'] || '');
-    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') {
-      return res.status(403).json({ error: 'Cross-site requests are forbidden' });
-    }
     if (!isValidPushSubscription(subscription)) {
-      return res.status(400).json({ error: 'Некорректный Push-endpoint.' });
+      return res.status(400).json({ error: 'Некорректный Push-endpoint или ключи подписки.' });
     }
     return res.status(200).json({ ok: true, registered: true });
   }
@@ -118,17 +126,16 @@ export default async function handler(req: any, res: any) {
   const safeBody = cleanPushText(body, 'Пора выходить на следующий подход', 180);
 
   if (action === 'schedule') {
-    const fetchSite = String(req.headers?.['sec-fetch-site'] || '');
-    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site' && fetchSite !== 'none') {
-      return res.status(403).json({ error: 'Cross-site requests are forbidden' });
-    }
     if (!qstashToken || !internalWebhookSecret) {
       return res.status(503).json({ error: 'Не заданы QSTASH_TOKEN или PUSH_WEBHOOK_SECRET в Vercel.' });
     }
 
-    // Never trust client-controlled req.headers.host when forwarding internalWebhookSecret
-    const trustedHost = process.env.APP_PUBLIC_HOST || process.env.VERCEL_URL || 'iron-core-sandy.vercel.app';
-    const cleanHost = String(trustedHost).replace(/^https?:\/\//, '').replace(/[^a-zA-Z0-9.-]/g, '');
+    const trustedHost =
+      process.env.APP_PUBLIC_HOST ||
+      process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+      process.env.VERCEL_URL ||
+      'iron-core-sandy.vercel.app';
+    const cleanHost = String(trustedHost).replace(/^https?:\/\//i, '').replace(/[^a-zA-Z0-9.-]/g, '');
     if (!cleanHost) {
       return res.status(500).json({ error: 'Некорректная конфигурация хоста.' });
     }
@@ -139,6 +146,7 @@ export default async function handler(req: any, res: any) {
     const timeoutId = setTimeout(() => controller.abort(), 10_000);
     let qRes: Response;
     try {
+      // Forward webhook secret in an isolated HTTP header instead of the JSON payload
       qRes = await fetch(`https://qstash.upstash.io/v2/publish/${targetUrl}`, {
         method: 'POST',
         signal: controller.signal,
@@ -146,13 +154,13 @@ export default async function handler(req: any, res: any) {
           Authorization: `Bearer ${qstashToken}`,
           'Content-Type': 'application/json',
           'Upstash-Delay': `${safeDelay}s`,
+          'Upstash-Forward-X-IronCore-Webhook-Secret': internalWebhookSecret,
         },
         body: JSON.stringify({
           action: 'send',
           subscription,
           title: safeTitle,
           body: safeBody,
-          webhookSecret: internalWebhookSecret,
         }),
       });
     } catch {
@@ -162,7 +170,6 @@ export default async function handler(req: any, res: any) {
     }
 
     if (!qRes.ok) {
-      const errText = await qRes.text();
       return res.status(502).json({ error: 'Ошибка планировщика уведомлений' });
     }
 
@@ -170,7 +177,8 @@ export default async function handler(req: any, res: any) {
   }
 
   if (action === 'send') {
-    if (!internalWebhookSecret || typeof webhookSecret !== 'string' || !timingSafeMatch(webhookSecret, internalWebhookSecret)) {
+    const headerSecret = String(req.headers?.['x-ironcore-webhook-secret'] || '');
+    if (!internalWebhookSecret || !headerSecret || !timingSafeMatch(headerSecret, internalWebhookSecret)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     try {
@@ -183,7 +191,7 @@ export default async function handler(req: any, res: any) {
         })
       );
       return res.status(200).json({ ok: true, sent: true });
-    } catch (err: any) {
+    } catch {
       return res.status(500).json({ error: 'Ошибка отправки Web Push' });
     }
   }

@@ -14,6 +14,9 @@ export function redactSensitiveText(input: string): string {
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
     .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[jwt]')
+    .replace(/sk-or-v1-[A-Za-z0-9_-]{12,}/gi, '[api-key]')
+    .replace(/sb[p]?_[A-Za-z0-9_-]{12,}/gi, '[sb-key]')
+    .replace(/(apikey|token|secret|password)=([^&\s]+)/gi, '$1=[redacted]')
     .replace(/IRON-PROG:[A-Za-z0-9+/=]+/gi, 'IRON-PROG:[redacted]')
     .replace(/iron-[a-z0-9]{4,}-[a-z0-9]{4,}/gi, '[sync-code]')
     .slice(0, 600);

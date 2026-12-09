@@ -15,6 +15,7 @@ import { BottomSheet } from './components/BottomSheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
 import { useThemeSync } from './hooks/useThemeSync';
+import { decryptBackupEnvelope, encryptBackupEnvelope, isEncryptedBackupEnvelope } from './utils/cryptoBackup';
 import { WorkoutNavigatorSheet } from './features/sheets/WorkoutNavigatorSheet';
 import { HistoryDateSheet } from './features/sheets/HistoryDateSheet';
 import { SystemDialogs } from './features/sheets/SystemDialogs';
@@ -103,6 +104,7 @@ import {
 import { computeMuscleLoad, MUSCLE_LABELS_RU } from './data/exerciseCatalog';
 import {
   normalizeRoomOrSyncCode,
+  safeJsonParse,
   sanitizeBackupPayload,
   sanitizePlainText,
   sanitizeUserProfile,
@@ -2135,7 +2137,7 @@ export default function App() {
       setCloudStatus('Отключено от Live-комнаты.');
       return;
     }
-    const roomCode = normalizeRoomOrSyncCode(coopRoomCode, 3, 32) || 'gym-bros';
+    const roomCode = normalizeRoomOrSyncCode(coopRoomCode, 6, 32) || 'gym-01-live';
     const room = joinLiveGymRoom(
       roomCode,
       {
@@ -2273,6 +2275,41 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  const handleExportEncryptedBackup = () => {
+    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+    setPromptDialog({
+      title: 'Зашифрованный бэкап (AES-256)',
+      placeholder: 'Придумай пароль (минимум 8 символов)',
+      value: '',
+      confirmLabel: 'Зашифровать',
+      onSubmit: (passphrase: string) => {
+        const secret = passphrase.trim();
+        if (secret.length < 8) {
+          showToast('Пароль должен быть не короче 8 символов', 3500);
+          return;
+        }
+        setPromptDialog(null);
+        void (async () => {
+          try {
+            const payload = buildCurrentPayload();
+            const envelope = await encryptBackupEnvelope(payload, secret);
+            const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ironcore_encrypted_backup_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+            showToast('Зашифрованный бэкап (AES-256-GCM) сохранён ✓', 3500);
+          } catch {
+            showToast('Ошибка шифрования бэкапа', 3500);
+          }
+        })();
+      },
+    });
+  };
+
   const applyBackupPayload = async (rawIncoming: Partial<FullBackupPayload>, reason: string) => {
     const data = sanitizeBackupPayload(rawIncoming, syncCode);
     await createSafetySnapshot(reason, buildCurrentPayload());
@@ -2338,9 +2375,43 @@ export default function App() {
     }
     try {
       const text = await file.text();
-      const raw = JSON.parse(text) as unknown;
+      const raw = safeJsonParse<unknown>(text, 2 * 1024 * 1024);
+      const safeFileName = sanitizePlainText(file.name, 40);
+
+      if (isEncryptedBackupEnvelope(raw)) {
+        setPromptDialog({
+          title: 'Расшифровка бэкапа',
+          placeholder: 'Введи пароль от файла бэкапа',
+          value: '',
+          confirmLabel: 'Расшифровать',
+          onSubmit: (passphrase: string) => {
+            const secret = passphrase.trim();
+            if (secret.length < 6) {
+              showToast('Введи корректный пароль', 3000);
+              return;
+            }
+            setPromptDialog(null);
+            void (async () => {
+              try {
+                const decrypted = await decryptBackupEnvelope(raw, secret);
+                const sanitized = sanitizeBackupPayload(decrypted, syncCode);
+                await applyBackupPayload(sanitized, `Перед импортом ${safeFileName}`);
+                NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
+                showToast('Зашифрованный бэкап расшифрован и восстановлен ✓', 4000);
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : 'Неверный пароль или повреждённый файл',
+                  4000
+                );
+              }
+            })();
+          },
+        });
+        return;
+      }
+
       const sanitized = sanitizeBackupPayload(raw, syncCode);
-      await applyBackupPayload(sanitized, `Перед импортом ${sanitizePlainText(file.name, 40)}`);
+      await applyBackupPayload(sanitized, `Перед импортом ${safeFileName}`);
       NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
       showToast('Бэкап и все программы восстановлены ✓', 4000);
     } catch {
@@ -3084,6 +3155,7 @@ export default function App() {
             setIosSettings={setIosSettings}
             snapshots={snapshots}
             handleExportBackup={handleExportBackup}
+        handleExportEncryptedBackup={handleExportEncryptedBackup}
             handleImportBackup={handleImportBackup}
             applyBackupPayload={applyBackupPayload}
           />

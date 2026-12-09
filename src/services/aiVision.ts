@@ -16,7 +16,7 @@ async function fileToBase64(file: File): Promise<{ base64: string; mimeType: str
 
 export async function analyzeFoodPhotoAI(file: File): Promise<{ meal?: MealTemplate; error?: string }> {
   try {
-    const [{ base64, mimeType }, token] = await Promise.all([fileToBase64(file), getCloudAccessToken()]);
+    const [{ base64, mimeType }, token] = await Promise.all([fileToBase64(file), getCloudAccessToken(true)]);
     const res = await fetch('/api/ai-vision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -46,7 +46,7 @@ export async function analyzeFoodPhotoAI(file: File): Promise<{ meal?: MealTempl
 
 export async function analyzeProgramPhotoAI(file: File): Promise<{ text?: string; error?: string }> {
   try {
-    const [{ base64, mimeType }, token] = await Promise.all([fileToBase64(file), getCloudAccessToken()]);
+    const [{ base64, mimeType }, token] = await Promise.all([fileToBase64(file), getCloudAccessToken(true)]);
     const res = await fetch('/api/ai-vision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },

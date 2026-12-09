@@ -1,14 +1,20 @@
 import { FullBackupPayload } from '../types';
+import { safeJsonParse } from './security';
 
 export interface EncryptedBackupEnvelope {
-  __e2ee: 'aes-256-gcm-v1';
+  __e2ee: 'aes-256-gcm-v1' | 'aes-256-gcm-v2';
+  iterations?: number;
   salt: string;
   iv: string;
   sha256: string;
   ciphertext: string;
 }
 
-const PBKDF2_ITERATIONS = 150_000;
+const PBKDF2_ITERATIONS_V1 = 150_000;
+const PBKDF2_ITERATIONS_V2 = 310_000;
+const MIN_PBKDF2_ITERATIONS = 100_000;
+const MAX_PBKDF2_ITERATIONS = 1_000_000;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = '';
@@ -34,11 +40,19 @@ async function sha256Hex(data: Uint8Array): Promise<string> {
     .join('');
 }
 
-async function deriveAesKey(secret: string, salt: Uint8Array): Promise<CryptoKey> {
+async function deriveAesKey(
+  secret: string,
+  salt: Uint8Array,
+  iterations: number
+): Promise<CryptoKey> {
+  const normalized = secret.trim().toLowerCase();
+  if (normalized.length < 6) {
+    throw new Error('Ключ шифрования слишком короткий (минимум 6 символов)');
+  }
   const enc = new TextEncoder();
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
-    enc.encode(secret.trim().toLowerCase()),
+    enc.encode(normalized),
     'PBKDF2',
     false,
     ['deriveKey']
@@ -47,7 +61,7 @@ async function deriveAesKey(secret: string, salt: Uint8Array): Promise<CryptoKey
     {
       name: 'PBKDF2',
       salt: salt as BufferSource,
-      iterations: PBKDF2_ITERATIONS,
+      iterations,
       hash: 'SHA-256',
     },
     keyMaterial,
@@ -60,12 +74,22 @@ async function deriveAesKey(secret: string, salt: Uint8Array): Promise<CryptoKey
 export function isEncryptedBackupEnvelope(val: unknown): val is EncryptedBackupEnvelope {
   if (!val || typeof val !== 'object' || Array.isArray(val)) return false;
   const o = val as Record<string, unknown>;
+  const validVersion = o.__e2ee === 'aes-256-gcm-v1' || o.__e2ee === 'aes-256-gcm-v2';
+  const validIterations =
+    o.iterations === undefined ||
+    (typeof o.iterations === 'number' &&
+      Number.isInteger(o.iterations) &&
+      o.iterations >= MIN_PBKDF2_ITERATIONS &&
+      o.iterations <= MAX_PBKDF2_ITERATIONS);
   return (
-    o.__e2ee === 'aes-256-gcm-v1' &&
+    validVersion &&
+    validIterations &&
     typeof o.salt === 'string' &&
     typeof o.iv === 'string' &&
     typeof o.sha256 === 'string' &&
-    typeof o.ciphertext === 'string'
+    SHA256_HEX_RE.test(o.sha256) &&
+    typeof o.ciphertext === 'string' &&
+    o.ciphertext.length > 0
   );
 }
 
@@ -80,7 +104,7 @@ export async function encryptBackupEnvelope(
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const plainBytes = new TextEncoder().encode(JSON.stringify(payload));
   const sha256 = await sha256Hex(plainBytes);
-  const aesKey = await deriveAesKey(secretKey, salt);
+  const aesKey = await deriveAesKey(secretKey, salt, PBKDF2_ITERATIONS_V2);
 
   const cipherBuf = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv: iv as BufferSource },
@@ -89,7 +113,8 @@ export async function encryptBackupEnvelope(
   );
 
   return {
-    __e2ee: 'aes-256-gcm-v1',
+    __e2ee: 'aes-256-gcm-v2',
+    iterations: PBKDF2_ITERATIONS_V2,
     salt: bytesToBase64(salt),
     iv: bytesToBase64(iv),
     sha256,
@@ -104,6 +129,10 @@ export async function decryptBackupEnvelope(
   // Backward-compatible passthrough for legacy unencrypted backups
   if (!isEncryptedBackupEnvelope(raw)) {
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const obj = raw as Record<string, unknown>;
+      if ('__e2ee' in obj) {
+        throw new Error('Повреждённый заголовок зашифрованного бэкапа');
+      }
       return raw as Partial<FullBackupPayload>;
     }
     throw new Error('Некорректный формат бэкапа');
@@ -115,8 +144,17 @@ export async function decryptBackupEnvelope(
 
   const salt = base64ToBytes(raw.salt);
   const iv = base64ToBytes(raw.iv);
+  if (salt.length !== 16 || iv.length !== 12) {
+    throw new Error('Некорректные криптографические параметры бэкапа');
+  }
+
   const cipherBytes = base64ToBytes(raw.ciphertext);
-  const aesKey = await deriveAesKey(secretKey, salt);
+  const iterations =
+    raw.__e2ee === 'aes-256-gcm-v2'
+      ? raw.iterations ?? PBKDF2_ITERATIONS_V2
+      : PBKDF2_ITERATIONS_V1;
+
+  const aesKey = await deriveAesKey(secretKey, salt, iterations);
 
   let plainBuf: ArrayBuffer;
   try {
@@ -136,7 +174,7 @@ export async function decryptBackupEnvelope(
   }
 
   const text = new TextDecoder('utf-8', { fatal: true }).decode(plainBytes);
-  const parsed = JSON.parse(text);
+  const parsed = safeJsonParse<unknown>(text);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Повреждённая структура расшифрованного бэкапа');
   }
