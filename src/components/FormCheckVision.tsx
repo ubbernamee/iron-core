@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FilesetResolver, PoseLandmarker, NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
+import { ChevronLeftIcon } from './Icons';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 
 interface FormCheckVisionProps {
@@ -388,10 +390,25 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
     };
   }, [isOpen, facingMode, trackPoint, hapticsEnabled]);
 
+  const edgeSwipe = useEdgeSwipeBack({ enabled: isOpen, onBack: onClose, hapticsEnabled });
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[95] bg-[#060709] flex flex-col justify-between p-3 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div
+      {...edgeSwipe.handlers}
+      style={edgeSwipe.style}
+      className="fixed inset-0 z-[95] bg-[#060709] flex flex-col justify-between p-3 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+    >
+      {edgeSwipe.dragX > 10 && (
+        <div
+          aria-hidden="true"
+          style={{ opacity: Math.min(1, edgeSwipe.dragX / 72) }}
+          className="ic-edge-swipe-pill fixed left-2 top-1/2 -translate-y-1/2 z-50 pointer-events-none"
+        >
+          <ChevronLeftIcon className="w-4 h-4" />
+        </div>
+      )}
       {/* Top VBT Bar */}
       <div className="flex items-center justify-between gap-2 max-w-2xl w-full mx-auto">
         <div className="min-w-0">

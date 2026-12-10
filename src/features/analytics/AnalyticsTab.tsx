@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Sparkline1RM } from '../../components/AnalyticsWidgets';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
+import { IOSPopoverSelect } from '../../components/IOSPopoverSelect';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { PrecisionDial } from '../../components/PrecisionDial';
 import { BodyTimelineWidget } from '../../components/BodyTimelineWidget';
@@ -188,17 +189,19 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                 <div className="slate-card rounded-[20px] p-5">
                   <h3 className="text-[15px] font-semibold tracking-[-0.02em] luma-title">Расчёт 1ПМ</h3>
                   <div className="mt-3">
-                    <select
+                    <IOSPopoverSelect
                       value={calcExId}
-                      onChange={(e) => setCalcExId(e.target.value as ExerciseId)}
-                      className="w-full slate-well rounded-xl px-3 py-2.5 text-xs luma-title focus:outline-none"
-                    >
-                      {exercises.map((ex) => (
-                        <option key={ex.id} value={ex.id} className="bg-[var(--ic-surface)] luma-title">
-                          {ex.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setCalcExId(val as ExerciseId)}
+                      options={exercises.map((ex) => ({
+                        value: ex.id,
+                        label: ex.name,
+                        subtitle: `1ПМ ${ex.oneRepMax} кг · гриф ${ex.barbellWeight} кг`,
+                      }))}
+                      hapticsEnabled={iosSettings.hapticsEnabled}
+                      soundEnabled={iosSettings.soundEffectsEnabled}
+                      ariaLabel="Выбрать упражнение"
+                      className="w-full slate-well rounded-xl px-3.5 py-2.5 text-xs font-medium luma-title"
+                    />
                   </div>
                   <div className="space-y-2.5 mt-3">
                     <PrecisionDial

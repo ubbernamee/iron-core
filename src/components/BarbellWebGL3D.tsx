@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { PauseIcon, PlayIcon } from './Icons';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 import { calculatePlatesPerSide } from '../engine/math';
 import { ExerciseId, MuscleGroupId, PlateSpec } from '../types';
@@ -1872,7 +1873,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
             aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
             className="w-6 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white text-[9px] flex items-center justify-center active:scale-90 transition-transform shrink-0"
           >
-            {isPlaying ? '❚❚' : '▶'}
+            {isPlaying ? <PauseIcon className="w-3 h-3" /> : <PlayIcon className="w-3 h-3 ml-0.5 fill-current" />}
           </button>
 
           <button

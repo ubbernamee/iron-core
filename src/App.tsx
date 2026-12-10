@@ -12,6 +12,7 @@ const CloudCoopSheet = lazy(() => import('./features/sheets/CloudCoopSheet').the
 import { RestTimerEdgeBar } from './components/AnalyticsWidgets';
 import { generateWorkoutSummaryBlob } from './utils/workoutSummaryCard';
 import { BottomSheet } from './components/BottomSheet';
+import { IOSPopoverSelect } from './components/IOSPopoverSelect';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
 import { useThemeSync } from './hooks/useThemeSync';
@@ -3614,17 +3615,19 @@ export default function App() {
             </div>
             <div>
               <label className="text-[10px] luma-muted block mb-1">Категория:</label>
-              <select
+              <IOSPopoverSelect
                 value={customRecCat}
-                onChange={(e) => setCustomRecCat(e.target.value)}
-                className="w-full slate-well rounded-xl px-2.5 py-2 text-xs luma-title focus:outline-none"
-              >
-                {['Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'].map((c) => (
-                  <option key={c} value={c} className="bg-[var(--ic-surface)]">
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCustomRecCat(val)}
+                options={['Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'].map((c) => ({
+                  value: c,
+                  label: c,
+                }))}
+                hapticsEnabled={iosSettings.hapticsEnabled}
+                soundEnabled={iosSettings.soundEffectsEnabled}
+                menuMinWidth={160}
+                ariaLabel="Категория рецепта"
+                className="w-full slate-well rounded-xl px-3 py-2 text-xs font-medium luma-title"
+              />
             </div>
           </div>
 

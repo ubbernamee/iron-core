@@ -11,6 +11,7 @@ import {
   WorkoutWeek,
 } from '../types';
 import { PlusIcon, TrashIcon } from './Icons';
+import { IOSPopoverSelect } from './IOSPopoverSelect';
 
 interface ProgramStudioProps {
   exercises: ExerciseConfig[];
@@ -423,20 +424,18 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
                   </div>
 
                   <div className="grid grid-cols-4 gap-1.5">
-                    <select
+                    <IOSPopoverSelect
                       value={it.exId || ''}
-                      onChange={(e) => {
-                        const val = (e.target.value || null) as ExerciseId | null;
+                      onChange={(nextVal) => {
+                        const val = (nextVal || null) as ExerciseId | null;
                         updateItem(it.id, { exId: val, pct: val ? it.pct || 75 : 0 });
                       }}
-                      className="col-span-2 luma-surface-tile rounded-lg px-2 py-1 text-[10px] luma-title focus:outline-none"
-                    >
-                      {BASE_LINKS.map((b) => (
-                        <option key={b.id} value={b.id} >
-                          {b.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={BASE_LINKS.map((b) => ({ value: b.id, label: b.label }))}
+                      hapticsEnabled={hapticsEnabled}
+                      menuMinWidth={170}
+                      ariaLabel="Привязка к 1ПМ"
+                      className="col-span-2 luma-surface-tile rounded-lg px-2.5 py-1.5 text-[11px] font-medium luma-title"
+                    />
                     <div className="luma-surface-tile rounded-lg px-2 py-1 flex items-center justify-between">
                       <span className="text-[9px] luma-muted">Подх</span>
                       <input

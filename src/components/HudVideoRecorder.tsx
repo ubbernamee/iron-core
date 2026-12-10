@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
+import { ChevronLeftIcon, CloseIcon } from './Icons';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 
 export interface HudTelemetryTarget {
@@ -597,10 +599,32 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
     setShareStatus('');
   };
 
+  const edgeSwipe = useEdgeSwipeBack({
+    enabled: isOpen,
+    onBack: () => {
+      stopCamera();
+      onClose();
+    },
+    hapticsEnabled,
+  });
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[90] bg-slate-950 text-slate-50 flex flex-col">
+    <div
+      {...edgeSwipe.handlers}
+      style={edgeSwipe.style}
+      className="fixed inset-0 z-[90] bg-[#060709] text-white flex flex-col"
+    >
+      {edgeSwipe.dragX > 10 && (
+        <div
+          aria-hidden="true"
+          style={{ opacity: Math.min(1, edgeSwipe.dragX / 72) }}
+          className="ic-edge-swipe-pill fixed left-2 top-1/2 -translate-y-1/2 z-50 pointer-events-none"
+        >
+          <ChevronLeftIcon className="w-4 h-4" />
+        </div>
+      )}
       {/* Top Bar */}
       <div className="px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 bg-slate-950/90 border-b border-slate-400/10">
         <div className="min-w-0">
@@ -612,13 +636,16 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
           </div>
         </div>
         <button
+          type="button"
           onClick={() => {
+            NativeiOSBridge.haptic('light', hapticsEnabled);
             stopCamera();
             onClose();
           }}
-          className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-400/15 text-xs font-bold text-slate-200 active:scale-90"
+          aria-label="Закрыть"
+          className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/15 text-white flex items-center justify-center shrink-0 active:scale-90 transition-transform"
         >
-          Закрыть ✕
+          <CloseIcon className="w-4 h-4" />
         </button>
       </div>
 

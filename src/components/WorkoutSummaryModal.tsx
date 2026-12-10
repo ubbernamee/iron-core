@@ -2,7 +2,8 @@ import React, { useMemo } from 'react';
 import { MuscleGroupId } from '../types';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { AnimatedNumber } from './AnimatedNumber';
-import { CheckIcon, CloseIcon, ShareIcon } from './Icons';
+import { CheckIcon, ChevronLeftIcon, CloseIcon, ShareIcon } from './Icons';
+import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
 
 interface WorkoutSummaryModalProps {
   isOpen: boolean;
@@ -57,6 +58,8 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
       .slice(0, 5);
   }, [todayMuscleLoad]);
 
+  const edgeSwipe = useEdgeSwipeBack({ enabled: isOpen, onBack: onClose, hapticsEnabled });
+
   if (!isOpen) return null;
 
   const dateLabel = new Date().toLocaleDateString('ru-RU', {
@@ -66,8 +69,19 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
 
   return (
     <div
+      {...edgeSwipe.handlers}
+      style={edgeSwipe.style}
       className="ic-summary-overlay fixed inset-0 z-[105] flex flex-col justify-between p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] overflow-y-auto"
     >
+      {edgeSwipe.dragX > 10 && (
+        <div
+          aria-hidden="true"
+          style={{ opacity: Math.min(1, edgeSwipe.dragX / 72) }}
+          className="ic-edge-swipe-pill fixed left-2 top-1/2 -translate-y-1/2 z-50 pointer-events-none"
+        >
+          <ChevronLeftIcon className="w-4 h-4" />
+        </div>
+      )}
       {/* Top Bar */}
       <div className="max-w-md w-full mx-auto flex items-center justify-between">
         <span className="text-[11px] font-medium uppercase tracking-[0.12em] luma-muted">

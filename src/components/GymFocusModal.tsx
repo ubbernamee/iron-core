@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { calculateE1RM, formatTime, roundToStep } from '../engine/math';
 import { useRestTimer } from '../hooks/useRestTimerStore';
+import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
+import { ChevronLeftIcon } from './Icons';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BarbellWebGL3D } from './BarbellWebGL3D';
 import { PendingSetInfo } from './DynamicIslandBar';
@@ -65,6 +67,8 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
     setIsSliding(false);
     hapticThresholdFiredRef.current = false;
   }, [nextPendingSet?.setKey, isOpen]);
+
+  const edgeSwipe = useEdgeSwipeBack({ enabled: isOpen, onBack: onClose, hapticsEnabled });
 
   if (!isOpen) return null;
 
@@ -142,9 +146,19 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
 
   return (
     <div
-      style={{ backgroundColor: 'var(--ic-surface)' }}
+      {...edgeSwipe.handlers}
+      style={{ backgroundColor: 'var(--ic-surface)', ...edgeSwipe.style }}
       className="fixed inset-0 z-[75] flex flex-col justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto"
     >
+      {edgeSwipe.dragX > 10 && (
+        <div
+          aria-hidden="true"
+          style={{ opacity: Math.min(1, edgeSwipe.dragX / 72) }}
+          className="ic-edge-swipe-pill fixed left-2 top-1/2 -translate-y-1/2 z-50 pointer-events-none"
+        >
+          <ChevronLeftIcon className="w-4 h-4" />
+        </div>
+      )}
       {/* Top Swiss Industrial HUD Header */}
       <div className="max-w-xl w-full mx-auto space-y-3">
         <div className="flex items-center justify-between gap-3">
