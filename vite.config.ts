@@ -26,7 +26,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'push-sw.js', 'models/athlete-sculpture.bin'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'push-sw.js'],
       manifest: {
         name: 'IRON CORE',
         short_name: 'IRON CORE',
@@ -52,11 +52,19 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,bin}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         importScripts: ['push-sw.js'],
         runtimeCaching: [
+          {
+            urlPattern: /\/models\/.*\.bin$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ironcore-3d-models-cache',
+              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 180 },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
             handler: 'CacheFirst',
