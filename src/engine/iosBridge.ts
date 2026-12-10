@@ -1,18 +1,4 @@
-import {
-  getSoundProfile,
-  initAudioUnlock,
-  setSoundProfile,
-  SoundProfileId,
-  playCollarLatch,
-  playCountdownTick,
-  playMechanicalTick,
-  playPlateClank,
-  playPrChord,
-  playRestCompleteChime,
-  playSetSnap,
-} from './soundEngine';
-
-initAudioUnlock();
+import { playRestTimerAlert } from './timerAlert';
 
 export const NativeiOSBridge = {
   isNativeCapacitor(): boolean {
@@ -101,31 +87,7 @@ export const NativeiOSBridge = {
       return false;
     }
   },
-  getSoundProfile(): SoundProfileId {
-    return getSoundProfile();
-  },
-  setSoundProfile(profile: SoundProfileId): void {
-    setSoundProfile(profile);
-  },
   playChime(enabled = true): void {
-    playRestCompleteChime(enabled);
-  },
-  playPlateClank(enabled = true, pitchMultiplier = 1): void {
-    playPlateClank(enabled, pitchMultiplier);
-  },
-  playCollarLatch(enabled = true): void {
-    playCollarLatch(enabled);
-  },
-  playTick(enabled = true): void {
-    playMechanicalTick(enabled);
-  },
-  playCountdownTick(enabled = true, secondsLeft = 3): void {
-    playCountdownTick(enabled, secondsLeft);
-  },
-  playSetSnap(enabled = true): void {
-    playSetSnap(enabled);
-  },
-  playPrPulse(enabled = true): void {
-    playPrChord(enabled);
+    playRestTimerAlert(enabled);
   },
 };

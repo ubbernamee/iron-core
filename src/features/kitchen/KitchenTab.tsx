@@ -259,7 +259,6 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
     if (nextId === kitchenSubTab) return;
     setSubDir(nextIdx > activeSubIdx ? 'right' : 'left');
     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-    NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
     setKitchenSubTab(nextId);
   };
 

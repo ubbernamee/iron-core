@@ -8,6 +8,28 @@ import { initSavedThemeSync } from './hooks/useThemeSync';
 
 installGlobalCrashHandlers();
 initSavedThemeSync();
+
+// Load web fonts asynchronously after first paint so iOS Safari never blocks startup on network
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const loadFonts = () => {
+    if (document.getElementById('ic-google-fonts')) return;
+    const link = document.createElement('link');
+    link.id = 'ic-google-fonts';
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap';
+    document.head.appendChild(link);
+  };
+  const ric = (
+    window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+    }
+  ).requestIdleCallback;
+  if (typeof ric === 'function') {
+    ric(loadFonts, { timeout: 1400 });
+  } else {
+    globalThis.setTimeout(loadFonts, 180);
+  }
+}
 import './index.css';
 import './styles/ios-optimizations.css';
 import './styles/theme-tokens.css';

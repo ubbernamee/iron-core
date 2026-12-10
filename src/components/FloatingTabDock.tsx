@@ -44,7 +44,6 @@ export function FloatingTabDock<T extends string = string>({
     if (!nextTab || nextTab.id === activeTab) return;
     const dir: 'left' | 'right' = clamped > activeIdx ? 'right' : 'left';
     NativeiOSBridge.haptic('light', hapticsEnabled);
-    NativeiOSBridge.playTick(soundEnabled);
     onSelectTab(nextTab.id, dir);
   };
 

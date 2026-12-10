@@ -643,7 +643,6 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             type="button"
                             onClick={() => {
                               NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                              NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                               setReadinessShift(opt.val);
                             }}
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums transition-all active:scale-90 ${
@@ -1376,7 +1375,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                           className="native-cell-pill ic-tactile h-9 px-3 rounded-[10px] flex items-center justify-center gap-1 ic-metric-display text-[15px] font-semibold luma-title transition-all"
                                           title="Открыть раскладку блинов и 3D"
                                         >
-                                          <AnimatedNumber value={b.weightKg} />
+                                          <span className="tabular-nums">{Math.abs(b.weightKg % 1) > 0.01 ? Math.round(b.weightKg * 4) / 4 : Math.round(b.weightKg)}</span>
                                           <span className="font-sans text-[11px] font-normal luma-muted">кг</span>
                                         </button>
                                       ) : (

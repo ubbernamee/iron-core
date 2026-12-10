@@ -17,7 +17,29 @@ import { IOSPopoverSelect } from './components/IOSPopoverSelect';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
 import { useThemeSync } from './hooks/useThemeSync';
-import { decryptBackupEnvelope, encryptBackupEnvelope, isEncryptedBackupEnvelope } from './utils/cryptoBackup';
+import { isEncryptedBackupEnvelope } from './utils/cryptoBackup';
+import {
+  buildCycleCsvInWorker,
+  computeAcwrInWorker,
+  decryptBackupInWorker,
+  encryptBackupInWorker,
+} from './services/backgroundWorker';
+import { computeGhostPacer } from './engine/ghostPacer';
+import { broadcastCrdtEvents, initCrdtEventSync } from './services/crdtSync';
+import { computeRealRestTelemetrySec } from './storage/eventLog';
+import {
+  closeLabModal,
+  hasCompletedOnboarding,
+  markOnboardingCompleted,
+  openOnboardingModal,
+  setAcwrReport,
+  telemetry80Store,
+  useAppUI80,
+} from './stores/appExternalStores';
+import { downloadTextFile, openPrintableCycleReport } from './utils/cycleReportExport';
+import { subscribeShakeGesture } from './services/motionSensors';
+import { appendActionEvent, popLatestUndoableEvent, MealLogPayload, SetToggledPayload } from './storage/eventLog';
+import { runViewTransition } from './utils/viewTransition';
 import { WorkoutNavigatorSheet } from './features/sheets/WorkoutNavigatorSheet';
 import { HistoryDateSheet } from './features/sheets/HistoryDateSheet';
 import { SystemDialogs } from './features/sheets/SystemDialogs';
@@ -29,6 +51,8 @@ const FormCheckVision = lazy(() => import('./components/FormCheckVision').then((
 const GymFocusModal = lazy(() => import('./components/GymFocusModal').then((m) => ({ default: m.GymFocusModal })));
 import type { HudTelemetryTarget } from './components/HudVideoRecorder';
 const HudVideoRecorder = lazy(() => import('./components/HudVideoRecorder').then((m) => ({ default: m.HudVideoRecorder })));
+const LabVaultModal = lazy(() => import('./components/LabVaultModal').then((m) => ({ default: m.LabVaultModal })));
+const OnboardingModal = lazy(() => import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
 import {
   BoltIcon,
   CameraIcon,
@@ -163,7 +187,19 @@ import {
 export default function App() {
   const isNativeApp = NativeiOSBridge.isNativeCapacitor();
   const [isHydrated, setIsHydrated] = useState(false);
+  const ui80 = useAppUI80();
   const [storageBanner, setStorageBanner] = useState<string>('');
+  const [undoBanner, setUndoBanner] = useState<string>('');
+  const undoTimerRef = useRef<number | null>(null);
+
+  const showUndoBanner = useCallback((label: string, ms = 4500) => {
+    setUndoBanner(label);
+    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoBanner('');
+      undoTimerRef.current = null;
+    }, ms);
+  }, []);
 
   const [programs, setPrograms] = useState<TrainingProgram[]>([EMPTY_PROGRAM_PLACEHOLDER]);
   const [activeProgramId, setActiveProgramId] = useState<string>('path-100kg');
@@ -477,7 +513,6 @@ export default function App() {
         if (s.activeTab) setActiveTab(s.activeTab);
         if (s.iosSettings) setIosSettings((prev) => ({ ...prev, ...s.iosSettings }));
 
-        initOfflineCloudSync();
         if (s.timerEndTime) {
           const rem = Math.max(0, Math.round((s.timerEndTime - Date.now()) / 1000));
           if (rem > 0) {
@@ -492,9 +527,21 @@ export default function App() {
           setTimeout(() => setStorageBanner(''), 4000);
         }
 
-        const snaps = await listSafetySnapshots();
-        if (alive) setSnapshots(snaps);
+        // Release UI immediately without waiting on multi-MB backup snapshots or cloud queue
         setIsHydrated(true);
+        // Trigger 15-sec onboarding only for brand-new users with zero completed sets and no sessions
+        if (
+          !hasCompletedOnboarding() &&
+          Object.keys(data.completedSets || {}).length === 0 &&
+          (!data.workoutSessions || data.workoutSessions.length === 0)
+        ) {
+          window.setTimeout(() => {
+            if (alive) openOnboardingModal();
+          }, 900);
+        }
+        window.setTimeout(() => {
+          if (alive) initOfflineCloudSync();
+        }, 1200);
       })
       .catch(() => {
         if (alive) setIsHydrated(true);
@@ -507,6 +554,18 @@ export default function App() {
 
   // Sync unified accent across Dark & Light Luma themes
   useThemeSync(visualTheme, accentPreset);
+
+  // Load IndexedDB safety snapshots lazily only when Settings opens (avoids reading multi-MB backups on startup)
+  useEffect(() => {
+    if (!isSettingsSheetOpen) return;
+    let active = true;
+    void listSafetySnapshots().then((snaps) => {
+      if (active) setSnapshots(snaps);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSettingsSheetOpen]);
 
   // Seamless backward-compat redirect if an old session saved activeTab === 'recipes'
   useEffect(() => {
@@ -640,19 +699,25 @@ export default function App() {
   const selectedDayIdx = currentPos.dayIdx;
 
   const setSelectedWeek = (weekNum: number) => {
-    setDayTransitionDir(weekNum >= selectedWeek ? 'next' : 'prev');
-    setProgramPositions((prev) => ({
-      ...prev,
-      [activeProgram.id]: { week: weekNum, dayIdx: 0 },
-    }));
+    const dir = weekNum >= selectedWeek ? 'next' : 'prev';
+    runViewTransition(() => {
+      setDayTransitionDir(dir);
+      setProgramPositions((prev) => ({
+        ...prev,
+        [activeProgram.id]: { week: weekNum, dayIdx: 0 },
+      }));
+    }, dir === 'next' ? 'tab-right' : 'tab-left');
   };
 
   const setSelectedDayIdx = (dayIdx: number) => {
-    setDayTransitionDir(dayIdx >= selectedDayIdx ? 'next' : 'prev');
-    setProgramPositions((prev) => ({
-      ...prev,
-      [activeProgram.id]: { ...(prev[activeProgram.id] || { week: 1 }), dayIdx },
-    }));
+    const dir = dayIdx >= selectedDayIdx ? 'next' : 'prev';
+    runViewTransition(() => {
+      setDayTransitionDir(dir);
+      setProgramPositions((prev) => ({
+        ...prev,
+        [activeProgram.id]: { ...(prev[activeProgram.id] || { week: 1 }), dayIdx },
+      }));
+    }, dir === 'next' ? 'tab-right' : 'tab-left');
   };
 
   const handleSwitchProgram = (progId: string) => {
@@ -1174,6 +1239,28 @@ export default function App() {
     restTimerStore.stop();
   }, []);
 
+  // Physical Shake-to-Start/Stop Rest Timer on iPhone accelerometer
+  useEffect(() => {
+    if (!iosSettings.shakeTimerEnabled) return;
+    return subscribeShakeGesture(() => {
+      const st = restTimerStore.getSnapshot();
+      NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+      if (st.timerRunning) {
+        stopTimer();
+        showToast('Таймер отдыха сброшен (Shake)', 2200);
+      } else {
+        startTimer(180);
+        showToast('Отдых 3:00 запущен (Shake)', 2200);
+      }
+    });
+  }, [
+    iosSettings.shakeTimerEnabled,
+    iosSettings.hapticsEnabled,
+    startTimer,
+    stopTimer,
+    showToast,
+  ]);
+
   useEffect(() => {
     if (nextPendingSet && nextPendingSet.weightKg) {
       setActivePlateTarget({
@@ -1197,17 +1284,48 @@ export default function App() {
     setActivePlateTarget(null);
   }, [nextPendingSet, computedDayItems]);
 
-  const triggerSetShockwave = (key: string, willCompleteAll: boolean) => {
+  const triggerSetShockwave = (key: string, willCompleteAll: boolean, weightKg?: number | null) => {
     setRecentBurstSetKey(key);
     setTimeout(() => setRecentBurstSetKey((prev) => (prev === key ? null : prev)), 600);
     if (willCompleteAll) {
-      NativeiOSBridge.playPrPulse(iosSettings.soundEffectsEnabled);
       spawnCelebrationBurst();
       setTimeout(() => setIsWorkoutSummaryOpen(true), 650);
-    } else {
-      NativeiOSBridge.playSetSnap(iosSettings.soundEffectsEnabled);
     }
   };
+
+  const handleUndoLastAction = useCallback(() => {
+    const ev = popLatestUndoableEvent();
+    if (!ev) {
+      setUndoBanner('');
+      return;
+    }
+    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+    setUndoBanner('');
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+
+    if (ev.type === 'SET_TOGGLED') {
+      const p = ev.payload as SetToggledPayload;
+      setCompletedSets((prev) => {
+        const next = { ...prev };
+        for (const k of p.keys) {
+          next[k] = Boolean(p.prevStates[k]);
+        }
+        return next;
+      });
+      if (p.nextDone) stopTimer();
+      showToast('Подход отменён', 2000);
+    } else if (ev.type === 'MEAL_ADDED') {
+      const p = ev.payload as MealLogPayload;
+      setNutritionLog((prev) => ({
+        ...prev,
+        entries: prev.entries.filter((e) => e.uid !== p.uid),
+      }));
+      showToast(`Удалено: ${p.name}`, 2000);
+    }
+  }, [iosSettings.hapticsEnabled, stopTimer, showToast]);
 
   const getSupersetPartnerSetKey = useCallback(
     (setKey: string): string | null => {
@@ -1269,8 +1387,24 @@ export default function App() {
     const newlyCompletedCount = keysToMark.filter((k) => !completedSets[k]).length;
     const willCompleteAll = completedSetsCount + newlyCompletedCount >= flatDaySets.length;
 
+    const prevStates: Record<string, boolean> = {};
+    for (const k of keysToMark) prevStates[k] = Boolean(completedSets[k]);
+    const ev = appendActionEvent<SetToggledPayload>(
+      'SET_TOGGLED',
+      targetSet.weightKg ? `${targetSet.exerciseName} · ${targetSet.weightKg} кг` : targetSet.exerciseName,
+      {
+        keys: keysToMark,
+        nextDone: true,
+        prevStates,
+        weightKg: targetSet.weightKg,
+        exerciseName: targetSet.exerciseName,
+      }
+    );
+    broadcastCrdtEvents([ev]);
+    showUndoBanner(targetSet.weightKg ? `Засчитано · ${targetSet.weightKg} кг` : 'Подход засчитан');
+
     NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
-    triggerSetShockwave(targetSet.setKey, willCompleteAll);
+    triggerSetShockwave(targetSet.setKey, willCompleteAll, targetSet.weightKg);
 
     setCompletedSets((prev) => {
       const next = { ...prev };
@@ -1333,6 +1467,22 @@ export default function App() {
     const nextVal = !completedSets[setKey];
     const partnerKey = getSupersetPartnerSetKey(setKey);
     const keysToToggle = partnerKey ? [setKey, partnerKey] : [setKey];
+    const matchedSet = flatDaySets.find((s) => s.setKey === setKey);
+    const prevStates: Record<string, boolean> = {};
+    for (const k of keysToToggle) prevStates[k] = Boolean(completedSets[k]);
+
+    const ev = appendActionEvent<SetToggledPayload>(
+      'SET_TOGGLED',
+      matchedSet?.weightKg ? `${matchedSet.exerciseName} · ${matchedSet.weightKg} кг` : 'Подход',
+      {
+        keys: keysToToggle,
+        nextDone: nextVal,
+        prevStates,
+        weightKg: matchedSet?.weightKg ?? null,
+        exerciseName: matchedSet?.exerciseName,
+      }
+    );
+    broadcastCrdtEvents([ev]);
 
     setCompletedSets((prev) => {
       const next = { ...prev };
@@ -1343,7 +1493,8 @@ export default function App() {
     if (nextVal) {
       const newlyCompletedCount = keysToToggle.filter((k) => !completedSets[k]).length;
       const willCompleteAll = completedSetsCount + newlyCompletedCount >= flatDaySets.length;
-      triggerSetShockwave(setKey, willCompleteAll);
+      triggerSetShockwave(setKey, willCompleteAll, matchedSet?.weightKg);
+      showUndoBanner(matchedSet?.weightKg ? `Подход · ${matchedSet.weightKg} кг` : 'Подход засчитан');
       if (isBase) startTimer(effectivePct >= 88 ? 300 : 180);
       else startTimer(60);
     }
@@ -1744,6 +1895,33 @@ export default function App() {
     );
   };
 
+  // IRON CORE 8.0: CRDT cross-tab sync + background Worker ACWR fatigue model
+  useEffect(() => initCrdtEventSync(), []);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    let alive = true;
+    void computeAcwrInWorker(workoutSessions, dayTonnage).then((report) => {
+      if (alive) setAcwrReport(report);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isHydrated, workoutSessions, dayTonnage]);
+
+  const ghostPacer = useMemo(
+    () =>
+      computeGhostPacer(
+        workoutSessions,
+        activeProgram.id,
+        dayObj.title,
+        dayTonnage,
+        completedSetsCount,
+        flatDaySets.length
+      ),
+    [workoutSessions, activeProgram.id, dayObj.title, dayTonnage, completedSetsCount, flatDaySets.length]
+  );
+
   const prevSessionTonnage = useMemo(() => {
     const today = getTodayDateKey();
     const prev = workoutSessions.find((s) => s.date !== today && s.tonnageKg > 0);
@@ -1782,6 +1960,7 @@ export default function App() {
   };
 
   const filteredRecipes = useMemo(() => {
+    if (activeTab !== 'fridge' && activeTab !== 'recipes') return [];
     let list = [...mealTemplates];
     if (recipeCategory === 'Избранное') {
       list = list.filter((m) => favoriteRecipes.includes(m.id));
@@ -1813,7 +1992,7 @@ export default function App() {
       });
     }
     return list;
-  }, [mealTemplates, recipeCategory, favoriteRecipes, recipeSearch, recipeSort]);
+  }, [activeTab, mealTemplates, recipeCategory, favoriteRecipes, recipeSearch, recipeSort]);
 
   const handleAddQuickMeal = (preset?: { name: string; kcal: number; p: number; f: number; c: number; slot: MealSlot }) => {
     const name = preset ? preset.name : quickMealName.trim();
@@ -1839,6 +2018,12 @@ export default function App() {
       steps: '',
       uid: Date.now() + Math.random(),
     };
+    appendActionEvent<MealLogPayload>('MEAL_ADDED', `${name} · ${kcal} ккал`, {
+      uid: entry.uid as number,
+      name,
+      kcal,
+    });
+    showUndoBanner(`+${name} (${kcal} ккал)`);
     setNutritionLog((prev) => ({ ...prev, entries: [...prev.entries, entry] }));
     if (!preset) {
       setQuickMealName('');
@@ -1878,7 +2063,7 @@ export default function App() {
   };
 
   const fridgeMatchedRecipes = useMemo(() => {
-    if (selectedFridgeItems.length === 0) return [];
+    if ((activeTab !== 'fridge' && activeTab !== 'recipes') || selectedFridgeItems.length === 0) return [];
     const activeKeywords = FRIDGE_PRODUCTS.filter((p) => selectedFridgeItems.includes(p.id)).flatMap((p) => p.keywords);
     return mealTemplates
       .map((meal) => {
@@ -1891,7 +2076,7 @@ export default function App() {
       })
       .filter((m) => m.hits > 0)
       .sort((a, b) => b.hits - a.hits || b.p - a.p);
-  }, [mealTemplates, selectedFridgeItems]);
+  }, [activeTab, mealTemplates, selectedFridgeItems]);
 
   const toggleFridgeItem = (id: string) => {
     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
@@ -2132,7 +2317,6 @@ export default function App() {
       (peers) => setLivePeers(peers),
       (reaction: LiveGymReaction) => {
         NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
-        NativeiOSBridge.playPrPulse(iosSettings.soundEffectsEnabled);
         showToast(`${reaction.emoji} ${reaction.from}: ${reaction.label || 'Мощно!'}`, 4000);
       }
     );
@@ -2254,6 +2438,33 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  const handleOpenCycleReport = useCallback(() => {
+    const tel = computeRealRestTelemetrySec();
+    openPrintableCycleReport({
+      athleteName: userProfile.name,
+      bodyweightKg: nutritionLog.bodyweight,
+      sbdTotal,
+      dotsScore,
+      exercises,
+      workoutSessions,
+      nutritionDays,
+      acwr: telemetry80Store.getSnapshot().acwr,
+      avgRestSec: tel.avgRestSec,
+    });
+  }, [userProfile.name, nutritionLog.bodyweight, sbdTotal, dotsScore, exercises, workoutSessions, nutritionDays]);
+
+  const handleExportCycleCsv = useCallback(() => {
+    void buildCycleCsvInWorker(workoutSessions, nutritionDays).then((csv) => {
+      downloadTextFile(
+        csv,
+        `ironcore_cycle_${new Date().toISOString().slice(0, 10)}.csv`,
+        'text/csv;charset=utf-8'
+      );
+      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+      showToast('CSV-архив цикла скачан ✓', 2500);
+    });
+  }, [workoutSessions, nutritionDays, iosSettings.hapticsEnabled, showToast]);
+
   const handleExportEncryptedBackup = () => {
     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
     setPromptDialog({
@@ -2271,7 +2482,7 @@ export default function App() {
         void (async () => {
           try {
             const payload = buildCurrentPayload();
-            const envelope = await encryptBackupEnvelope(payload, secret);
+            const envelope = await encryptBackupInWorker(payload, secret);
             const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -2372,7 +2583,7 @@ export default function App() {
             setPromptDialog(null);
             void (async () => {
               try {
-                const decrypted = await decryptBackupEnvelope(raw, secret);
+                const decrypted = await decryptBackupInWorker(raw, secret);
                 const sanitized = sanitizeBackupPayload(decrypted, syncCode);
                 await applyBackupPayload(sanitized, `Перед импортом ${safeFileName}`);
                 NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
@@ -2507,6 +2718,49 @@ export default function App() {
         </ErrorBoundary>
       )}
 
+      {/* ================= IRON CORE 8.0: PRIVATE OPFS LAB (VIDEO A/B + PHOTO TIMELINE) ================= */}
+      {ui80.isLabOpen && (
+        <ErrorBoundary moduleName="Лаборатория">
+          <Suspense fallback={null}>
+            <LabVaultModal
+              isOpen={ui80.isLabOpen}
+              initialTab={ui80.labInitialTab}
+              onClose={closeLabModal}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              showToast={showToast}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ================= IRON CORE 8.0: 15-SECOND ENGINEERING ONBOARDING ================= */}
+      {ui80.isOnboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingModal
+            isOpen={ui80.isOnboardingOpen}
+            programs={programs}
+            initialName={userProfile.name}
+            initialBodyweight={nutritionLog.bodyweight}
+            initialBench={exercises.find((e) => e.id === 'bench')?.oneRepMax || 100}
+            initialSquat={exercises.find((e) => e.id === 'squat')?.oneRepMax || 130}
+            initialDeadlift={exercises.find((e) => e.id === 'deadlift')?.oneRepMax || 150}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+            onSkip={markOnboardingCompleted}
+            onComplete={(res) => {
+              setUserProfile((p) => ({ ...p, name: res.name, gender: res.gender }));
+              setNutritionLog((n) => ({ ...n, bodyweight: res.bodyweightKg }));
+              setSeasonPhase(res.seasonPhase);
+              handleUpdate1RM('bench', res.bench1RM);
+              handleUpdate1RM('squat', res.squat1RM);
+              handleUpdate1RM('deadlift', res.deadlift1RM);
+              if (res.recommendedProgramId) setActiveProgramId(res.recommendedProgramId);
+              markOnboardingCompleted();
+              showToast('Калибровка IRON CORE 8.0 применена ✓', 3000);
+            }}
+          />
+        </Suspense>
+      )}
+
       {/* ================= HARDWARE MINIMALIST SPLASH SCREEN ================= */}
       <SplashScreen
         isReady={isHydrated}
@@ -2536,6 +2790,9 @@ export default function App() {
         shortcutsEnabled={iosSettings.shortcutsIslandEnabled}
         hapticsEnabled={iosSettings.hapticsEnabled}
         toastMessage={storageBanner}
+        undoLabel={undoBanner}
+        onUndo={handleUndoLastAction}
+        ghostBadge={ghostPacer.compactBadge}
       />
 
       {/* ================= MAIN APP STAGE ================= */}
@@ -2854,6 +3111,12 @@ export default function App() {
                 iosSettings={iosSettings}
                 setSelectedHistoryDate={setSelectedHistoryDate}
                 showToast={showToast}
+                onApplyDeload={() => {
+                  setReadinessShift(-15);
+                  showToast('Deload −15% активирован на рабочие веса ✓', 3000);
+                }}
+                onOpenCycleReport={handleOpenCycleReport}
+                onExportCycleCsv={handleExportCycleCsv}
               />
             </Suspense>
           </ErrorBoundary>
@@ -3114,7 +3377,9 @@ export default function App() {
             setIosSettings={setIosSettings}
             snapshots={snapshots}
             handleExportBackup={handleExportBackup}
-        handleExportEncryptedBackup={handleExportEncryptedBackup}
+            handleExportEncryptedBackup={handleExportEncryptedBackup}
+            onOpenCycleReport={handleOpenCycleReport}
+            onExportCycleCsv={handleExportCycleCsv}
             handleImportBackup={handleImportBackup}
             applyBackupPayload={applyBackupPayload}
           />
@@ -3263,7 +3528,7 @@ export default function App() {
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         <div className="mt-2">
-          {activePlateTarget ? (
+          {isBarbellSheetOpen && activePlateTarget ? (
             <ErrorBoundary moduleName="3D-штанга" compact>
               <Suspense
                 fallback={
@@ -3793,8 +4058,10 @@ export default function App() {
         tabs={tabsList}
         activeTab={activeTab}
         onSelectTab={(nextTab, dir) => {
-          setTabDir(dir);
-          setActiveTab(nextTab);
+          runViewTransition(() => {
+            setTabDir(dir);
+            setActiveTab(nextTab);
+          }, dir === 'right' ? 'tab-right' : 'tab-left');
         }}
         hapticsEnabled={iosSettings.hapticsEnabled}
         soundEnabled={iosSettings.soundEffectsEnabled}

@@ -164,6 +164,7 @@ export interface IOSSettings {
   shortcutsIslandEnabled: boolean;
   shortcutName: string;
   soundEffectsEnabled: boolean;
+  shakeTimerEnabled?: boolean;
 }
 
 export interface ProgramPosition {

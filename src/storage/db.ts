@@ -223,10 +223,20 @@ export async function hydrateFromIndexedDB(): Promise<HydratedStore> {
     ]);
 
   const builtInVideoMap = new Map(DEFAULT_MEAL_TEMPLATES.map((m) => [m.id, m.video]));
+  let mealsVideoChanged = false;
   const syncedMeals = (Array.isArray(rawMeals) && rawMeals.length > 0 ? rawMeals : DEFAULT_MEAL_TEMPLATES).map(
-    (m) => (builtInVideoMap.has(m.id) ? { ...m, video: builtInVideoMap.get(m.id) } : m)
+    (m) => {
+      if (builtInVideoMap.has(m.id)) {
+        const targetVideo = builtInVideoMap.get(m.id);
+        if (m.video !== targetVideo) {
+          mealsVideoChanged = true;
+          return { ...m, video: targetVideo };
+        }
+      }
+      return m;
+    }
   );
-  if (rawMeals) {
+  if (rawMeals && mealsVideoChanged) {
     await db.put('kv', syncedMeals, 'mealTemplates');
   }
 

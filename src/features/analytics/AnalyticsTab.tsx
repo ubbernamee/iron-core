@@ -7,6 +7,8 @@ import { PrecisionDial } from '../../components/PrecisionDial';
 import { BodyTimelineWidget } from '../../components/BodyTimelineWidget';
 import { StrengthPassportWidgets } from '../../components/StrengthPassportWidgets';
 import { NativeiOSBridge } from '../../engine/iosBridge';
+import { fitLoadVelocityProfile } from '../../engine/lvpEngine';
+import { openLabModal, useTelemetry80 } from '../../stores/appExternalStores';
 import { calculateE1RM, roundToStep } from '../../engine/math';
 import {
   ExerciseConfig,
@@ -41,6 +43,9 @@ export interface AnalyticsTabProps {
   iosSettings: IOSSettings;
   setSelectedHistoryDate: React.Dispatch<React.SetStateAction<string | null>>;
   showToast: (msg: string, ms?: number) => void;
+  onApplyDeload?: () => void;
+  onOpenCycleReport?: () => void;
+  onExportCycleCsv?: () => void;
 }
 
 export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
@@ -58,7 +63,11 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   iosSettings,
   setSelectedHistoryDate,
   showToast,
+  onApplyDeload,
+  onOpenCycleReport,
+  onExportCycleCsv,
 }) => {
+  const { acwr, lvpSamples } = useTelemetry80();
   const [calcSubTab, setCalcSubTab] = useState<'strength' | 'body3d' | 'progress'>('strength');
   const [calcExId, setCalcExId] = useState<ExerciseId>('bench');
   const [calcWeight, setCalcWeight] = useState<number>(85);
@@ -108,7 +117,6 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       type="button"
                       onClick={() => {
                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                         setCalcSubTab(st.id);
                       }}
                       className={`relative z-10 py-2 rounded-full text-xs font-semibold transition-colors ${
@@ -356,6 +364,134 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                     hapticsEnabled={iosSettings.hapticsEnabled}
                     onToast={(msg, ms) => showToast(msg, ms)}
                   />
+                </div>
+
+                {/* 8.0 ACWR Fatigue & Auto-Deload Model (computed in Web Worker) */}
+                {acwr && (
+                  <div className="slate-card rounded-[20px] p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-mono text-[10px] uppercase tracking-[0.12em] luma-muted">
+                          ACWR · Усталость 7д / 28д
+                        </div>
+                        <div className="text-sm font-semibold luma-title mt-0.5">{acwr.headline}</div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full font-mono tabular text-xs font-bold ${
+                          acwr.zone === 'overload'
+                            ? 'bg-rose-500/20 text-rose-300 border border-rose-400/35'
+                            : acwr.zone === 'caution'
+                            ? 'bg-amber-400/20 text-amber-300 border border-amber-400/35'
+                            : 'bg-[var(--ic-accent-soft)] ic-signal-text border border-[var(--ic-accent-border)]'
+                        }`}
+                      >
+                        {acwr.ratio.toFixed(2)}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] luma-muted leading-relaxed">{acwr.advice}</p>
+
+                    <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                      {acwr.weeklyTrend.map((w) => (
+                        <div key={w.weekLabel} className="slate-well rounded-xl p-2 text-center">
+                          <div className="text-[9.5px] font-mono luma-muted">{w.weekLabel}</div>
+                          <div className="font-mono tabular text-[11px] font-semibold luma-title mt-0.5">
+                            {w.tonnageKg > 0 ? `${(w.tonnageKg / 1000).toFixed(1)}т` : '—'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {acwr.recommendDeload && onApplyDeload && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                          onApplyDeload();
+                        }}
+                        className="w-full py-2.5 rounded-xl luma-primary-btn text-xs font-semibold active:scale-[0.98] transition-transform"
+                      >
+                        Включить Deload (−15% на цикл)
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* 8.0 Load-Velocity Profile (LVP) Summary */}
+                {(() => {
+                  const benchEx = exercises.find((e) => e.id === 'bench');
+                  const reg = fitLoadVelocityProfile(lvpSamples, 'bench', benchEx?.oneRepMax || 100);
+                  return (
+                    <div className="slate-card rounded-[20px] p-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-mono text-[10px] uppercase tracking-[0.12em] luma-muted">
+                            LVP · Профиль Нагрузка–Скорость
+                          </div>
+                          <div className="text-sm font-semibold luma-title mt-0.5">
+                            Жим · Авто-1ПМ {reg.estimated1RM} кг
+                          </div>
+                        </div>
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded-full luma-surface-tile luma-muted">
+                          {reg.sampleCount} зам. · R² {reg.r2}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 text-center font-mono tabular">
+                        {[0.6, 0.75, 0.9].map((pct) => {
+                          const w = roundToStep((benchEx?.oneRepMax || 100) * pct, 2.5);
+                          return (
+                            <div key={pct} className="slate-well rounded-xl p-2">
+                              <div className="text-[9.5px] luma-muted">{Math.round(pct * 100)}% ({w} кг)</div>
+                              <div className="text-xs font-semibold ic-signal-text mt-0.5">
+                                {reg.expectedVelocityAt(w)} м/с
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 8.0 Private OPFS Lab & Swiss Cycle Report Actions */}
+                <div className="slate-card rounded-[20px] p-3.5 space-y-2">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.12em] luma-muted px-0.5">
+                    Лаборатория & Экспорт цикла
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        openLabModal('video');
+                      }}
+                      className="py-2.5 px-3 rounded-xl luma-surface-tile text-xs font-semibold luma-title active:scale-95 transition-transform"
+                    >
+                      Видео A/B · Фото
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        onOpenCycleReport?.();
+                      }}
+                      className="py-2.5 px-3 rounded-xl luma-surface-tile text-xs font-semibold luma-title active:scale-95 transition-transform"
+                    >
+                      Отчёт цикла (PDF)
+                    </button>
+                  </div>
+                  {onExportCycleCsv && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        onExportCycleCsv();
+                      }}
+                      className="w-full py-2 rounded-xl slate-well text-[11px] font-mono luma-muted hover:opacity-100 active:scale-[0.98] transition-all"
+                    >
+                      Скачать сырые данные (CSV · Web Worker)
+                    </button>
+                  )}
                 </div>
 
                 {/* 2. 8-Week Load & Deload Engine */}

@@ -1,4 +1,4 @@
-import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { FullBackupPayload, NutritionDayRecord, WorkoutSessionRecord } from '../types';
 import { decryptBackupEnvelope, encryptBackupEnvelope } from '../utils/cryptoBackup';
 import {
@@ -12,26 +12,38 @@ const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 let client: SupabaseClient | null = null;
+let clientPromise: Promise<SupabaseClient | null> | null = null;
 
 export function isCloudConfigured(): boolean {
   return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 }
 
-export function getSupabaseClient(): SupabaseClient | null {
+export async function getSupabaseClient(): Promise<SupabaseClient | null> {
   if (!isCloudConfigured()) return null;
-  if (!client) {
-    client = createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-      },
-    });
+  if (client) return client;
+  if (!clientPromise) {
+    clientPromise = import('@supabase/supabase-js')
+      .then(({ createClient }) => {
+        if (!client) {
+          client = createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
+            auth: {
+              persistSession: true,
+              autoRefreshToken: true,
+            },
+          });
+        }
+        return client;
+      })
+      .catch(() => {
+        clientPromise = null;
+        return null;
+      });
   }
-  return client;
+  return clientPromise;
 }
 
 export async function ensureCloudAuthSession(): Promise<string | null> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return null;
   try {
     const { data: existing } = await sb.auth.getSession();
@@ -48,7 +60,7 @@ export async function ensureCloudAuthSession(): Promise<string | null> {
 
 
 export async function getCloudAccessToken(ensureSession = false): Promise<string | null> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return null;
   try {
     const { data } = await sb.auth.getSession();
@@ -72,7 +84,7 @@ export interface CloudAccountInfo {
 }
 
 export async function getCloudAccountInfo(): Promise<CloudAccountInfo | null> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return null;
   try {
     const { data } = await sb.auth.getSession();
@@ -95,7 +107,7 @@ export async function getCloudAccountInfo(): Promise<CloudAccountInfo | null> {
 export async function sendCloudEmailLink(
   rawEmail: string
 ): Promise<{ ok: boolean; mode?: 'linked' | 'otp'; message: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, message: 'Supabase не настроен в переменных окружения.' };
 
   const email = rawEmail.trim().toLowerCase();
@@ -141,7 +153,7 @@ export async function sendCloudEmailLink(
 }
 
 export async function signOutCloudAccount(): Promise<void> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return;
   try {
     await sb.auth.signOut();
@@ -151,7 +163,7 @@ export async function signOutCloudAccount(): Promise<void> {
 export async function syncWorkoutSessionToCloud(
   session: WorkoutSessionRecord
 ): Promise<{ ok: boolean; error?: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Supabase не настроен.' };
   const userId = await ensureCloudAuthSession();
   if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
@@ -181,7 +193,7 @@ export async function syncWorkoutSessionToCloud(
 export async function syncNutritionDayToCloud(
   day: NutritionDayRecord
 ): Promise<{ ok: boolean; error?: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Supabase не настроен.' };
   const userId = await ensureCloudAuthSession();
   if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
@@ -207,7 +219,7 @@ export async function pushBackupToCloud(
   syncCode: string,
   payload: FullBackupPayload
 ): Promise<{ ok: boolean; error?: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Добавь VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в Vercel.' };
 
   const cleanCode = normalizeRoomOrSyncCode(syncCode, 8, 64);
@@ -253,7 +265,7 @@ export async function pushBackupToCloud(
 export async function pullBackupFromCloud(
   syncCode: string
 ): Promise<{ ok: boolean; payload?: Partial<FullBackupPayload>; error?: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Supabase не настроен в переменных окружения.' };
 
   const cleanCode = normalizeRoomOrSyncCode(syncCode, 8, 64);
@@ -347,8 +359,7 @@ export function joinLiveGymRoom(
   sendReaction: (emoji: string, label: string) => void;
   leave: () => void;
 } | null {
-  const sb = getSupabaseClient();
-  if (!sb) return null;
+  if (!isCloudConfigured()) return null;
 
   const safeRoom = normalizeRoomOrSyncCode(roomCode, 6, 32) || 'gym-01-live';
   const randBytes = new Uint8Array(8);
@@ -375,14 +386,22 @@ export function joinLiveGymRoom(
     onPeersChange(Array.from(peersMap.values()));
   };
 
-  const channel: RealtimeChannel = sb.channel(`ironcore-gym-${safeRoom}`, {
-    config: {
-      presence: { key: myKey },
-      broadcast: { self: false },
-    },
-  });
+  let activeClient: SupabaseClient | null = null;
+  let activeChannel: RealtimeChannel | null = null;
+  let leftEarly = false;
 
-  channel
+  void getSupabaseClient().then((sb) => {
+    if (!sb || leftEarly) return;
+    activeClient = sb;
+    const channel: RealtimeChannel = sb.channel(`ironcore-gym-${safeRoom}`, {
+      config: {
+        presence: { key: myKey },
+        broadcast: { self: false },
+      },
+    });
+    activeChannel = channel;
+
+    channel
     .on('presence', { event: 'sync' }, () => {
       const state = channel.presenceState<LiveGymPeerState>();
       const activeKeys = new Set<string>([myKey]);
@@ -449,11 +468,12 @@ export function joinLiveGymRoom(
       }
     })
     .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
+      if (status === 'SUBSCRIBED' && !leftEarly) {
         isSubscribed = true;
         await channel.track(latestState);
       }
     });
+  });
 
   return {
     updateMyState: (next: LiveGymPeerState) => {
@@ -461,20 +481,20 @@ export function joinLiveGymRoom(
       latestState = cleanNext;
       peersMap.set(myKey, cleanNext);
       emitPeers();
-      if (isSubscribed) {
-        void channel.send({
+      if (isSubscribed && activeChannel) {
+        void activeChannel.send({
           type: 'broadcast',
           event: 'peer-update',
           payload: { key: myKey, state: cleanNext },
         });
-        void channel.track(cleanNext);
+        void activeChannel.track(cleanNext);
       }
     },
     sendReaction: (emoji: string, label: string) => {
-      if (isSubscribed) {
+      if (isSubscribed && activeChannel) {
         const safeEmoji = ALLOWED_REACTION_EMOJIS.has(emoji) ? emoji : '🔥';
         const safeLabel = sanitizePlainText(label, 24);
-        void channel.send({
+        void activeChannel.send({
           type: 'broadcast',
           event: 'gym-reaction',
           payload: { key: myKey, from: latestState.name, emoji: safeEmoji, label: safeLabel, at: Date.now() },
@@ -482,8 +502,12 @@ export function joinLiveGymRoom(
       }
     },
     leave: () => {
+      leftEarly = true;
       isSubscribed = false;
-      void sb.removeChannel(channel);
+      if (activeClient && activeChannel) {
+        void activeClient.removeChannel(activeChannel);
+      }
+      activeChannel = null;
     },
   };
 }

@@ -86,7 +86,6 @@ export const WorkoutNavigatorSheet: React.FC<WorkoutNavigatorSheetProps> = ({
                   type="button"
                   onClick={() => {
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                     setSelectedWeek(w.week);
                   }}
                   className={`px-3.5 py-2 rounded-xl font-mono tabular text-xs font-semibold shrink-0 transition-all active:scale-95 ${
@@ -121,7 +120,6 @@ export const WorkoutNavigatorSheet: React.FC<WorkoutNavigatorSheetProps> = ({
                 type="button"
                 onClick={() => {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                   setSelectedDayIdx(idx);
                 }}
                 className={`relative z-10 py-2 px-2 rounded-full text-xs font-semibold transition-colors truncate ${
@@ -157,7 +155,6 @@ export const WorkoutNavigatorSheet: React.FC<WorkoutNavigatorSheetProps> = ({
                 type="button"
                 onClick={() => {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                   setReadinessShift(opt.val);
                 }}
                 className={`relative z-10 py-2 rounded-full font-mono text-[11px] font-medium transition-colors ${

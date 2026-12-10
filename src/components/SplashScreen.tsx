@@ -212,17 +212,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(
       }
 
       const pal = readLiveAppPalette();
-      const brushedPattern = createBrushedMetalPattern(ctx, pal.light, pal.grainAlpha);
+      const brushedPattern = window.innerWidth >= 768 ? createBrushedMetalPattern(ctx, pal.light, pal.grainAlpha) : null;
 
       let W = window.innerWidth;
       let H = window.innerHeight;
-      let DPR = Math.min(window.devicePixelRatio || 1, 2);
+      const maxDpr = window.innerWidth < 768 ? 1.5 : 2;
+      let DPR = Math.min(window.devicePixelRatio || 1, maxDpr);
       let fontSize = 28;
       let letterWidths: number[] = [];
       let baseTotalW = 0;
 
       const resize = () => {
-        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        DPR = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
         W = canvas.clientWidth || window.innerWidth;
         H = canvas.clientHeight || window.visualViewport?.height || window.innerHeight;
         canvas.width = Math.round(W * DPR);
@@ -251,9 +252,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(
         window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
       }
 
-      const pressMs = isWarmStart ? 240 : 620;
-      const holdUntilMs = isWarmStart ? 520 : 1580;
-      const releaseDurMs = isWarmStart ? 300 : 480;
+      const pressMs = isWarmStart ? 150 : 340;
+      const holdUntilMs = isWarmStart ? 270 : 760;
+      const releaseDurMs = isWarmStart ? 200 : 300;
 
       const startMs = performance.now();
       let lastFrameMs = startMs;
@@ -296,7 +297,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(
           const tickTimes = [130, 290, 430, 535];
           if (ticksFired < tickTimes.length && elapsed >= tickTimes[ticksFired]) {
             ticksFired += 1;
-            if (soundEnabled) NativeiOSBridge.playTick(true);
             NativeiOSBridge.haptic('light', hapticsEnabled);
           }
         }
@@ -306,9 +306,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(
           impactFired = true;
           spawnImpactSparks(cx, cy);
           NativeiOSBridge.haptic('heavy', hapticsEnabled);
-          if (soundEnabled) {
-            NativeiOSBridge.playPlateClank(true, 0.7);
-          }
         }
 
         // Hydraulic vault release
@@ -320,9 +317,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(
           releaseStartMs = now;
           setIsReleasing(true);
           NativeiOSBridge.haptic('medium', hapticsEnabled);
-          if (soundEnabled) {
-            NativeiOSBridge.playCollarLatch(true);
-          }
           onExitStartRef.current?.();
         }
 

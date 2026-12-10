@@ -149,7 +149,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     Boolean(target instanceof HTMLElement && target.closest('button, a, input, select, textarea'));
 
   const clampedDown = Math.max(0, dragY);
-  const backdropOpacity = entered ? Math.max(0, 0.78 * (1 - clampedDown / 340)) : 0;
+  const backdropOpacity = entered ? Math.max(0, 0.72 * (1 - clampedDown / 340)) : 0;
   const contentOpacity = entered ? Math.max(0.55, 1 - clampedDown / 520) : 0;
   const sheetTransform = !entered ? 'translate3d(0, 100%, 0)' : `translate3d(0, ${dragY}px, 0)`;
 
@@ -163,7 +163,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         backgroundColor: `rgba(2, 4, 9, ${backdropOpacity})`,
         transition: isDragging ? 'none' : `background-color ${exitDurMs}ms var(--spring-ios)`,
       }}
-      className="fixed inset-0 backdrop-blur-md z-[80] flex items-end sm:items-center justify-center touch-none"
+      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center touch-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}

@@ -421,12 +421,13 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
 
     const width = container.clientWidth || 360;
     const height = container.clientHeight || 256;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2));
+    const isMobileViewport = window.innerWidth < 768;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.25 : 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = !isMobileViewport;
+    if (!isMobileViewport) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.replaceChildren();
     container.appendChild(renderer.domElement);
     let contextLost = false;
@@ -1290,9 +1291,6 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           ap.leftP.position.x = -curX;
           if (localT >= 0.96 && !ap.clanked) {
             ap.clanked = true;
-            if (pi === 0 || pi === animatedPlates.length - 1) {
-              NativeiOSBridge.playPlateClank(soundEnabled, 0.72 + pi * 0.08);
-            }
           }
         }
         if (animatedCollar) {
@@ -1309,7 +1307,6 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           animatedCollar.lLever.rotation.x = leverAngle;
           if (snapT >= 0.95 && !animatedCollar.snapped) {
             animatedCollar.snapped = true;
-            NativeiOSBridge.playCollarLatch(soundEnabled);
           }
         }
       }
@@ -1785,7 +1782,6 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
                 type="button"
                 onClick={() => {
                   NativeiOSBridge.haptic('medium', hapticsEnabled);
-                  NativeiOSBridge.playPlateClank(soundEnabled, st.id === 'deadlift' ? 0.85 : 1.05);
                   setActiveStation(st.id);
                 }}
                 className={`relative z-10 py-1.5 rounded-full text-xs font-semibold transition-colors ${

@@ -139,7 +139,6 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
 
   const handleEnableGyro = async () => {
     NativeiOSBridge.haptic('light', hapticsEnabled);
-    NativeiOSBridge.playTick(soundEnabled);
     try {
       const DOE = window.DeviceOrientationEvent as unknown as {
         requestPermission?: () => Promise<'granted' | 'denied'>;
@@ -199,7 +198,6 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
 
   const handleExportCardPng = async () => {
     NativeiOSBridge.haptic('medium', hapticsEnabled);
-    NativeiOSBridge.playPrPulse(soundEnabled);
     try {
       const canvas = document.createElement('canvas');
       canvas.width = 1080;

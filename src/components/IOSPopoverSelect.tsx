@@ -114,13 +114,11 @@ export function IOSPopoverSelect<T extends string = string>({
 
   const handleToggle = () => {
     NativeiOSBridge.haptic('light', hapticsEnabled);
-    NativeiOSBridge.playTick(soundEnabled);
     setIsOpen((prev) => !prev);
   };
 
   const handleSelect = (nextVal: T) => {
     NativeiOSBridge.haptic('light', hapticsEnabled);
-    NativeiOSBridge.playTick(soundEnabled);
     onChange(nextVal);
     setIsOpen(false);
   };

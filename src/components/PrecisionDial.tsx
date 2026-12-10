@@ -62,12 +62,11 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
   );
 
   const commitValue = useCallback(
-    (next: number) => {
+    (next: number, speedNorm = 0.45) => {
       const snapped = clampAndSnap(next);
       if (snapped !== lastEmittedRef.current) {
         lastEmittedRef.current = snapped;
         NativeiOSBridge.haptic('light', hapticsEnabled);
-        if (soundEnabled) NativeiOSBridge.playTick(true);
         onChange(snapped);
       }
     },
@@ -98,7 +97,8 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
     const dx = e.clientX - dragStartXRef.current;
     const rawVal = startValRef.current + (-dx / PX_PER_STEP) * step;
     floatValRef.current = Math.max(min, Math.min(max, rawVal));
-    commitValue(floatValRef.current);
+    const speedNorm = Math.min(1, Math.abs(velocityPxPerMsRef.current) / 1.4);
+    commitValue(floatValRef.current, speedNorm);
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -117,12 +117,12 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
         const nextFloat = floatValRef.current + (-deltaPx / PX_PER_STEP) * step;
         if (nextFloat <= min || nextFloat >= max) {
           floatValRef.current = Math.max(min, Math.min(max, nextFloat));
-          commitValue(floatValRef.current);
+          commitValue(floatValRef.current, Math.min(1, Math.abs(v) / 1.4));
           rafRef.current = 0;
           return;
         }
         floatValRef.current = nextFloat;
-        commitValue(floatValRef.current);
+        commitValue(floatValRef.current, Math.min(1, Math.abs(v) / 1.4));
         v *= Math.pow(0.91, dt / 16);
         if (Math.abs(v) > 0.03) {
           rafRef.current = requestAnimationFrame(stepInertia);
@@ -213,7 +213,7 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
                   transform: `translate3d(${t.offsetPx}px, 0, 0)`,
                   opacity,
                 }}
-                className="absolute flex flex-col items-center justify-center will-change-transform"
+                className="absolute flex flex-col items-center justify-center"
               >
                 <div
                   style={{

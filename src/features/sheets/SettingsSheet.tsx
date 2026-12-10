@@ -1,7 +1,17 @@
 import React, { useRef, useState } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { NativeiOSBridge } from '../../engine/iosBridge';
-import { SoundProfileId } from '../../engine/soundEngine';
+import { isMotionSensorSupported, requestMotionSensorPermission } from '../../services/motionSensors';
+import { computeRealRestTelemetrySec } from '../../storage/eventLog';
+import { openLabModal, openOnboardingModal, useAppUI80 } from '../../stores/appExternalStores';
+import {
+  deleteVaultMedia,
+  getVaultTotalBytes,
+  isOpfsSupported,
+  listVaultMedia,
+  readVaultMediaObjectUrl,
+  VaultMediaItem,
+} from '../../storage/opfsVault';
 import { enableBackgroundPush } from '../../services/webPush';
 import { SnapshotRecord } from '../../storage/db';
 import { FullBackupPayload, IOSSettings } from '../../types';
@@ -25,6 +35,8 @@ export interface SettingsSheetProps {
   snapshots: SnapshotRecord[];
   handleExportBackup: () => void;
   handleExportEncryptedBackup?: () => void;
+  onOpenCycleReport?: () => void;
+  onExportCycleCsv?: () => void;
   handleImportBackup: (file?: File) => Promise<void>;
   applyBackupPayload: (rawIncoming: Partial<FullBackupPayload>, reason: string) => Promise<void>;
 }
@@ -51,16 +63,29 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   snapshots,
   handleExportBackup,
   handleExportEncryptedBackup,
+  onOpenCycleReport,
+  onExportCycleCsv,
   handleImportBackup,
   applyBackupPayload,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
-  const [showSoundTest, setShowSoundTest] = useState(false);
+  const [vaultItems, setVaultItems] = useState<VaultMediaItem[]>([]);
+  const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
+  const [previewTitle, setPreviewTitle] = useState<string>('');
+  const [shakeMsg, setShakeMsg] = useState<string>('');
+  const ui80 = useAppUI80();
+
+  React.useEffect(() => {
+    if (isSettingsSheetOpen && activeTab === 'data') {
+      setVaultItems(listVaultMedia());
+    }
+    if (!isSettingsSheetOpen && previewVideoUrl) {
+      URL.revokeObjectURL(previewVideoUrl);
+      setPreviewVideoUrl(null);
+    }
+  }, [isSettingsSheetOpen, activeTab]);
   const [pushStatus, setPushStatus] = useState('');
   const importJsonRef = useRef<HTMLInputElement | null>(null);
-  const [soundProfile, setSoundProfileState] = useState<SoundProfileId>(() =>
-    NativeiOSBridge.getSoundProfile()
-  );
 
   const activeTabIdx = Math.max(
     0,
@@ -97,7 +122,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   type="button"
                   onClick={() => {
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                     setActiveTab(tab.id);
                   }}
                   className={`relative z-10 py-1.5 rounded-full text-xs font-semibold transition-colors ${
@@ -163,7 +187,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         type="button"
                         onClick={() => {
                           NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                           setVisualTheme(th.id);
                         }}
                         className={`p-2.5 rounded-xl text-left transition-all active:scale-95 flex items-center gap-2.5 ${
@@ -208,7 +231,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       type="button"
                       onClick={() => {
                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
                         setAccentPreset(ap.id);
                       }}
                       title={ap.label}
@@ -253,12 +275,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </button>
               </div>
 
-              <div className="ic-grouped-row space-y-2.5">
+              <div className="ic-grouped-row space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="font-medium luma-title">Студийная акустика</div>
+                    <div className="font-medium luma-title">Сигнал таймера отдыха</div>
                     <div className="text-[11px] luma-muted mt-0.5">
-                      Клики, штанга и таймер
+                      Тихий сигнал в конце отдыха · Интерфейс беззвучный
                     </div>
                   </div>
                   <button
@@ -267,8 +289,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     aria-checked={iosSettings.soundEffectsEnabled}
                     onClick={() => {
                       const next = !iosSettings.soundEffectsEnabled;
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       setIosSettings((s) => ({ ...s, soundEffectsEnabled: next }));
-                      if (next) NativeiOSBridge.playSetSnap(true);
                     }}
                     className={`ic-ios-switch ${iosSettings.soundEffectsEnabled ? 'is-on' : ''}`}
                   >
@@ -277,75 +299,16 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
 
                 {iosSettings.soundEffectsEnabled && (
-                  <div className="space-y-2 pt-0.5">
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: 'titanium', label: 'Titanium' },
-                          { id: 'raw-iron', label: 'Raw Iron' },
-                          { id: 'braun', label: 'Braun' },
-                        ] as { id: SoundProfileId; label: string }[]
-                      ).map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            NativeiOSBridge.setSoundProfile(p.id);
-                            setSoundProfileState(p.id);
-                            NativeiOSBridge.playPlateClank(
-                              true,
-                              p.id === 'raw-iron' ? 0.86 : 1.0
-                            );
-                          }}
-                          className={`py-1.5 rounded-xl text-[11px] font-semibold transition-all active:scale-95 ${
-                            soundProfile === p.id
-                              ? 'ic-mono-pill-active luma-title'
-                              : 'luma-surface-tile luma-muted'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setShowSoundTest((v) => !v);
-                      }}
-                      className="text-[11px] font-medium luma-muted hover:opacity-100 transition-opacity"
-                    >
-                      {showSoundTest ? 'Скрыть прослушку ▴' : 'Прослушать звуки ▾'}
-                    </button>
-
-                    {showSoundTest && (
-                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                        {(
-                          [
-                            { label: 'Клик', fn: () => NativeiOSBridge.playTick(true) },
-                            {
-                              label: 'Железо',
-                              fn: () => NativeiOSBridge.playPlateClank(true, 0.95),
-                            },
-                            { label: 'Замок', fn: () => NativeiOSBridge.playCollarLatch(true) },
-                            { label: 'Подход', fn: () => NativeiOSBridge.playSetSnap(true) },
-                            { label: 'Таймер', fn: () => NativeiOSBridge.playChime(true) },
-                            { label: 'Новый PR', fn: () => NativeiOSBridge.playPrPulse(true) },
-                          ] as const
-                        ).map((s) => (
-                          <button
-                            key={s.label}
-                            type="button"
-                            onClick={s.fn}
-                            className="px-2.5 py-1 rounded-full ic-mono-btn text-[10.5px] font-medium active:scale-95 transition-transform"
-                          >
-                            {s.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      NativeiOSBridge.playChime(true);
+                    }}
+                    className="px-2.5 py-1 rounded-full ic-mono-btn text-[10.5px] font-medium active:scale-95 transition-transform"
+                  >
+                    Проверить сигнал
+                  </button>
                 )}
               </div>
 
@@ -368,6 +331,43 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 >
                   <div className="ic-ios-switch-thumb" />
                 </button>
+              </div>
+
+              <div className="ic-grouped-row space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-medium luma-title">Встряхивание · Таймер</div>
+                    <div className="text-[11px] luma-muted mt-0.5">
+                      Встряхни iPhone для старта/сброса отдыха
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(iosSettings.shakeTimerEnabled)}
+                    onClick={async () => {
+                      const next = !iosSettings.shakeTimerEnabled;
+                      if (next) {
+                        if (!isMotionSensorSupported()) {
+                          setShakeMsg('Акселерометр не поддерживается этим браузером');
+                          return;
+                        }
+                        const ok = await requestMotionSensorPermission();
+                        if (!ok) {
+                          setShakeMsg('Нет доступа к датчикам движения iOS');
+                          return;
+                        }
+                        setShakeMsg('');
+                      }
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setIosSettings((s) => ({ ...s, shakeTimerEnabled: next }));
+                    }}
+                    className={`ic-ios-switch ${iosSettings.shakeTimerEnabled ? 'is-on' : ''}`}
+                  >
+                    <div className="ic-ios-switch-thumb" />
+                  </button>
+                </div>
+                {shakeMsg && <div className="text-[11px] luma-muted">{shakeMsg}</div>}
               </div>
             </div>
 
@@ -522,6 +522,162 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
               ) : (
                 <div className="ic-grouped-row text-[11px] luma-muted">
                   Автоснимки появятся автоматически при изменении программ и весов.
+                </div>
+              )}
+            </div>
+
+            {/* Event Log Rest Telemetry */}
+            {(() => {
+              const tel = computeRealRestTelemetrySec();
+              return tel.avgRestSec ? (
+                <div className="ic-grouped-section">
+                  <div className="ic-grouped-row flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-medium luma-title">Реальный темп отдыха</div>
+                      <div className="text-[11px] luma-muted mt-0.5">
+                        По журналу событий ({tel.samples} интерв.)
+                      </div>
+                    </div>
+                    <span className="font-mono tabular text-xs font-semibold ic-signal-text">
+                      {Math.floor(tel.avgRestSec / 60)}:{String(tel.avgRestSec % 60).padStart(2, '0')}
+                    </span>
+                  </div>
+                </div>
+              ) : null;
+            })()}
+
+            {/* IRON CORE 8.0 Quick Tools: Lab, Report, CSV, Calibration, CRDT */}
+            <div className="ic-grouped-section">
+              <div className="ic-grouped-row flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-medium luma-title">Отчёт цикла & CSV</div>
+                  <div className="text-[11px] luma-muted mt-0.5">{ui80.crdtSyncStatus}</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onOpenCycleReport && (
+                    <button
+                      type="button"
+                      onClick={onOpenCycleReport}
+                      className="ic-mono-btn px-2.5 py-1.5 rounded-full text-[11px] font-semibold active:scale-95"
+                    >
+                      PDF
+                    </button>
+                  )}
+                  {onExportCycleCsv && (
+                    <button
+                      type="button"
+                      onClick={onExportCycleCsv}
+                      className="luma-surface-tile px-2.5 py-1.5 rounded-full text-[11px] font-medium active:scale-95"
+                    >
+                      CSV
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="ic-grouped-row flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-medium luma-title">Калибровка профиля</div>
+                  <div className="text-[11px] luma-muted mt-0.5">Онбординг весов, 1ПМ и КБЖУ</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSettingsSheetOpen(false);
+                    openOnboardingModal();
+                  }}
+                  className="luma-surface-tile px-3 py-1.5 rounded-full text-[11px] font-medium active:scale-95 shrink-0"
+                >
+                  Запустить
+                </button>
+              </div>
+            </div>
+
+            {/* Private OPFS Local Binary Media Vault */}
+            <div className="ic-grouped-section">
+              <div className="ic-grouped-row flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-medium luma-title">Медиа-сейф ({isOpfsSupported() ? 'OPFS' : 'Локально'})</div>
+                  <div className="text-[11px] luma-muted mt-0.5">
+                    Приватные видео и фото · {vaultItems.length} ({(getVaultTotalBytes() / (1024 * 1024)).toFixed(1)} МБ)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSettingsSheetOpen(false);
+                    openLabModal('video');
+                  }}
+                  className="ic-mono-btn px-3 py-1.5 rounded-full text-[11px] font-semibold active:scale-95 shrink-0"
+                >
+                  Лаборатория
+                </button>
+              </div>
+
+              {previewVideoUrl && (
+                <div className="ic-grouped-row space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium luma-title truncate">{previewTitle}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        URL.revokeObjectURL(previewVideoUrl);
+                        setPreviewVideoUrl(null);
+                      }}
+                      className="text-[11px] luma-muted underline shrink-0"
+                    >
+                      Закрыть
+                    </button>
+                  </div>
+                  <video
+                    src={previewVideoUrl}
+                    controls
+                    playsInline
+                    className="w-full max-h-56 rounded-xl bg-black"
+                  />
+                </div>
+              )}
+
+              {vaultItems.length > 0 ? (
+                <div className="ic-grouped-row space-y-1.5 max-h-44 overflow-y-auto">
+                  {vaultItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 py-1 text-[11px]"
+                    >
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (previewVideoUrl) URL.revokeObjectURL(previewVideoUrl);
+                          const url = await readVaultMediaObjectUrl(item);
+                          if (url) {
+                            setPreviewTitle(item.title);
+                            setPreviewVideoUrl(url);
+                          }
+                        }}
+                        className="text-left min-w-0 flex-1 hover:opacity-80"
+                      >
+                        <div className="luma-title font-medium truncate">{item.title}</div>
+                        <div className="font-mono text-[10px] luma-muted">
+                          {(item.sizeBytes / (1024 * 1024)).toFixed(1)} МБ · {item.createdAt.slice(0, 10)}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          const updated = await deleteVaultMedia(item);
+                          setVaultItems(updated);
+                        }}
+                        className="luma-muted hover:text-rose-400 underline shrink-0"
+                      >
+                        Удалить
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="ic-grouped-row text-[11px] luma-muted">
+                  Запиши подход через HUD-камеру и нажми «В сейф» — видео останется только на телефоне.
                 </div>
               )}
             </div>

@@ -3,11 +3,13 @@ import { NativeiOSBridge } from '../engine/iosBridge';
 import { calculateE1RM, formatTime, roundToStep } from '../engine/math';
 import { useRestTimer } from '../hooks/useRestTimerStore';
 import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
-import { ChevronLeftIcon } from './Icons';
+import { isMotionSensorSupported, requestMotionSensorPermission, SensorVbtSnapshot, startSensorVbtSession } from '../services/motionSensors';
+import { evaluateWarmupAutoRegulation, WarmupAutoRegResult } from '../engine/lvpEngine';
+import { recordLvpMeasurement, telemetry80Store } from '../stores/appExternalStores';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BarbellWebGL3D } from './BarbellWebGL3D';
 import { PendingSetInfo } from './DynamicIslandBar';
-import { CheckIcon, CloseIcon } from './Icons';
+import { CheckIcon, ChevronLeftIcon, CloseIcon } from './Icons';
 import { PrecisionDial } from './PrecisionDial';
 
 interface GymFocusModalProps {
@@ -69,6 +71,64 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
   }, [nextPendingSet?.setKey, isOpen]);
 
   const slideProgressRef = useRef<number>(0);
+  const [sensorActive, setSensorActive] = useState(false);
+  const [sensorVbt, setSensorVbt] = useState<SensorVbtSnapshot>({
+    repsCount: 0,
+    lastRepVelocityMs: 0,
+    peakVelocityMs: 0,
+    liveAccelG: 0,
+    phase: 'idle',
+  });
+  const [sensorHint, setSensorHint] = useState<string>('');
+  const [lvpInsight, setLvpInsight] = useState<WarmupAutoRegResult | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !sensorActive) return;
+    const stop = startSensorVbtSession((snap) => {
+      setSensorVbt(snap);
+      if (snap.repsCount > 0 && snap.lastRepVelocityMs >= 0.15 && nextPendingSet?.weightKg && nextPendingSet.weightKg >= 20) {
+        const estBase1RM =
+          nextPendingSet.effectivePct > 25
+            ? Math.round(nextPendingSet.weightKg / (nextPendingSet.effectivePct / 100))
+            : Math.round(nextPendingSet.weightKg * 1.25);
+        const samples = telemetry80Store.getSnapshot().lvpSamples;
+        const insight = evaluateWarmupAutoRegulation(
+          samples,
+          nextPendingSet.exerciseName,
+          nextPendingSet.weightKg,
+          snap.lastRepVelocityMs,
+          estBase1RM
+        );
+        setLvpInsight(insight);
+      }
+    });
+    return () => stop();
+  }, [isOpen, sensorActive, nextPendingSet?.exerciseName, nextPendingSet?.weightKg, nextPendingSet?.effectivePct]);
+
+  useEffect(() => {
+    if (!isOpen && sensorActive) setSensorActive(false);
+  }, [isOpen, sensorActive]);
+
+  const handleToggleSensorVbt = async () => {
+    NativeiOSBridge.haptic('light', hapticsEnabled);
+    if (sensorActive) {
+      setSensorActive(false);
+      setSensorHint('');
+      return;
+    }
+    if (!isMotionSensorSupported()) {
+      setSensorHint('Акселерометр недоступен на этом устройстве');
+      return;
+    }
+    const ok = await requestMotionSensorPermission();
+    if (!ok) {
+      setSensorHint('Разреши доступ к датчикам движения в iOS');
+      return;
+    }
+    setSensorVbt({ repsCount: 0, lastRepVelocityMs: 0, peakVelocityMs: 0, liveAccelG: 0, phase: 'idle' });
+    setSensorHint('');
+    setSensorActive(true);
+  };
   const edgeSwipe = useEdgeSwipeBack({ enabled: isOpen, onBack: onClose, hapticsEnabled });
 
   if (!isOpen) return null;
@@ -82,7 +142,6 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
   const handleCompleteSet = () => {
     if (!nextPendingSet) return;
     NativeiOSBridge.haptic('success', hapticsEnabled);
-    if (soundEnabled) NativeiOSBridge.playPlateClank(true, 0.85);
 
     if (selectedOutcome === 'easy') {
       setCoachingHint(
@@ -104,6 +163,10 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
       );
     }
 
+    if (sensorActive && sensorVbt.peakVelocityMs >= 0.15 && nextPendingSet.weightKg && nextPendingSet.weightKg >= 20) {
+      recordLvpMeasurement(nextPendingSet.exerciseName, nextPendingSet.weightKg, sensorVbt.peakVelocityMs);
+    }
+    setLvpInsight(null);
     onCompleteSetWithOutcome(selectedOutcome, targetReps);
     setCustomReps(null);
     setSelectedOutcome('solid');
@@ -194,18 +257,97 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
               {activeProgramTitle} · {dayTitle}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              onClose();
-            }}
-            aria-label="Выйти из режима зала"
-            className="w-9 h-9 rounded-full luma-surface-pill flex items-center justify-center active:scale-90 transition-transform shrink-0"
-          >
-            <CloseIcon className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleToggleSensorVbt()}
+              className={`px-2.5 h-9 rounded-full font-mono text-[10px] font-semibold active:scale-95 transition-all ${
+                sensorActive
+                  ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
+                  : 'luma-surface-pill luma-muted'
+              }`}
+              title="Бескамерный VBT-трекер на акселерометре iPhone"
+            >
+              {sensorActive ? 'VBT · ON' : 'VBT Сенсор'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', hapticsEnabled);
+                onClose();
+              }}
+              aria-label="Выйти из режима зала"
+              className="w-9 h-9 rounded-full luma-surface-pill flex items-center justify-center active:scale-90 transition-transform shrink-0"
+            >
+              <CloseIcon className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
+        {/* Camera-Free Accelerometer VBT Telemetry Strip */}
+        {(sensorActive || sensorHint) && (
+          <div className="slate-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 ic-collapse-in">
+            {sensorActive ? (
+              <>
+                <div className="flex items-center gap-3 font-mono tabular">
+                  <div>
+                    <div className="text-[9px] uppercase tracking-wider luma-muted">Повторы</div>
+                    <div className="text-base font-bold luma-title leading-tight">{sensorVbt.repsCount}</div>
+                  </div>
+                  <div>
+                    <div className="text-[9px] uppercase tracking-wider luma-muted">Скорость</div>
+                    <div className="text-base font-bold ic-signal-text leading-tight">
+                      {sensorVbt.lastRepVelocityMs > 0 ? `${sensorVbt.lastRepVelocityMs.toFixed(2)}` : '—'}
+                      <span className="text-[10px] font-normal luma-muted ml-0.5">м/с</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[9px] uppercase tracking-wider luma-muted">Пик</div>
+                    <div className="text-sm font-semibold luma-title leading-tight">
+                      {sensorVbt.peakVelocityMs > 0 ? `${sensorVbt.peakVelocityMs.toFixed(2)}` : '—'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', hapticsEnabled);
+                    setSensorVbt({ repsCount: 0, lastRepVelocityMs: 0, peakVelocityMs: 0, liveAccelG: 0, phase: 'idle' });
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl luma-surface-tile text-[10px] font-mono luma-muted active:scale-95 shrink-0"
+                >
+                  Сброс
+                </button>
+              </>
+            ) : (
+              <div className="text-[11px] luma-muted">{sensorHint}</div>
+            )}
+          </div>
+        )}
+
+        {lvpInsight && (
+          <div className="slate-well rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 border border-[var(--ic-accent-border)] ic-collapse-in">
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] uppercase tracking-wider ic-signal-text font-semibold">
+                LVP · Авто-1ПМ дня: {lvpInsight.dailyEstimated1RM} кг
+              </div>
+              <div className="text-[11px] luma-title truncate mt-0.5">{lvpInsight.verdict}</div>
+            </div>
+            {lvpInsight.suggestedLoadDeltaKg !== 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('medium', hapticsEnabled);
+                  onAdjustReadiness(lvpInsight.suggestedLoadDeltaKg > 0 ? 2.5 : -2.5);
+                  setLvpInsight(null);
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] font-mono text-[10px] font-bold shrink-0 active:scale-95"
+              >
+                {lvpInsight.suggestedLoadDeltaKg > 0 ? '+2.5%' : '−2.5%'}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Full-Width Collapsible Top Rest Timer HUD Bar */}
         {timerRunning && (

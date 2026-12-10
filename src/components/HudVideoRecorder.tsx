@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
+import { saveMediaToVault } from '../storage/opfsVault';
 import { ChevronLeftIcon, CloseIcon } from './Icons';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 
@@ -591,6 +592,20 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
     }
   };
 
+  const handleSaveToVault = async () => {
+    if (!recordedBlob) return;
+    NativeiOSBridge.haptic('success', hapticsEnabled);
+    try {
+      const label = target.weightKg
+        ? `${target.exerciseName} · ${target.weightKg} кг × ${target.reps}`
+        : `${target.exerciseName} × ${target.reps}`;
+      await saveMediaToVault(recordedBlob, label, 'video');
+      setShareStatus('Сохранено в локальный сейф (OPFS) ✓');
+    } catch {
+      setShareStatus('Не удалось сохранить в сейф');
+    }
+  };
+
   const handleRetake = () => {
     NativeiOSBridge.haptic('light', hapticsEnabled);
     if (recordedUrl) URL.revokeObjectURL(recordedUrl);
@@ -697,7 +712,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
             {shareStatus && (
               <div className="text-center font-mono text-[11px] text-emerald-300">{shareStatus}</div>
             )}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 onClick={handleRetake}
                 className="py-3.5 rounded-2xl bg-white/[0.07] border border-white/10 text-white/90 text-xs font-semibold active:scale-95"
@@ -705,10 +720,16 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
                 Переснять
               </button>
               <button
+                onClick={() => void handleSaveToVault()}
+                className="py-3.5 rounded-2xl bg-white/[0.12] border border-white/15 text-white text-xs font-semibold active:scale-95"
+              >
+                В сейф
+              </button>
+              <button
                 onClick={() => void handleShareOrSave()}
                 className="py-3.5 rounded-2xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] text-xs font-bold active:scale-95"
               >
-                Сохранить
+                Поделиться
               </button>
             </div>
           </div>

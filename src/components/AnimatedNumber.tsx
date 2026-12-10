@@ -45,7 +45,7 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = React.memo(({ value
                 transform: `translate3d(0, ${-digit * 10}%, 0)`,
                 transitionDuration: `${durMs}ms`,
               }}
-              className="ic-odometer-strip flex flex-col will-change-transform"
+              className="ic-odometer-strip flex flex-col"
             >
               {DIGITS.map((d) => (
                 <span key={d} className="block h-[1.22em] leading-[1.22em] text-center">

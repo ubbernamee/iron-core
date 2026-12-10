@@ -37,6 +37,9 @@ interface DynamicIslandBarProps {
   shortcutsEnabled: boolean;
   hapticsEnabled: boolean;
   toastMessage?: string;
+  undoLabel?: string;
+  onUndo?: () => void;
+  ghostBadge?: string | null;
 }
 
 export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
@@ -55,6 +58,9 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
   shortcutsEnabled,
   hapticsEnabled,
   toastMessage,
+  undoLabel,
+  onUndo,
+  ghostBadge,
 }) => {
   const { timerSec, timerTotal, timerRunning } = useRestTimer();
   const prevRunningRef = useRef<boolean>(timerRunning);
@@ -96,7 +102,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
         } ${isFinalThree ? 'ic-island-final-pulse' : ''} ${
           timerFinishedPulse ? 'ic-island-done-pulse' : ''
         } ${
-          !expanded && toastMessage
+          !expanded && (toastMessage || undoLabel)
             ? 'ic-island-toast px-4 py-2 rounded-full max-w-[92vw]'
             : expanded
             ? 'w-full max-w-md rounded-[22px] p-4'
@@ -122,14 +128,28 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
           </div>
         )}
 
-        {!expanded && toastMessage ? (
-          <div key={toastMessage} className="ic-island-toast-in flex items-center gap-2 min-w-0">
-            <span className="w-4 h-4 rounded-full luma-primary-btn flex items-center justify-center shrink-0">
-              <CheckIcon className="w-2.5 h-2.5" />
-            </span>
-            <span className="text-xs font-medium luma-title truncate max-w-[74vw]">
-              {toastMessage}
-            </span>
+        {!expanded && (toastMessage || undoLabel) ? (
+          <div key={toastMessage || undoLabel} className="ic-island-toast-in flex items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-4 h-4 rounded-full luma-primary-btn flex items-center justify-center shrink-0">
+                <CheckIcon className="w-2.5 h-2.5" />
+              </span>
+              <span className="text-xs font-medium luma-title truncate max-w-[54vw]">
+                {toastMessage || undoLabel}
+              </span>
+            </div>
+            {undoLabel && onUndo && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onUndo();
+                }}
+                className="px-2.5 py-0.5 rounded-full bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] font-mono text-[10px] font-bold shrink-0 active:scale-90 transition-transform"
+              >
+                Отменить
+              </button>
+            )}
           </div>
         ) : !expanded ? (
           <div className="ic-island-compact-in flex items-center justify-between gap-3">
@@ -209,6 +229,11 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                     {nextPendingSet.weightKg
                       ? `${nextPendingSet.weightKg} кг × ${nextPendingSet.reps} повт. · Подход #${nextPendingSet.setNumber}`
                       : `${nextPendingSet.reps} повт. · Подход #${nextPendingSet.setNumber}`}
+                  </div>
+                )}
+                {ghostBadge && (
+                  <div className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] font-mono text-[10px] font-semibold ic-signal-text">
+                    <span>{ghostBadge}</span>
                   </div>
                 )}
               </div>
