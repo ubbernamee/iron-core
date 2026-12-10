@@ -412,9 +412,6 @@ body {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.07) !important;
 }
 
-.perf-card {
-  contain: layout style;
-}
 
 .ic-app-shell .app-stage .font-mono.tabular.text-2xl {
   font-size: 1.65rem !important;
@@ -463,12 +460,12 @@ body {
 }
 
 .ic-app-shell .ios-glass-card {
-  background: var(--ic-nav-bg) !important;
-  border: 1px solid var(--ic-nav-border) !important;
-  box-shadow: var(--ic-nav-shadow) !important;
-  backdrop-filter: blur(24px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
-  border-radius: 22px !important;
+  background: var(--ic-card-bg) !important;
+  border: 1px solid var(--ic-card-border) !important;
+  box-shadow: var(--ic-card-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: var(--ic-radius-card) !important;
 }
 
 /* ================= 4. PRIMARY CTAs & ACCENT DISCIPLINE ================= */
@@ -668,6 +665,7 @@ body {
 
 /* ================= 7. NATIVE iOS SET ROWS (HEVY / STRONG PRECISION) ================= */
 .native-set-row-next {
+  position: relative;
   background: rgba(255, 255, 255, 0.028);
 }
 
@@ -764,230 +762,7 @@ body {
 }
 
 
-/* ================= 8. HARDWARE MINIMALIST SPLASH & NATIVE MICRO-ANIMATIONS ================= */
-.ic-splash-overlay {
-  background: var(--ic-canvas);
-  color: var(--ic-ink);
-  opacity: 1;
-  transform: scale(1);
-  filter: blur(0px);
-  transition:
-    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.36s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform, filter;
-}
-
-.ic-splash-overlay.ic-splash-exit {
-  opacity: 0;
-  transform: scale(1.045);
-  filter: blur(6px);
-}
-
-@keyframes icStageReveal {
-  0% {
-    transform: scale(0.986);
-    opacity: 0.9;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-.ic-stage-reveal {
-  animation: icStageReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes icSplashGlowIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.78);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.ic-splash-glow {
-  position: absolute;
-  width: 340px;
-  height: 340px;
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.015) 42%, transparent 72%);
-  animation: icSplashGlowIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-}
-
-[data-theme="luma-light"] .ic-splash-glow {
-  background: radial-gradient(circle, rgba(17, 18, 20, 0.055) 0%, rgba(17, 18, 20, 0.015) 42%, transparent 72%);
-}
-
-/* Precision Barbell Monolith Assembly */
-@keyframes icShaftDraw {
-  0% {
-    transform: scaleX(0);
-    opacity: 0;
-  }
-  100% {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-}
-
-@keyframes icPlateLeftIn {
-  0% {
-    transform: translate3d(-10px, 0, 0) scaleY(0.75);
-    opacity: 0;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scaleY(1);
-    opacity: 1;
-  }
-}
-
-@keyframes icPlateRightIn {
-  0% {
-    transform: translate3d(10px, 0, 0) scaleY(0.75);
-    opacity: 0;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scaleY(1);
-    opacity: 1;
-  }
-}
-
-.ic-splash-emblem {
-  color: var(--ic-ink);
-}
-
-.ic-splash-shaft {
-  transform-origin: center center;
-  animation: icShaftDraw 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.ic-splash-plate-l1 {
-  transform-origin: center center;
-  opacity: 0;
-  animation: icPlateLeftIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
-}
-
-.ic-splash-plate-l2 {
-  transform-origin: center center;
-  opacity: 0;
-  animation: icPlateLeftIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards;
-}
-
-.ic-splash-plate-r1 {
-  transform-origin: center center;
-  opacity: 0;
-  animation: icPlateRightIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
-}
-
-.ic-splash-plate-r2 {
-  transform-origin: center center;
-  opacity: 0;
-  animation: icPlateRightIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards;
-}
-
-/* Staggered Wordmark Reveal + Optical Tracking Compression + Sheen */
-@keyframes icSplashTracking {
-  0% {
-    letter-spacing: 0.32em;
-    padding-left: 0.32em;
-  }
-  100% {
-    letter-spacing: 0.22em;
-    padding-left: 0.22em;
-  }
-}
-
-@keyframes icSplashCharUp {
-  0% {
-    transform: translate3d(0, 115%, 0);
-    opacity: 0;
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-}
-
-@keyframes icSplashSheen {
-  0% {
-    background-position: -140% 0;
-  }
-  100% {
-    background-position: 140% 0;
-  }
-}
-
-.ic-splash-wordmark {
-  color: var(--ic-ink, #f4f5f7);
-  animation: icSplashTracking 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
-}
-
-[data-theme="luma-light"] .ic-splash-wordmark {
-  color: #111214;
-}
-
-.ic-splash-char {
-  opacity: 0;
-  animation: icSplashCharUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-}
-
-.ic-splash-rail {
-  background: rgba(255, 255, 255, 0.09);
-}
-
-[data-theme="luma-light"] .ic-splash-rail {
-  background: rgba(17, 18, 20, 0.1);
-}
-
-@keyframes icSplashBarFill {
-  0% {
-    transform: scaleX(0.06);
-  }
-  65% {
-    transform: scaleX(0.78);
-  }
-  100% {
-    transform: scaleX(1);
-  }
-}
-
-.ic-splash-bar {
-  background: var(--ic-ink);
-  transform-origin: left center;
-  transform: scaleX(0.08);
-  animation: icSplashBarFill 0.78s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards;
-  will-change: transform;
-}
-
-.ic-splash-bar.is-ready {
-  transition: transform 0.22s ease-out;
-  transform: scaleX(1);
-}
-
-@keyframes icSplashContextIn {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0);
-  }
-  100% {
-    opacity: 0.62;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.ic-splash-context {
-  color: var(--ic-ink);
-  opacity: 0;
-  animation: icSplashContextIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.32s forwards;
-}
-
+/* ================= 8. NATIVE MICRO-ANIMATIONS ================= */
 /* 1. SVG Path-Draw Checkmark + Gentle Spring Pop */
 @keyframes icCheckDraw {
   0% {
@@ -1038,38 +813,7 @@ body {
   will-change: transform, opacity;
 }
 
-/* 3. Directional Tab Transitions (synced with bottom sliding capsule) */
-@keyframes icTabFromRight {
-  0% {
-    opacity: 0;
-    transform: translate3d(12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
 
-@keyframes icTabFromLeft {
-  0% {
-    opacity: 0;
-    transform: translate3d(-12px, 0, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.ic-tab-from-right {
-  animation: icTabFromRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
-}
-
-.ic-tab-from-left {
-  animation: icTabFromLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
-}
 
 /* 4. Quiet Shimmer Skeletons */
 @keyframes icSkeletonShimmer {
@@ -1136,27 +880,11 @@ body {
 }
 
 /* 6. Tactile Press Micro-Compression */
-.ic-tactile {
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease;
-}
 
-.ic-tactile:active {
-  transform: scale(0.97);
-}
 
 /* Accessibility: respect prefers-reduced-motion across all micro-animations */
 @media (prefers-reduced-motion: reduce) {
-  .ic-splash-overlay,
-  .ic-splash-wordmark,
-  .ic-splash-bar,
-  .ic-splash-char,
-  .ic-splash-shaft,
-  .ic-splash-plate-l1,
-  .ic-splash-plate-l2,
-  .ic-splash-plate-r1,
-  .ic-splash-plate-r2,
-  .ic-splash-glow,
-  .ic-splash-context,
+
   .ic-stage-reveal,
   .native-check-btn.is-done,
   .native-check-btn.is-done svg polyline,
@@ -1191,20 +919,24 @@ body {
 @keyframes icIslandContentIn {
   0% {
     opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.98);
+    filter: blur(4px);
+    transform: translate3d(0, 4px, 0) scale(0.96);
   }
   100% {
     opacity: 1;
+    filter: blur(0px);
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .ic-island-content-in {
-  animation: icIslandContentIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both;
+  animation: icIslandContentIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.03s both;
+  will-change: transform, opacity, filter;
 }
 
 .ic-island-compact-in {
-  animation: icIslandContentIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: icIslandContentIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity, filter;
 }
 
 @keyframes icTimerBreathe {
@@ -1224,13 +956,13 @@ body {
 
 @keyframes icIslandDonePulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(200, 245, 80, 0.45);
+    box-shadow: 0 0 0 0 rgba(var(--ic-accent-rgb), 0.45);
   }
   70% {
-    box-shadow: 0 0 0 10px rgba(200, 245, 80, 0);
+    box-shadow: 0 0 0 10px rgba(var(--ic-accent-rgb), 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(200, 245, 80, 0);
+    box-shadow: 0 0 0 0 rgba(var(--ic-accent-rgb), 0);
   }
 }
 
@@ -1459,7 +1191,7 @@ body {
   position: relative;
   background:
     radial-gradient(68% 54% at 50% 48%, rgba(255, 255, 255, 0.045) 0%, transparent 72%),
-    radial-gradient(58% 22% at 50% 92%, rgba(200, 245, 80, 0.07) 0%, transparent 75%);
+    radial-gradient(58% 22% at 50% 92%, rgba(var(--ic-accent-rgb), 0.07) 0%, transparent 75%);
 }
 
 [data-theme="luma-light"] .ic-studio-stage {
@@ -1482,7 +1214,8 @@ body {
   background: var(--ic-well-bg);
   border: 1px solid var(--ic-well-border);
   border-top-color: rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
+  border-radius: var(--ic-radius-card);
+  box-shadow: var(--ic-card-shadow);
   overflow: hidden;
 }
 
@@ -1572,17 +1305,15 @@ body {
 }
 
 .ic-compact-header-pill {
-  background: var(--ic-nav-bg);
-  border: 1px solid var(--ic-nav-border);
-  box-shadow: var(--ic-nav-shadow);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: var(--ic-card-bg);
+  border: 1px solid var(--ic-card-border);
+  box-shadow: var(--ic-card-shadow);
 }
 
 /* Cinematic Post-Workout Summary Overlay */
 .ic-summary-overlay {
   background:
-    radial-gradient(75% 40% at 50% 0%, rgba(200, 245, 80, 0.1) 0%, transparent 65%),
+    radial-gradient(75% 40% at 50% 0%, rgba(var(--ic-accent-rgb), 0.11) 0%, transparent 65%),
     var(--ic-canvas);
   animation: icSummaryFadeIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -1590,11 +1321,11 @@ body {
 @keyframes icSummaryFadeIn {
   0% {
     opacity: 0;
-    transform: scale(0.98);
+    transform: translate3d(0, 14px, 0) scale(0.955);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -1646,50 +1377,20 @@ body {
 }
 
 
-/* ================= 12. PHYSICS SUITE: SPLASH-TO-ISLAND MORPH & ROLLING ODOMETER ================= */
-/* Splash-to-Dynamic-Island Shared Exit Morph */
-.ic-splash-core {
-  transform: translate3d(0, 0, 0) scale(1);
-  opacity: 1;
-  transition:
-    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, opacity;
+/* ================= 12. PHYSICS SUITE: ROLLING ODOMETER ================= */
+/* Mechanical Rolling Odometer Digits (Optical Vertical Mask + Braun/Watch Drum Physics) */
+.ic-odometer-col {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
 }
 
-.ic-splash-overlay.ic-splash-exit {
-  opacity: 0;
-  transform: scale(1);
-  filter: blur(0px);
-  transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.04s;
-}
-
-.ic-splash-overlay.ic-splash-exit .ic-splash-core {
-  transform: translate3d(0, -42vh, 0) scale(0.46);
-  opacity: 0;
-}
-
-/* Warm-Start Accelerated Timing */
-.ic-splash-warm .ic-splash-shaft,
-.ic-splash-warm .ic-splash-plate-l1,
-.ic-splash-warm .ic-splash-plate-l2,
-.ic-splash-warm .ic-splash-plate-r1,
-.ic-splash-warm .ic-splash-plate-r2,
-.ic-splash-warm .ic-splash-char {
-  animation-duration: 0.22s !important;
-}
-
-.ic-splash-warm .ic-splash-bar {
-  animation-duration: 0.32s !important;
-}
-
-/* Mechanical Rolling Odometer Digits (Apple Fitness / Split-Flap style) */
 .ic-odometer-strip {
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-property: transform;
+  transition-duration: 360ms;
+  transition-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ic-splash-core,
   .ic-odometer-strip {
     transition-duration: 0.01ms !important;
   }
@@ -1699,8 +1400,8 @@ body {
 /* ================= 13. LIVING STATES: ISLAND TOASTS, PR SHEEN, WATER PULSE & COLLAPSE ================= */
 /* Dynamic Island Toast Morph */
 .ic-island-toast {
-  border-color: rgba(200, 245, 80, 0.32) !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(200, 245, 80, 0.14) !important;
+  border-color: rgba(var(--ic-accent-rgb), 0.32) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(var(--ic-accent-rgb), 0.14) !important;
 }
 
 @keyframes icIslandToastIn {
@@ -1742,9 +1443,9 @@ body {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(200, 245, 80, 0.18) 45%,
+    rgba(var(--ic-accent-rgb), 0.18) 45%,
     rgba(255, 255, 255, 0.28) 50%,
-    rgba(200, 245, 80, 0.14) 55%,
+    rgba(var(--ic-accent-rgb), 0.14) 55%,
     transparent 100%
   );
   animation: icPrSheenSweep 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
@@ -2172,7 +1873,7 @@ body {
 .ic-app-shell button:focus-visible,
 .ic-app-shell input:focus-visible,
 .ic-app-shell select:focus-visible {
-  outline: 1.5px solid rgba(200, 245, 80, 0.65);
+  outline: 1.5px solid rgba(var(--ic-accent-rgb), 0.65);
   outline-offset: 2px;
 }
 
@@ -2187,10 +1888,6 @@ body {
 
 
 /* ================= 16. APEX STUDIO FINISH: ACTIVE SET GUIDE & MACHINED SPECULAR EDGE ================= */
-.native-set-row-next {
-  position: relative;
-}
-
 .native-set-row-next::before {
   content: "";
   position: absolute;
@@ -2221,6 +1918,7 @@ body {
 
 /* ================= 17. RUNTIME RENDER PERFORMANCE (CONTAINMENT & CONTENT-VISIBILITY) ================= */
 .perf-card {
+  contain: layout style;
   content-visibility: auto;
   contain-intrinsic-size: auto 180px;
 }
@@ -2231,14 +1929,7 @@ body {
 
 
 /* ================= 18. 120HZ PROMOTION FLUIDITY, DUAL SHOCKWAVE & SPECULAR GLINT ================= */
-/* Second staggered shockwave ring on kinetic impact */
-.ic-impact-ring-2 {
-  width: 245px;
-  height: 245px;
-  border-color: rgba(200, 245, 80, 0.32);
-  animation-delay: 0.07s;
-  animation-duration: 0.66s;
-}
+
 
 /* iOS-safe specular light glint sweeping across IRON CORE wordmark (no background-clip:text) */
 @keyframes icWordmarkGlintSweep {
@@ -2332,7 +2023,7 @@ body {
 }
 
 .ic-stage-reveal {
-  animation: icStageRevealSmooth 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: icStageRevealSmooth 0.48s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Dynamic Island delicate 3-2-1 countdown pulse */
@@ -2404,21 +2095,15 @@ body {
 
 /* ================= 19. IRON CORE 4.0 — SWISS INDUSTRIAL GRID, SURFACE DEPTH 2.0 & ZERO-BOX 3D ================= */
 :root {
-  --ic-signal: #c8f550;
+  --ic-signal: var(--ic-accent, #c8f550);
+  --ic-radius-card: 20px;
+  --ic-radius-inner: 12px;
+  --ic-radius-pill: 9999px;
 }
 
-/* Surface Depth 2.0: 1px Directed Top Specular Rim on Cards & Floating Nav */
-.slate-card,
-.ic-grouped-section {
+/* Surface Depth 2.0: 1px Directed Top Specular Rim */
+.slate-card {
   box-shadow: var(--ic-card-shadow);
-}
-
-.luma-floating-nav {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), var(--ic-nav-shadow);
-}
-
-[data-theme="luma-light"] .luma-floating-nav {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 30px rgba(17, 18, 20, 0.1);
 }
 
 /* Live State Studio Ambient Lighting (driven by html[data-live-state]) */
@@ -2434,12 +2119,12 @@ body {
   z-index: 0;
   opacity: 0;
   transition: opacity 0.45s ease, background 0.45s ease;
-  background: radial-gradient(ellipse at 50% 40%, rgba(200, 245, 80, 0.13) 0%, transparent 70%);
+  background: radial-gradient(ellipse at 50% 40%, rgba(var(--ic-accent-rgb), 0.13) 0%, transparent 70%);
 }
 
 html[data-live-state="rest"] .ic-app-shell::after {
   opacity: 0.72;
-  background: radial-gradient(ellipse at 50% 40%, rgba(200, 245, 80, 0.11) 0%, transparent 70%);
+  background: radial-gradient(ellipse at 50% 40%, rgba(var(--ic-accent-rgb), 0.11) 0%, transparent 70%);
 }
 
 html[data-live-state="countdown"] .ic-app-shell::after {
@@ -2651,6 +2336,105 @@ html[data-theme="luma-light"][data-live-state="countdown"] .ic-app-shell::after 
 
 @media (prefers-reduced-motion: reduce) {
   .ic-popover-menu {
+    animation: none !important;
+  }
+}
+
+
+/* ================= 21. APPLE HIG CONCENTRIC RADIUS DISCIPLINE ================= */
+.ic-app-shell .slate-card {
+  border-radius: var(--ic-radius-card);
+}
+
+.ic-app-shell .slate-card .slate-well,
+.ic-app-shell .slate-card .luma-surface-tile {
+  border-radius: var(--ic-radius-inner);
+}
+
+
+/* ================= 22. IRON CORE 7.6 — MOTION CRAFT (120Hz PHYSICAL MICRO-INTERACTIONS) ================= */
+/* Tactile elevation while dragging the floating dock capsule */
+.ic-dock-pill-dragging {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme="luma-light"] .ic-dock-pill-dragging {
+  background: rgba(17, 18, 20, 0.11);
+  box-shadow: 0 3px 10px rgba(17, 18, 20, 0.1);
+}
+
+/* Machined Set Row Detent + Razor Titanium Specular Sweep (replaces gamified shockwave) */
+@keyframes icSetDetentPress {
+  0% {
+    transform: scale(1);
+  }
+  26% {
+    transform: scale(0.986);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes icSetGlintSweep {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.ic-set-lock-flash {
+  animation: icSetDetentPress 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ic-set-lock-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 46%;
+  pointer-events: none;
+  background: linear-gradient(
+    102deg,
+    transparent 0%,
+    rgba(var(--ic-accent-rgb), 0.16) 46%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(var(--ic-accent-rgb), 0.12) 54%,
+    transparent 100%
+  );
+  animation: icSetGlintSweep 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Smooth Glide-In for Active Set Focus Rail */
+@keyframes icFocusRailGlide {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scaleY(0.45);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+.native-set-row-next::before {
+  transform-origin: center top;
+  animation: icFocusRailGlide 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ic-set-lock-flash,
+  .ic-set-lock-flash::after,
+  .native-set-row-next::before {
     animation: none !important;
   }
 }

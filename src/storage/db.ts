@@ -300,3 +300,102 @@ export async function listSafetySnapshots(): Promise<SnapshotRecord[]> {
   const all = await db.getAll('snapshots');
   return all.reverse();
 }
+
+// ================= RELIABLE BATCHED PERSISTENCE WITH iOS PAGEHIDE FLUSH =================
+const pendingKV = new Map<string, unknown>();
+const pendingKVTimers = new Map<string, number>();
+const pendingLS = new Map<string, unknown>();
+const pendingLSTimers = new Map<string, number>();
+let flushLifecycleBound = false;
+
+function writeLocalStorageSafe(key: string, value: unknown): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {}
+}
+
+export async function flushPendingSaves(): Promise<void> {
+  if (pendingLS.size > 0) {
+    for (const tid of pendingLSTimers.values()) {
+      window.clearTimeout(tid);
+    }
+    pendingLSTimers.clear();
+    const lsEntries = Array.from(pendingLS.entries());
+    pendingLS.clear();
+    for (const [k, v] of lsEntries) {
+      writeLocalStorageSafe(k, v);
+    }
+  }
+
+  if (pendingKV.size === 0) return;
+  for (const tid of pendingKVTimers.values()) {
+    window.clearTimeout(tid);
+  }
+  pendingKVTimers.clear();
+
+  const entries = Array.from(pendingKV.entries());
+  pendingKV.clear();
+  try {
+    const db = await getIronCoreDB();
+    const tx = db.transaction('kv', 'readwrite');
+    for (const [k, v] of entries) {
+      void tx.store.put(v, k);
+    }
+    await tx.done;
+  } catch {
+    for (const [k, v] of entries) {
+      if (!pendingKV.has(k)) pendingKV.set(k, v);
+    }
+  }
+}
+
+function ensureFlushLifecycleBound(): void {
+  if (flushLifecycleBound || typeof window === 'undefined') return;
+  flushLifecycleBound = true;
+  const onHide = () => {
+    void flushPendingSaves();
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') {
+      void flushPendingSaves();
+    }
+  };
+  window.addEventListener('pagehide', onHide);
+  document.addEventListener('visibilitychange', onVisibility);
+}
+
+export function scheduleSaveKV<T>(key: string, value: T, delayMs = 280): void {
+  ensureFlushLifecycleBound();
+  pendingKV.set(key, value);
+  const existing = pendingKVTimers.get(key);
+  if (existing !== undefined) {
+    window.clearTimeout(existing);
+  }
+  const tid = window.setTimeout(() => {
+    pendingKVTimers.delete(key);
+    const latest = pendingKV.get(key);
+    if (latest === undefined) return;
+    pendingKV.delete(key);
+    void saveKV(key, latest);
+  }, delayMs);
+  pendingKVTimers.set(key, tid);
+}
+
+export function scheduleLocalStorageSave(key: string, value: unknown, delayMs = 280): void {
+  ensureFlushLifecycleBound();
+  pendingLS.set(key, value);
+  const existing = pendingLSTimers.get(key);
+  if (existing !== undefined) {
+    window.clearTimeout(existing);
+  }
+  const tid = window.setTimeout(() => {
+    pendingLSTimers.delete(key);
+    if (!pendingLS.has(key)) return;
+    const latest = pendingLS.get(key);
+    pendingLS.delete(key);
+    writeLocalStorageSafe(key, latest);
+  }, delayMs);
+  pendingLSTimers.set(key, tid);
+}

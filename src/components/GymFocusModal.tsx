@@ -68,6 +68,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
     hapticThresholdFiredRef.current = false;
   }, [nextPendingSet?.setKey, isOpen]);
 
+  const slideProgressRef = useRef<number>(0);
   const edgeSwipe = useEdgeSwipeBack({ enabled: isOpen, onBack: onClose, hapticsEnabled });
 
   if (!isOpen) return null;
@@ -114,14 +115,18 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
     maxTravelRef.current = Math.max(80, rect.width - 62);
     startXRef.current = e.clientX;
     hapticThresholdFiredRef.current = false;
+    slideProgressRef.current = 0;
     setIsSliding(true);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {}
   };
 
   const onSlideMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isSliding) return;
     const dx = Math.max(0, e.clientX - startXRef.current);
     const ratio = Math.min(1, dx / maxTravelRef.current);
+    slideProgressRef.current = ratio;
     setSlideProgress(ratio);
     if (ratio >= 0.82 && !hapticThresholdFiredRef.current) {
       hapticThresholdFiredRef.current = true;
@@ -129,14 +134,24 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
     }
   };
 
-  const onSlideUp = () => {
+  const onSlideUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isSliding) return;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
     setIsSliding(false);
-    if (slideProgress >= 0.78) {
+    if (slideProgressRef.current >= 0.78) {
+      slideProgressRef.current = 1;
       setSlideProgress(1);
       handleCompleteSet();
-      window.setTimeout(() => setSlideProgress(0), 220);
+      window.setTimeout(() => {
+        slideProgressRef.current = 0;
+        setSlideProgress(0);
+      }, 220);
     } else {
+      slideProgressRef.current = 0;
       setSlideProgress(0);
     }
   };
@@ -166,7 +181,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
             <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] font-semibold">
               <span
                 className={`w-2 h-2 rounded-full ic-timer-breathe ${
-                  isFinalCountdown ? 'bg-[#ff5a1f]' : 'bg-[#c8f550]'
+                  isFinalCountdown ? 'bg-[#ff5a1f]' : 'bg-[var(--ic-accent)]'
                 }`}
               />
               <span className="ic-signal-text">HUD · ЗАЛ</span>
@@ -236,7 +251,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                 style={{
                   transform: `scaleX(${timerRatio})`,
                   transformOrigin: 'left center',
-                  backgroundColor: isFinalCountdown ? '#ff5a1f' : 'var(--ic-signal, #c8f550)',
+                  backgroundColor: isFinalCountdown ? '#ff5a1f' : 'var(--ic-accent)',
                   transition: 'transform 0.35s linear',
                 }}
                 className="w-full h-full rounded-full"
@@ -367,7 +382,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                     width: `${Math.min(100, slideProgress * 100 + 14)}%`,
                     transition: isSliding ? 'none' : 'width 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
-                  className="absolute inset-y-0 left-0 bg-[#c8f550]/20 pointer-events-none"
+                  className="absolute inset-y-0 left-0 bg-[var(--ic-accent-soft)] pointer-events-none"
                 />
                 <div
                   style={{ opacity: Math.max(0, 1 - slideProgress * 1.45) }}
@@ -385,7 +400,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                     transition: isSliding ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
                     touchAction: 'none',
                   }}
-                  className="absolute left-1.5 top-1.5 bottom-1.5 w-12 rounded-xl bg-[#c8f550] text-[#0b0c0e] flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing z-10"
+                  className="absolute left-1.5 top-1.5 bottom-1.5 w-12 rounded-xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing z-10"
                 >
                   <CheckIcon className="w-5 h-5" />
                 </div>

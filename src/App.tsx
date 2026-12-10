@@ -12,6 +12,7 @@ const CloudCoopSheet = lazy(() => import('./features/sheets/CloudCoopSheet').the
 import { RestTimerEdgeBar } from './components/AnalyticsWidgets';
 import { generateWorkoutSummaryBlob } from './utils/workoutSummaryCard';
 import { BottomSheet } from './components/BottomSheet';
+import { registerAppStageElement, setSheetStageOpen } from './utils/sheetStageBridge';
 import { IOSPopoverSelect } from './components/IOSPopoverSelect';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
@@ -21,6 +22,7 @@ import { WorkoutNavigatorSheet } from './features/sheets/WorkoutNavigatorSheet';
 import { HistoryDateSheet } from './features/sheets/HistoryDateSheet';
 import { SystemDialogs } from './features/sheets/SystemDialogs';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
+import { FloatingTabDock } from './components/FloatingTabDock';
 import { SplashScreen } from './components/SplashScreen';
 const WorkoutSummaryModal = lazy(() => import('./components/WorkoutSummaryModal').then((m) => ({ default: m.WorkoutSummaryModal })));
 const FormCheckVision = lazy(() => import('./components/FormCheckVision').then((m) => ({ default: m.FormCheckVision })));
@@ -78,7 +80,6 @@ import {
 } from './services/cloudSync';
 import { enableBackgroundPush } from './services/webPush';
 import { createVoiceCoach, isVoiceSupported, VoiceCoachController, VoiceCommand } from './services/voiceCoach';
-import { TAB_THEMES } from './components/LivingAuroraBackdrop';
 import { LiveAmbientStateSync } from './components/LiveAmbientStateSync';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import {
@@ -97,7 +98,8 @@ import {
   hydrateFromIndexedDB,
   listSafetySnapshots,
   mergeBuiltInPrograms,
-  saveKV,
+  scheduleLocalStorageSave,
+  scheduleSaveKV,
   saveNutritionDay,
   saveWorkoutSession,
   SnapshotRecord,
@@ -187,8 +189,6 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<TabId>('workout');
-  const [navMorphKey, setNavMorphKey] = useState<number>(0);
-  const [navStretchScale, setNavStretchScale] = useState<number>(1.12);
   const [tabDir, setTabDir] = useState<'none' | 'left' | 'right'>('none');
   const [splashExiting, setSplashExiting] = useState<boolean>(false);
   const [isSummaryOpen, setIsSummaryOpen] = useState<boolean>(false);
@@ -320,7 +320,6 @@ export default function App() {
   const [isSettingsSheetOpen, setIsSettingsSheetOpen] = useState(false);
   const [isProgramsSheetOpen, setIsProgramsSheetOpen] = useState(false);
   const [programsSheetMode, setProgramsSheetMode] = useState<'list' | 'add'>('list');
-  const [sheetDragRatio, setSheetDragRatio] = useState(1);
   const [snapshots, setSnapshots] = useState<SnapshotRecord[]>([]);
   const [workoutSessions, setWorkoutSessions] = useState<WorkoutSessionRecord[]>([]);
   const [nutritionDays, setNutritionDays] = useState<NutritionDayRecord[]>([]);
@@ -452,7 +451,6 @@ export default function App() {
   }, []);
 
 
-  const currentTheme = TAB_THEMES[activeTab] || TAB_THEMES.workout;
 
   // Hydrate everything from IndexedDB
   useEffect(() => {
@@ -549,21 +547,11 @@ export default function App() {
   }, [supplementsDone]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      try {
-        localStorage.setItem('ironcore_day_overrides_v1', JSON.stringify(dayOverrides));
-      } catch {}
-    }, 300);
-    return () => window.clearTimeout(t);
+    scheduleLocalStorageSave('ironcore_day_overrides_v1', dayOverrides, 280);
   }, [dayOverrides]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      try {
-        localStorage.setItem('ironcore_weight_memory_v1', JSON.stringify(weightMemory));
-      } catch {}
-    }, 300);
-    return () => window.clearTimeout(t);
+    scheduleLocalStorageSave('ironcore_weight_memory_v1', weightMemory, 280);
   }, [weightMemory]);
 
   useEffect(() => {
@@ -573,49 +561,40 @@ export default function App() {
   }, [isFreestyleMode]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      try {
-        localStorage.setItem('ironcore_freestyle_items_v1', JSON.stringify(freestyleItems));
-      } catch {}
-    }, 300);
-    return () => window.clearTimeout(t);
+    scheduleLocalStorageSave('ironcore_freestyle_items_v1', freestyleItems, 280);
   }, [freestyleItems]);
 
-  // Persist slices asynchronously to IndexedDB (debounced to prevent main-thread jank)
+  // Persist slices asynchronously to IndexedDB with guaranteed pagehide/visibility flush
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => void saveKV('programs', programs), 350);
-    return () => window.clearTimeout(t);
+    scheduleSaveKV('programs', programs, 320);
   }, [isHydrated, programs]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => void saveKV('exercises', exercises), 300);
-    return () => window.clearTimeout(t);
+    scheduleSaveKV('exercises', exercises, 260);
   }, [isHydrated, exercises]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => void saveKV('completedSets', completedSets), 250);
-    return () => window.clearTimeout(t);
+    scheduleSaveKV('completedSets', completedSets, 200);
   }, [isHydrated, completedSets]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => void saveKV('mealTemplates', mealTemplates), 350);
-    return () => window.clearTimeout(t);
+    scheduleSaveKV('mealTemplates', mealTemplates, 320);
   }, [isHydrated, mealTemplates]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => void saveKV('nutritionLog', nutritionLog), 300);
-    return () => window.clearTimeout(t);
+    scheduleSaveKV('nutritionLog', nutritionLog, 260);
   }, [isHydrated, nutritionLog]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => {
-      void saveKV('session', {
+    scheduleSaveKV(
+      'session',
+      {
         activeTab,
         activeProgramId,
         programPositions,
@@ -627,9 +606,9 @@ export default function App() {
         timerEndTime,
         timerTotal,
         iosSettings,
-      });
-    }, 300);
-    return () => window.clearTimeout(t);
+      },
+      260
+    );
   }, [
     isHydrated,
     activeTab,
@@ -648,8 +627,7 @@ export default function App() {
   const isAnySheetOpen = isProgramsSheetOpen || Boolean(activeRecipeSheet) || isSettingsSheetOpen || isCloudSheetOpen || isBarbellSheetOpen || isDaySelectorSheetOpen || Boolean(confirmDialog) || Boolean(promptDialog) || isProfileSheetOpen || isQuickAddMealOpen || isAddRecipeSheetOpen || isWorkoutSummaryOpen || Boolean(selectedHistoryDate);
 
   useEffect(() => {
-    if (isAnySheetOpen) setSheetDragRatio(0);
-    else setSheetDragRatio(1);
+    setSheetStageOpen(isAnySheetOpen);
   }, [isAnySheetOpen]);
 
   const activeProgram = useMemo(
@@ -2420,16 +2398,12 @@ export default function App() {
     }
   };
 
-  const stageScale = isAnySheetOpen ? 0.962 + 0.038 * sheetDragRatio : 1;
-  const stageTranslateY = isAnySheetOpen ? 8 * (1 - sheetDragRatio) : 0;
-  const stageRadius = isAnySheetOpen ? Math.round(24 * (1 - sheetDragRatio)) : 0;
 
   const tabsList: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'workout', label: 'Тренировка', icon: <DumbbellIcon className="w-[18px] h-[18px]" /> },
     { id: 'fridge', label: 'Кухня', icon: <FridgeIcon className="w-[18px] h-[18px]" /> },
     { id: 'calc', label: '1ПМ', icon: <BoltIcon className="w-[18px] h-[18px]" /> },
   ];
-  const activeTabIdx = Math.max(0, tabsList.findIndex((t) => t.id === activeTab));
 
   const readinessOptions = [
     { label: '-5%', val: -5 },
@@ -2566,20 +2540,7 @@ export default function App() {
 
       {/* ================= MAIN APP STAGE ================= */}
       <div
-        style={
-          isAnySheetOpen
-            ? {
-                transform: `scale(${stageScale}) translate3d(0, ${stageTranslateY}px, 0)`,
-                transformOrigin: 'center top',
-                borderRadius: `${stageRadius}px`,
-                willChange: 'transform',
-                transition:
-                  sheetDragRatio === 0 || sheetDragRatio === 1
-                    ? 'transform 0.36s var(--spring-ios), border-radius 0.36s var(--spring-ios)'
-                    : 'none',
-              }
-            : undefined
-        }
+        ref={registerAppStageElement}
         className={`app-stage max-w-xl mx-auto px-4 pt-[calc(4.6rem+env(safe-area-inset-top))] sm:pt-[4.75rem] pb-32 ${splashExiting ? 'ic-stage-reveal' : ''}`}
       >
 
@@ -2906,7 +2867,6 @@ export default function App() {
           <ProgramsSheet
             isProgramsSheetOpen={isProgramsSheetOpen}
             setIsProgramsSheetOpen={setIsProgramsSheetOpen}
-            setSheetDragRatio={setSheetDragRatio}
             programs={programs}
             activeProgram={activeProgram}
             programPositions={programPositions}
@@ -2950,7 +2910,6 @@ export default function App() {
           setIsCookMode(false);
           setActiveRecipeSheet(null);
         }}
-        onDragProgress={setSheetDragRatio}
         title={activeRecipeSheet?.name || ''}
         subtitle={
           activeRecipeSheet
@@ -3004,7 +2963,7 @@ export default function App() {
                 <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                   <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
                     <div className="text-[10px] luma-muted truncate">Ккал</div>
-                    <div className="font-mono tabular text-sm font-bold text-[#c8f550] mt-0.5">
+                    <div className="font-mono tabular text-sm font-bold ic-signal-text mt-0.5">
                       <AnimatedNumber value={Math.round(activeRecipeSheet.kcal * recipePortionScale)} />
                     </div>
                   </div>
@@ -3074,7 +3033,7 @@ export default function App() {
                     >
                       <span
                         className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition-colors ${
-                          isChecked ? 'bg-[#c8f550] text-[#0f1115]' : 'border border-white/25'
+                          isChecked ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'border border-[var(--ic-card-active-border)]'
                         }`}
                       >
                         {isChecked && <CheckIcon className="w-2.5 h-2.5" />}
@@ -3146,7 +3105,6 @@ export default function App() {
           <SettingsSheet
             isSettingsSheetOpen={isSettingsSheetOpen}
             setIsSettingsSheetOpen={setIsSettingsSheetOpen}
-            setSheetDragRatio={setSheetDragRatio}
             isNativeApp={isNativeApp}
             visualTheme={visualTheme}
             setVisualTheme={setVisualTheme}
@@ -3166,7 +3124,6 @@ export default function App() {
       <BottomSheet
         isOpen={Boolean(pendingAiMeal)}
         onClose={() => setPendingAiMeal(null)}
-        onDragProgress={setSheetDragRatio}
         title="Проверка блюда по фото"
         subtitle="При необходимости подправь граммовку или КБЖУ перед записью"
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -3252,7 +3209,6 @@ export default function App() {
           <CloudCoopSheet
             isCloudSheetOpen={isCloudSheetOpen}
             setIsCloudSheetOpen={setIsCloudSheetOpen}
-            setSheetDragRatio={setSheetDragRatio}
             cloudAccount={cloudAccount}
             setCloudAccount={setCloudAccount}
             cloudStatus={cloudStatus}
@@ -3281,7 +3237,6 @@ export default function App() {
       <WorkoutNavigatorSheet
         isOpen={isDaySelectorSheetOpen}
         onClose={() => setIsDaySelectorSheetOpen(false)}
-        setSheetDragRatio={setSheetDragRatio}
         activeProgram={activeProgram}
         programsCount={programs.length}
         weekObj={weekObj}
@@ -3303,7 +3258,6 @@ export default function App() {
       <BottomSheet
         isOpen={isBarbellSheetOpen}
         onClose={() => setIsBarbellSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
         title="3D-сборка штанги"
         subtitle={activePlateTarget ? activePlateTarget.title : 'Выбери рабочий вес'}
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -3342,7 +3296,6 @@ export default function App() {
         setConfirmDialog={setConfirmDialog}
         promptDialog={promptDialog}
         setPromptDialog={setPromptDialog}
-        setSheetDragRatio={setSheetDragRatio}
         hapticsEnabled={iosSettings.hapticsEnabled}
       />
 
@@ -3353,7 +3306,6 @@ export default function App() {
           setUserProfile((p) => ({ ...p, onboarded: true }));
           setIsProfileSheetOpen(false);
         }}
-        onDragProgress={setSheetDragRatio}
         title={userProfile.onboarded ? 'Профиль атлета' : 'Добро пожаловать в IRON CORE'}
         subtitle="Без регистрации · данные хранятся на твоём устройстве"
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -3404,7 +3356,7 @@ export default function App() {
                     setUserProfile((p) => ({ ...p, gender: 'female' }));
                   }}
                   className={`py-2 rounded-xl font-bold text-[11px] transition-all ${
-                    userProfile.gender === 'female' ? 'bg-rose-400 text-slate-950' : 'luma-surface-tile luma-muted'
+                    userProfile.gender === 'female' ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-surface-tile luma-muted'
                   }`}
                 >
                   Жен
@@ -3494,7 +3446,6 @@ export default function App() {
       <BottomSheet
         isOpen={isQuickAddMealOpen}
         onClose={() => setIsQuickAddMealOpen(false)}
-        onDragProgress={setSheetDragRatio}
         title="Быстрая запись КБЖУ"
         subtitle="Перекус, протеин или своё блюдо за 3 секунды"
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -3507,7 +3458,7 @@ export default function App() {
                 <button
                   key={idx}
                   onClick={() => handleAddQuickMeal(pr)}
-                  className="px-2.5 py-1.5 rounded-xl slate-well hover:bg-slate-800 text-[11px] text-teal-200 font-semibold active:scale-95"
+                  className="px-2.5 py-1.5 rounded-xl slate-well ic-signal-text text-[11px] font-semibold active:scale-95 transition-transform"
                 >
                   + {pr.name} · {pr.kcal}
                 </button>
@@ -3530,7 +3481,7 @@ export default function App() {
                   key={sl}
                   onClick={() => setQuickMealSlot(sl)}
                   className={`py-2 rounded-xl text-[11px] font-bold transition-all ${
-                    quickMealSlot === sl ? 'bg-teal-400 text-slate-950' : 'slate-well luma-muted'
+                    quickMealSlot === sl ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'slate-well luma-muted'
                   }`}
                 >
                   {sl}
@@ -3584,7 +3535,7 @@ export default function App() {
             <button
               disabled={!quickMealName.trim() || !(parseInt(quickMealKcal, 10) > 0)}
               onClick={() => handleAddQuickMeal()}
-              className="w-full py-3 rounded-xl bg-teal-400 disabled:luma-surface-tile disabled:luma-title0 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
+              className="w-full py-3 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold active:scale-95 transition-all"
             >
               Добавить в рацион ✓
             </button>
@@ -3596,7 +3547,6 @@ export default function App() {
       <BottomSheet
         isOpen={isAddRecipeSheetOpen}
         onClose={() => setIsAddRecipeSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
         title="Новый свой рецепт"
         subtitle="Сохранится в твою базу рецептов"
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -3695,7 +3645,7 @@ export default function App() {
           <button
             disabled={!customRecName.trim()}
             onClick={handleSaveCustomRecipe}
-            className="w-full py-3.5 rounded-xl bg-amber-400 disabled:luma-surface-tile disabled:luma-title0 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
+            className="w-full py-3.5 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold active:scale-95 transition-all"
           >
             Сохранить рецепт ✓
           </button>
@@ -3706,7 +3656,6 @@ export default function App() {
       <HistoryDateSheet
         selectedHistoryDate={selectedHistoryDate}
         onClose={() => setSelectedHistoryDate(null)}
-        setSheetDragRatio={setSheetDragRatio}
         workoutSessions={workoutSessions}
         hapticsEnabled={iosSettings.hapticsEnabled}
       />
@@ -3715,14 +3664,13 @@ export default function App() {
       <BottomSheet
         isOpen={isWorkoutSummaryOpen}
         onClose={() => setIsWorkoutSummaryOpen(false)}
-        onDragProgress={setSheetDragRatio}
         title="Тренировка закрыта"
         subtitle={isFreestyleMode ? 'Свободная тренировка' : `${activeProgram.title} · ${dayObj.title}`}
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         <div className="space-y-4 mt-2">
           {sessionPrHit && (
-            <div className="p-3.5 rounded-2xl bg-sky-400/15 border border-sky-400/35 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-2xl bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] flex items-center justify-between gap-3">
               <div>
                 <div className="font-mono text-[10px] uppercase tracking-widest ic-signal-text font-bold">
                   Новый расчётный рекорд · PR
@@ -3840,65 +3788,17 @@ export default function App() {
         className="ic-bottom-fade-cap fixed bottom-0 left-0 right-0 h-28 z-30 pointer-events-none"
       />
 
-      {/* ================= CRAFTED APPLE / LINEAR FLOATING DOCK ================= */}
-      <div className="fixed bottom-[calc(0.85rem+env(safe-area-inset-bottom))] left-0 right-0 px-4 z-50 pointer-events-none flex justify-center">
-        <nav className="pointer-events-auto luma-floating-nav relative rounded-full p-[5px] w-full max-w-[276px]">
-          <div className="relative grid grid-cols-3">
-            {/* Clean Sliding Tonal Pill (3-Tab Luxury Floating Dock) */}
-            <div
-              aria-hidden="true"
-              style={{
-                width: '33.3333%',
-                transform: `translate3d(${activeTabIdx * 100}%, 0, 0)`,
-              }}
-              className="liquid-nav-slider absolute inset-y-0 left-0 pointer-events-none"
-            >
-              <div
-                key={navMorphKey}
-                style={{ ['--dock-stretch' as string]: String(navStretchScale) }}
-                className={`liquid-nav-capsule w-full h-full rounded-full ${
-                  navMorphKey > 0 ? 'liquid-droplet-morph' : ''
-                }`}
-              />
-            </div>
-
-            {tabsList.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => {
-                    if (tab.id !== activeTab) {
-                      const nextIdx = tabsList.findIndex((t) => t.id === tab.id);
-                      const jumpDist = Math.abs(nextIdx - activeTabIdx);
-                      setNavStretchScale(jumpDist >= 3 ? 1.38 : jumpDist === 2 ? 1.24 : 1.12);
-                      setTabDir(nextIdx > activeTabIdx ? 'right' : 'left');
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
-                      setNavMorphKey((k) => k + 1);
-                      setActiveTab(tab.id);
-                    }
-                  }}
-                  className={`relative z-10 py-2 px-1 rounded-full flex flex-col items-center justify-center gap-1 transition-colors duration-200 active:scale-95 focus:outline-none ${
-                    isActive ? 'luma-nav-active' : 'luma-nav-idle'
-                  }`}
-                >
-                  <span
-                    className={`flex items-center justify-center transition-transform duration-200 ${
-                      isActive ? 'liquid-tab-icon-active' : ''
-                    }`}
-                  >
-                    {tab.icon}
-                  </span>
-                  <span className="text-[10px] leading-none font-medium tracking-[-0.01em]">
-                    {tab.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      </div>
+      {/* ================= INTERACTIVE iOS 18 DRAGGABLE FLOATING DOCK ================= */}
+      <FloatingTabDock
+        tabs={tabsList}
+        activeTab={activeTab}
+        onSelectTab={(nextTab, dir) => {
+          setTabDir(dir);
+          setActiveTab(nextTab);
+        }}
+        hapticsEnabled={iosSettings.hapticsEnabled}
+        soundEnabled={iosSettings.soundEffectsEnabled}
+      />
     </div>
   );
 }

@@ -371,7 +371,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
                           }}
                           aria-label="В избранное"
                           className={`w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition-transform ${
-                            isFav ? 'text-[#c8f550]' : 'luma-muted hover:opacity-100'
+                            isFav ? 'ic-signal-text' : 'luma-muted hover:opacity-100'
                           }`}
                         >
                           <HeartIcon className="w-3.5 h-3.5" filled={isFav} />
@@ -390,7 +390,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
                   <div className="space-y-2.5 pt-2.5 border-t border-white/[0.06]">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 font-mono tabular text-[11px]">
-                        <span className="text-[#c8f550] font-semibold">Б {meal.p}</span>
+                        <span className="ic-signal-text font-semibold">Б {meal.p}</span>
                         <span className="luma-title opacity-80">Ж {meal.f}</span>
                         <span className="luma-muted">У {meal.c}</span>
                       </div>
@@ -424,7 +424,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
 
                     {/* Restrained 3-Segment P/F/C Bar */}
                     <div className="w-full h-1 rounded-full overflow-hidden flex gap-[2px] bg-white/[0.05]">
-                      <div style={{ width: `${pShare}%`, backgroundColor: '#c8f550' }} className="h-full" />
+                      <div style={{ width: `${pShare}%`, backgroundColor: 'var(--ic-accent)' }} className="h-full" />
                       <div style={{ width: `${fShare}%`, backgroundColor: 'rgba(255, 255, 255, 0.72)' }} className="h-full" />
                       <div style={{ width: `${cShare}%`, backgroundColor: 'rgba(255, 255, 255, 0.28)' }} className="h-full" />
                     </div>

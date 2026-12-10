@@ -83,7 +83,7 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
     lastXRef.current = e.clientX;
     lastTimeRef.current = performance.now();
     velocityPxPerMsRef.current = 0;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch {}
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -104,7 +104,7 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dragStartXRef.current === null) return;
     dragStartXRef.current = null;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    try { if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
 
     // Launch smooth inertial flick if velocity is significant
     let v = velocityPxPerMsRef.current;
@@ -199,8 +199,13 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
 
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           {ticks.map((t) => {
-            const distRatio = Math.min(1, Math.abs(t.offsetPx) / (VISIBLE_TICKS_HALF * PX_PER_STEP));
-            const opacity = Math.max(0.12, 1 - distRatio * 0.88);
+            const stepDist = Math.abs(t.offsetPx) / PX_PER_STEP;
+            const distRatio = Math.min(1, stepDist / VISIBLE_TICKS_HALF);
+            // Gaussian optical crown magnification near center needle
+            const crownBoost = Math.exp(-(stepDist * stepDist) / 7.5);
+            const opacity = Math.max(0.12, Math.min(1, (1 - distRatio * 0.84) * (0.68 + crownBoost * 0.42)));
+            const barHeightPx = (t.isMajor ? 14 : 9) + crownBoost * (t.isMajor ? 7.5 : 5.5);
+            const isNearCenter = stepDist <= 1.25;
             return (
               <div
                 key={t.idx}
@@ -208,15 +213,29 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
                   transform: `translate3d(${t.offsetPx}px, 0, 0)`,
                   opacity,
                 }}
-                className="absolute flex flex-col items-center justify-center"
+                className="absolute flex flex-col items-center justify-center will-change-transform"
               >
                 <div
-                  className={`rounded-full ${
-                    t.isMajor ? 'w-[1.5px] h-4 bg-white/70' : 'w-[1px] h-2.5 bg-white/35'
-                  }`}
+                  style={{
+                    height: `${barHeightPx.toFixed(1)}px`,
+                    backgroundColor: isNearCenter
+                      ? 'var(--ic-accent)'
+                      : t.isMajor
+                      ? 'var(--ic-ink)'
+                      : 'var(--ic-ink-muted)',
+                    opacity: isNearCenter ? 0.95 : t.isMajor ? 0.72 : 0.45,
+                    transition: 'height 110ms ease-out, background-color 140ms ease',
+                  }}
+                  className={`rounded-full ${t.isMajor ? 'w-[1.5px]' : 'w-[1px]'}`}
                 />
                 {t.isMajor && (
-                  <span className="text-[8px] font-mono tabular text-white/45 mt-0.5 leading-none">
+                  <span
+                    style={{
+                      transform: `scale(${(0.92 + crownBoost * 0.18).toFixed(3)})`,
+                      color: isNearCenter ? 'var(--ic-ink)' : 'var(--ic-ink-muted)',
+                    }}
+                    className="text-[8px] font-mono tabular mt-0.5 leading-none transition-transform duration-100"
+                  >
                     {t.val}
                   </span>
                 )}

@@ -128,7 +128,7 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
             <div
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold ${
                 tonnageDelta.diff >= 0
-                  ? 'bg-emerald-400/12 text-emerald-400'
+                  ? 'bg-emerald-400/[0.12] text-emerald-400'
                   : 'bg-white/[0.06] luma-muted'
               }`}
             >
@@ -170,13 +170,13 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
                 <div key={mId} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="luma-title">{MUSCLE_LABELS[mId] || mId}</span>
-                    <span className="font-mono tabular text-[11px] text-[#c8f550] font-semibold">
+                    <span className="font-mono tabular text-[11px] ic-signal-text font-semibold">
                       {Math.round(pct)}%
                     </span>
                   </div>
                   <div className="ic-telemetry-track w-full">
                     <div
-                      style={{ width: `${Math.min(100, Math.round(pct))}%`, backgroundColor: '#c8f550' }}
+                      style={{ width: `${Math.min(100, Math.round(pct))}%`, backgroundColor: 'var(--ic-accent)' }}
                       className="h-full rounded-full ic-bar-spring"
                     />
                   </div>

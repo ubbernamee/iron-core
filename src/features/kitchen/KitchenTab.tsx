@@ -440,7 +440,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                       cy="66"
                       r={arcR}
                       fill="none"
-                      stroke="#c8f550"
+                      stroke="var(--ic-accent)"
                       strokeWidth="7.5"
                       strokeLinecap="round"
                       strokeDasharray={`${arcFill} ${arcCircumference}`}
@@ -509,7 +509,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   cur: Math.round(nutritionTotals.p),
                   target: targetProtein,
                   pct: protPct,
-                  color: '#c8f550',
+                  color: 'var(--ic-accent)',
                 },
                 {
                   label: 'Жиры',
@@ -550,7 +550,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                       setShowProteinFinisher((v) => !v);
                     }}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
-                      showProteinFinisher ? 'luma-primary-btn' : 'bg-[#c8f550]/15 text-[#c8f550]'
+                      showProteinFinisher ? 'luma-primary-btn' : 'bg-[var(--ic-accent-soft)] ic-signal-text'
                     }`}
                   >
                     Добить белок ({remainProt} г)
@@ -682,7 +682,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                               cy="21"
                               r={miniR}
                               fill="none"
-                              stroke={slotKcal > 0 ? '#c8f550' : 'transparent'}
+                              stroke={slotKcal > 0 ? 'var(--ic-accent)' : 'transparent'}
                               strokeWidth="2.5"
                               strokeLinecap="round"
                               strokeDasharray={miniC}
@@ -855,7 +855,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
 
               <div className="ic-telemetry-track w-full">
                 <div
-                  style={{ width: `${waterPct}%`, backgroundColor: waterPct >= 100 ? '#c8f550' : '#ffffff' }}
+                  style={{ width: `${waterPct}%`, backgroundColor: waterPct >= 100 ? 'var(--ic-accent)' : 'var(--ic-ink)' }}
                   className="ic-bar-spring relative h-full rounded-full overflow-hidden"
                 >
                   {waterPulseKey > 0 && (
@@ -988,7 +988,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   >
                     <span
                       className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 ${
-                        done ? 'bg-[#c8f550] text-[#0f1115]' : 'border border-white/20'
+                        done ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'border border-[var(--ic-card-active-border)]'
                       }`}
                     >
                       {done && <CheckIcon className="w-2.5 h-2.5" />}
@@ -1126,7 +1126,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                       <div className="min-w-0">
                         <div className="text-xs font-semibold luma-title truncate">{m.name}</div>
                         <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono tabular">
-                          <span className="text-[#c8f550] font-semibold">
+                          <span className="ic-signal-text font-semibold">
                             {haveCount}/{Math.max(haveCount, total)}
                           </span>
                           <span className="luma-muted">· {m.kcal} ккал · Б {m.p} г</span>
@@ -1234,7 +1234,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 ${
-                          item.done ? 'bg-[#c8f550] text-[#0f1115]' : 'border border-white/25'
+                          item.done ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'border border-[var(--ic-card-active-border)]'
                         }`}
                       >
                         {item.done && <CheckIcon className="w-2.5 h-2.5" />}

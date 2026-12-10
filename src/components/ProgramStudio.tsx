@@ -409,7 +409,7 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
                     <span className="text-xs font-semibold luma-title truncate">{it.name}</span>
                     <div className="flex items-center gap-2 shrink-0">
                       {estKg !== null && (
-                        <span className="font-mono tabular text-[11px] font-bold text-[#c8f550]">
+                        <span className="font-mono tabular text-[11px] font-bold ic-signal-text">
                           {estKg} кг
                         </span>
                       )}
@@ -470,7 +470,7 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
                             type="button"
                             onClick={() => updateItem(it.id, { pct: pctVal })}
                             className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${
-                              it.pct === pctVal ? 'bg-[#c8f550] text-[#0b0d11]' : 'luma-surface-pill luma-muted'
+                              it.pct === pctVal ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-surface-pill luma-muted'
                             }`}
                           >
                             {pctVal}%

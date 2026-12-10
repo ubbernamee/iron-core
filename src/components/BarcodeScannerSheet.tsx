@@ -209,7 +209,7 @@ export const BarcodeScannerSheet: React.FC<BarcodeScannerSheetProps> = ({
         {cameraActive && (
           <div className="relative h-44 rounded-2xl overflow-hidden bg-black border border-white/10">
             <video ref={videoRef} playsInline muted className="w-full h-full object-cover" />
-            <div className="pointer-events-none absolute inset-x-8 top-1/2 h-[2px] bg-[#c8f550]/80 shadow-[0_0_8px_#c8f550]" />
+            <div className="pointer-events-none absolute inset-x-8 top-1/2 h-[2px] bg-[var(--ic-accent)] opacity-85" />
           </div>
         )}
 

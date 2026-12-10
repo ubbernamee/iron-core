@@ -291,17 +291,17 @@ body {
 }
 
 @keyframes daySlideNext {
-  0% { opacity: 0.25; transform: translateX(26px) scale(0.985); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
+  0% { opacity: 0.32; transform: translate3d(16px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 @keyframes daySlidePrev {
-  0% { opacity: 0.25; transform: translateX(-26px) scale(0.985); }
-  100% { opacity: 1; transform: translateX(0) scale(1); }
+  0% { opacity: 0.32; transform: translate3d(-16px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
-.animate-day-next { animation: daySlideNext 0.36s var(--spring-ios) forwards; }
-.animate-day-prev { animation: daySlidePrev 0.36s var(--spring-ios) forwards; }
+.animate-day-next { animation: daySlideNext 0.3s var(--spring-ios) forwards; will-change: transform, opacity; }
+.animate-day-prev { animation: daySlidePrev 0.3s var(--spring-ios) forwards; will-change: transform, opacity; }
 
 @keyframes confettiFly {
   0% {

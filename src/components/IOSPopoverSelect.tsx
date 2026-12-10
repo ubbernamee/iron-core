@@ -52,7 +52,12 @@ export function IOSPopoverSelect<T extends string = string>({
     const rect = btn.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.visualViewport?.height || window.innerHeight;
-    const estHeight = Math.min(280, options.length * 42 + 12);
+    if (rect.bottom < 0 || rect.top > vh) {
+      setIsOpen(false);
+      return;
+    }
+    const rowHeight = options.some((o) => Boolean(o.subtitle)) ? 56 : 42;
+    const estHeight = Math.min(280, options.length * rowHeight + 12);
     const spaceBelow = vh - rect.bottom - 14;
     const spaceAbove = rect.top - 14;
     const openUpward = spaceBelow < estHeight && spaceAbove > spaceBelow;
@@ -90,18 +95,22 @@ export function IOSPopoverSelect<T extends string = string>({
       setIsOpen(false);
     };
     const onResize = () => computeCoords();
+    const onScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      computeCoords();
+    };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('resize', onResize);
-    window.addEventListener('scroll', onResize, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('scroll', onResize, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
-  }, [isOpen]);
+  }, [isOpen, options.length, menuMinWidth]);
 
   const handleToggle = () => {
     NativeiOSBridge.haptic('light', hapticsEnabled);
@@ -121,6 +130,7 @@ export function IOSPopoverSelect<T extends string = string>({
       <div
         ref={menuRef}
         role="listbox"
+        onClick={(e) => e.stopPropagation()}
         style={{
           position: 'fixed',
           top: `${coords.top}px`,

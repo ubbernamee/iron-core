@@ -14,7 +14,7 @@ import {
 export interface SettingsSheetProps {
   isSettingsSheetOpen: boolean;
   setIsSettingsSheetOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  setSheetDragRatio: React.Dispatch<React.SetStateAction<number>>;
+  setSheetDragRatio?: (ratio: number) => void;
   isNativeApp: boolean;
   visualTheme: VisualTheme;
   setVisualTheme: React.Dispatch<React.SetStateAction<VisualTheme>>;

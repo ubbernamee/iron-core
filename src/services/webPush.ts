@@ -51,7 +51,7 @@ export async function enableBackgroundPush(): Promise<{ ok: boolean; message: st
 export function sendLocalRestNotification(title: string, body: string): void {
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(title, { body, icon: './icon.svg' });
+      new Notification(title, { body, icon: './icon-192.png' });
     }
   } catch {}
 }

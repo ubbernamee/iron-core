@@ -98,10 +98,10 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
 
   const levelBg = (lvl: 0 | 1 | 2 | 3 | 4) => {
     if (lvl === 0) return 'luma-surface-tile';
-    if (lvl === 1) return 'bg-[#c8f550]/25';
-    if (lvl === 2) return 'bg-[#c8f550]/50';
-    if (lvl === 3) return 'bg-[#c8f550]/75';
-    return 'bg-[#c8f550]';
+    if (lvl === 1) return 'bg-[rgba(var(--ic-accent-rgb),0.24)]';
+    if (lvl === 2) return 'bg-[rgba(var(--ic-accent-rgb),0.48)]';
+    if (lvl === 3) return 'bg-[rgba(var(--ic-accent-rgb),0.74)]';
+    return 'bg-[var(--ic-accent)]';
   };
 
   return (
@@ -116,7 +116,7 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
           </div>
           <div className="flex items-center gap-3 text-right font-mono tabular">
             <div>
-              <div className="text-xs font-bold text-[#c8f550]">{heatmapData.weekStreak} нед.</div>
+              <div className="text-xs font-bold ic-signal-text">{heatmapData.weekStreak} нед.</div>
               <div className="text-[10px] luma-muted">Серия</div>
             </div>
             <div>
@@ -211,7 +211,7 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
                     {diff !== 0 && (
                       <span
                         className={`font-mono text-[9.5px] ${
-                          diff > 0 ? 'text-[#c8f550]' : 'text-sky-400'
+                          diff > 0 ? 'ic-signal-text' : 'luma-muted'
                         }`}
                       >
                         {diff > 0 ? `+${diff}` : diff}

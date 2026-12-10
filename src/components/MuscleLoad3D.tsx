@@ -85,7 +85,7 @@ function getRecoveryVerdict(pct: number): { label: string; hint: string; colorCl
   if (pct > 0) {
     return { label: 'Лёгкий стимул', hint: 'Готова к работе', colorClass: 'text-emerald-400' };
   }
-  return { label: 'Свежие мышцы', hint: 'Полностью восстановлены', colorClass: 'text-slate-400' };
+  return { label: 'Свежие мышцы', hint: 'Полностью восстановлены', colorClass: 'luma-muted' };
 }
 
 export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
@@ -484,7 +484,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       lastX = e.clientX;
       lastY = e.clientY;
       movedDist = 0;
-      renderer.domElement.setPointerCapture?.(e.pointerId);
+      try { renderer.domElement.setPointerCapture?.(e.pointerId); } catch {}
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -501,7 +501,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const onPointerUp = (e: PointerEvent) => {
       if (!isDraggingRef.current) return;
       isDraggingRef.current = false;
-      renderer.domElement.releasePointerCapture?.(e.pointerId);
+      try { if (renderer.domElement.hasPointerCapture?.(e.pointerId)) renderer.domElement.releasePointerCapture(e.pointerId); } catch {}
 
       const norm = ((targetAngleRef.current % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       const facingBack = norm > Math.PI * 0.5 && norm < Math.PI * 1.5;
@@ -747,9 +747,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 onClick={() => handleSelectPill(item)}
                 className={`w-full px-3 py-2 rounded-full border flex items-center justify-between gap-1.5 text-left transition-all active:scale-[0.97] ${
                   isFocused
-                    ? 'border-[#c8f550] bg-[#c8f550]/15'
+                    ? 'border-[var(--ic-accent)] bg-[var(--ic-accent-soft)]'
                     : isLoaded
-                    ? 'border-[#c8f550]/55 bg-[#c8f550]/[0.06]'
+                    ? 'border-[var(--ic-accent-border)] bg-[var(--ic-accent-soft)]'
                     : 'border-white/[0.1] bg-white/[0.02] hover:bg-white/[0.05]'
                 }`}
               >
@@ -757,7 +757,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                   <span
                     className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       isFocused || isLoaded
-                        ? 'bg-[#c8f550] text-[#0f1115]'
+                        ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
                         : 'border border-white/25 text-white/35'
                     }`}
                   >
@@ -774,7 +774,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
                 <span
                   className={`font-mono tabular text-[11px] shrink-0 ${
-                    isFocused || isLoaded ? 'text-[#c8f550] font-semibold' : 'luma-muted opacity-55'
+                    isFocused || isLoaded ? 'ic-signal-text font-semibold' : 'luma-muted opacity-55'
                   }`}
                 >
                   {item.pct}%
@@ -833,21 +833,21 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           >
             {focusedItem && (
               <div className="-translate-x-1/2 -translate-y-full pb-2 flex flex-col items-center">
-                <div className="px-2.5 py-1 rounded-full bg-[#0b0d11]/90 border border-[#c8f550]/50 shadow-lg flex items-center gap-1.5 whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#c8f550]" />
+                <div className="px-2.5 py-1 rounded-full bg-[#0b0d11]/90 border border-[var(--ic-accent-border)] shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)]" />
                   <span className="text-[11px] font-semibold text-white">{focusedItem.label}</span>
-                  <span className="font-mono tabular text-[11px] font-bold text-[#c8f550]">
+                  <span className="font-mono tabular text-[11px] font-bold ic-signal-text">
                     {focusedPct}%
                   </span>
                 </div>
-                <div className="w-[1px] h-3 bg-gradient-to-b from-[#c8f550]/80 to-transparent" />
-                <div className="w-2 h-2 rounded-full bg-[#c8f550] shadow-[0_0_8px_#c8f550]" />
+                <div className="w-[1px] h-3 bg-[var(--ic-accent)] opacity-75" />
+                <div className="w-2 h-2 rounded-full bg-[var(--ic-accent)]" />
               </div>
             )}
           </div>
 
-          <div className="pointer-events-none absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/12 text-[10px] font-mono tabular text-white/75 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#c8f550]/80" />
+          <div className="pointer-events-none absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/[0.12] text-[10px] font-mono tabular text-white/75 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)] opacity-85" />
             <span>{focusedItem ? `FOCUS · ${focusedItem.label}` : 'STUDIO · 360°'}</span>
           </div>
 
@@ -898,7 +898,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 if (next) setFocusedId(null);
               }}
               className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors active:scale-95 ${
-                isAutoSpin ? 'bg-[#c8f550] text-[#0b0d11]' : 'text-white/60 hover:text-white'
+                isAutoSpin ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'text-white/60 hover:text-white'
               }`}
               title="Автовращение 360°"
             >
@@ -912,7 +912,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               Свежие
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#c8f550]" />
+              <span className="w-2 h-2 rounded-full bg-[var(--ic-accent)]" />
               Пик
             </span>
           </div>
@@ -931,7 +931,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             </div>
             <div className="text-[11px] luma-muted mt-0.5">{focusedVerdict.hint}</div>
           </div>
-          <div className="font-mono tabular text-base font-bold text-[#c8f550] shrink-0">
+          <div className="font-mono tabular text-base font-bold ic-signal-text shrink-0">
             {focusedPct}%
           </div>
         </div>

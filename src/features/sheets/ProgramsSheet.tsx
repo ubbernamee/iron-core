@@ -10,7 +10,7 @@ import { decodeProgramShareCode, encodeProgramShareCode } from '../../utils/secu
 export interface ProgramsSheetProps {
   isProgramsSheetOpen: boolean;
   setIsProgramsSheetOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  setSheetDragRatio: React.Dispatch<React.SetStateAction<number>>;
+  setSheetDragRatio?: (ratio: number) => void;
   programs: TrainingProgram[];
   activeProgram: TrainingProgram;
   programPositions: Record<string, ProgramPosition>;
@@ -380,7 +380,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                   {parsedNewStats.wCount} нед · {parsedNewStats.dCount} дн · {parsedNewStats.exCount} упр
                 </span>
               ) : (
-                <span className="text-xs luma-title0">Жду текст программы...</span>
+                <span className="text-xs luma-muted">Жду текст программы...</span>
               )}
             </div>
 

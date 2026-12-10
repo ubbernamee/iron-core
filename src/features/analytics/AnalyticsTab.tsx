@@ -230,14 +230,14 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                   <div
                     key={isCalcPR ? `pr-${prSheenKey}` : 'base'}
                     className={`relative overflow-hidden mt-4 p-4 rounded-2xl slate-well flex items-center justify-between gap-3 transition-colors ${
-                      isCalcPR ? 'ic-pr-sheen border-[#c8f550]/40' : ''
+                      isCalcPR ? 'ic-pr-sheen border-[var(--ic-accent-border)]' : ''
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] luma-muted">Расчётный 1ПМ</span>
                         {isCalcPR && (
-                          <span className="ic-pr-badge px-2 py-0.5 rounded-full bg-[#c8f550] text-[#0b0d11] font-mono text-[9px] font-bold tracking-wider uppercase">
+                          <span className="ic-pr-badge px-2 py-0.5 rounded-full bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] font-mono text-[9px] font-bold tracking-wider uppercase">
                             NEW PR +{prDeltaKg}
                           </span>
                         )}

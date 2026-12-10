@@ -337,7 +337,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
                 weeklyData.status.tone === 'deload'
                   ? 'bg-[#ff5a1f]/20 text-[#ff5a1f]'
                   : weeklyData.status.tone === 'peak'
-                    ? 'bg-[#c8f550]/20 text-[#c8f550]'
+                    ? 'bg-[var(--ic-accent-soft)] ic-signal-text'
                     : 'bg-emerald-500/15 text-emerald-400'
               }`}
             >
@@ -359,7 +359,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
                         isCurrent
                           ? weeklyData.status.tone === 'deload'
                             ? 'bg-[#ff5a1f]'
-                            : 'bg-[#c8f550]'
+                            : 'bg-[var(--ic-accent)]'
                           : w.tonnage > 0
                             ? 'bg-white/25'
                             : 'bg-white/[0.06]'

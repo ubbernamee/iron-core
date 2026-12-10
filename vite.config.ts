@@ -26,7 +26,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icon.svg', 'models/athlete-sculpture.bin'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'push-sw.js', 'models/athlete-sculpture.bin'],
       manifest: {
         name: 'IRON CORE',
         short_name: 'IRON CORE',
@@ -38,9 +38,15 @@ export default defineConfig({
         orientation: 'portrait',
         icons: [
           {
-            src: './icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
+            src: './icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
+            src: './icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
             purpose: 'any maskable',
           },
         ],

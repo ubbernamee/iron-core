@@ -5,7 +5,7 @@ import { WorkoutSessionRecord } from '../../types';
 export interface HistoryDateSheetProps {
   selectedHistoryDate: string | null;
   onClose: () => void;
-  setSheetDragRatio: React.Dispatch<React.SetStateAction<number>>;
+  setSheetDragRatio?: (ratio: number) => void;
   workoutSessions: WorkoutSessionRecord[];
   hapticsEnabled: boolean;
 }

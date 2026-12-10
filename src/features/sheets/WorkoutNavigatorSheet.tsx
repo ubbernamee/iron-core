@@ -7,7 +7,7 @@ import { IOSSettings, TrainingProgram, WorkoutWeek } from '../../types';
 export interface WorkoutNavigatorSheetProps {
   isOpen: boolean;
   onClose: () => void;
-  setSheetDragRatio: React.Dispatch<React.SetStateAction<number>>;
+  setSheetDragRatio?: (ratio: number) => void;
   activeProgram: TrainingProgram;
   programsCount: number;
   weekObj: WorkoutWeek;

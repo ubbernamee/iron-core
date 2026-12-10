@@ -221,8 +221,9 @@ const SwipeableSetRow: React.FC<SwipeableSetRowProps> = ({
     }
   };
 
-  const onTouchEnd = () => {
+  const onTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     if (startRef.current.locked === 'h') {
+      e.stopPropagation();
       if (offsetX >= 54) {
         onSwipeComplete();
       } else if (offsetX <= -54) {
@@ -439,7 +440,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                 headerCollapsed ? 'is-visible' : ''
               }`}
             >
-              <div className="pointer-events-auto ic-compact-header-pill rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3">
+              <div className={`${headerCollapsed ? 'pointer-events-auto' : 'pointer-events-none'} ic-compact-header-pill rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3`}>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold luma-title truncate">{heroTitle}</div>
                   <div className="ic-telemetry-track w-24 mt-1">
@@ -524,14 +525,14 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   </div>
                   <button
                     onClick={() => handleAddFreestyleExercise()}
-                    className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                    className="w-full py-2.5 rounded-xl luma-primary-btn text-xs font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
                   >
                     <PlusIcon className="w-3.5 h-3.5" />
                     <span>Добавить упражнение</span>
                   </button>
                 </div>
 
-                <div className="pt-2 border-t border-slate-400/10">
+                <div className="pt-2 border-t border-[var(--ic-card-border)]">
                   <div className="text-[10px] uppercase tracking-wider luma-muted mb-1.5">
                     Быстро в 1 тап:
                   </div>
@@ -548,7 +549,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-400/10">
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--ic-card-border)]">
                   <button
                     disabled={freestyleItems.length === 0}
                     onClick={handleSaveFreestyleAsProgram}
@@ -866,7 +867,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       {isFreestyleMode && (
                         <button
                           onClick={() => setIsFreestyleBuilderOpen(true)}
-                          className="mt-4 px-4 py-2.5 rounded-xl bg-emerald-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 active:scale-95 transition-transform"
+                          className="mt-4 px-4 py-2.5 rounded-xl luma-primary-btn text-xs font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform"
                         >
                           <PlusIcon className="w-3.5 h-3.5" />
                           <span>Добавить упражнение</span>
@@ -879,6 +880,8 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     const isCurrentItem = nextPendingSet?.itemIdx === idx;
                     const isEditingThis = editingItemIdx === idx;
                     const isMenuOpen = openMenuIdx === idx;
+                    const hasFocusedCard = editingItemIdx !== null || openMenuIdx !== null;
+                    const isDimmedByFocus = hasFocusedCard && !isEditingThis && !isMenuOpen;
                     const itemCollapseKey = `${currentDayStorageKey}-${item.extraId || idx}`;
                     const allBlocksDone =
                       item.computedBlocks.length > 0 &&
@@ -903,7 +906,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                             setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: true }));
                           }}
-                          className="ic-done-collapse ic-tactile w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.06] transition-all"
+                          className={`ic-done-collapse ic-tactile w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.06] transition-all duration-300 ${isDimmedByFocus ? 'opacity-40 scale-[0.992]' : ''}`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="w-5 h-5 rounded-full bg-emerald-400/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
@@ -913,7 +916,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                               {idx + 1}. {item.name}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] luma-title0">
+                          <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] luma-muted">
                             <span>
                               {totalItemSets} подх.{itemTonnage > 0 ? ` · ${itemTonnage} кг` : ''}
                             </span>
@@ -930,8 +933,12 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                           exerciseCardRefs.current[idx] = el;
                         }}
                         style={{ animationDelay: `${Math.min(idx, 5) * 32}ms` }}
-                        className={`ic-card-stagger slate-card perf-card rounded-[20px] p-4 transition-colors duration-200 ${
-                          isCurrentItem
+                        className={`ic-card-stagger slate-card perf-card rounded-[20px] p-4 transition-all duration-300 ${
+                          isDimmedByFocus
+                            ? 'opacity-45 scale-[0.992]'
+                            : isEditingThis || isMenuOpen
+                            ? 'ic-active-exercise opacity-100'
+                            : isCurrentItem
                             ? 'ic-active-exercise'
                             : !allBlocksDone && nextPendingSet
                             ? 'opacity-85 hover:opacity-100'
@@ -987,7 +994,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                         NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
                                         onApplyAutoProgression(item.name, item.exId);
                                       }}
-                                      className="px-2 py-0.5 rounded-full bg-[#c8f550] text-[#0b0d11] font-mono text-[10px] font-bold active:scale-95 transition-transform"
+                                      className="px-2 py-0.5 rounded-full bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] font-mono text-[10px] font-bold active:scale-95 transition-transform"
                                       title="Последние подходы были лёгкими — поднять вес"
                                     >
                                       +2.5 кг · Прогрессия
@@ -1312,13 +1319,13 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                           setEditingItemIdx(idx);
                                         }
                                       }}
-                                      className={`native-set-row relative grid grid-cols-[26px_minmax(0,1.18fr)_minmax(0,0.82fr)_40px] items-center gap-2 px-1 py-1 rounded-xl transition-colors ${
+                                      className={`native-set-row relative overflow-hidden grid grid-cols-[26px_minmax(0,1.18fr)_minmax(0,0.82fr)_40px] items-center gap-2 px-1 py-1 rounded-xl transition-colors ${
                                         done
                                           ? 'native-set-row-done'
                                           : isNextFocus
                                           ? 'native-set-row-next'
                                           : ''
-                                      }`}
+                                      } ${showBurst ? 'ic-set-lock-flash' : ''}`}
                                     >
                                       {/* Set index / clickable Set Type tag (W=Warmup, D=Drop, F=Failure) */}
                                       {(() => {
@@ -1396,7 +1403,6 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                         }`}
                                         aria-label={`Отметить подход ${sIdx + 1}`}
                                       >
-                                        {showBurst && <span className="set-shockwave" />}
                                         <CheckIcon className="w-4 h-4 relative z-10" />
                                       </button>
                                     </SwipeableSetRow>
@@ -1532,7 +1538,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                           });
                         }}
                         className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors active:scale-95 ${
-                          readinessShift <= -10 ? 'bg-[#c8f550] text-[#0b0d11]' : 'luma-surface-tile luma-muted'
+                          readinessShift <= -10 ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-surface-tile luma-muted'
                         }`}
                       >
                         {readinessShift <= -10 ? 'Облегчён −15%' : 'Облегчить день'}

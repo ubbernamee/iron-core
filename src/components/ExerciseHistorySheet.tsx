@@ -142,7 +142,7 @@ export const ExerciseHistorySheet: React.FC<ExerciseHistorySheetProps> = ({
             <svg viewBox={`0 0 ${sparkPoints.W} ${sparkPoints.H}`} className="w-full h-20 overflow-visible">
               <polyline
                 fill="none"
-                stroke="#c8f550"
+                stroke="var(--ic-accent)"
                 strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -154,7 +154,7 @@ export const ExerciseHistorySheet: React.FC<ExerciseHistorySheetProps> = ({
                   cx={p.x}
                   cy={p.y}
                   r={i === sparkPoints.pts.length - 1 ? 4 : 2.6}
-                  fill={i === sparkPoints.pts.length - 1 ? '#c8f550' : '#ffffff'}
+                  fill={i === sparkPoints.pts.length - 1 ? 'var(--ic-accent)' : 'var(--ic-ink)'}
                 />
               ))}
             </svg>

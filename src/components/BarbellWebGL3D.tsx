@@ -1849,12 +1849,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md font-mono tabular text-[10px] font-medium text-white/85 flex items-center gap-1.5 pointer-events-none">
           <span
             className={`w-1.5 h-1.5 rounded-full ${
-              techniqueMode === 'fault' ? 'bg-[#ff5a1f]' : 'bg-[#c8f550]'
+              techniqueMode === 'fault' ? 'bg-[#ff5a1f]' : 'bg-[var(--ic-accent)]'
             }`}
           />
           <span>{phaseLabel}</span>
           {localWeight >= 140 && (
-            <span className="text-[9px] text-[#c8f550] font-semibold">· WHIP</span>
+            <span className="text-[9px] ic-signal-text font-semibold">· WHIP</span>
           )}
         </div>
 
@@ -1871,7 +1871,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
               });
             }}
             aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-            className="w-6 h-6 rounded-full bg-white/12 hover:bg-white/20 text-white text-[9px] flex items-center justify-center active:scale-90 transition-transform shrink-0"
+            className="w-6 h-6 rounded-full bg-white/[0.12] hover:bg-white/20 text-white text-[9px] flex items-center justify-center active:scale-90 transition-transform shrink-0"
           >
             {isPlaying ? <PauseIcon className="w-3 h-3" /> : <PlayIcon className="w-3 h-3 ml-0.5 fill-current" />}
           </button>
@@ -1884,7 +1884,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
               setPlaybackSpeed((s) => (s === 1 ? 0.5 : s === 0.5 ? 1.5 : 1));
             }}
             className={`px-2 py-1 rounded-full font-mono tabular text-[10px] font-medium transition-colors shrink-0 ${
-              playbackSpeed !== 1 ? 'text-[#c8f550]' : 'text-white/65 hover:text-white'
+              playbackSpeed !== 1 ? 'ic-signal-text' : 'text-white/65 hover:text-white'
             }`}
           >
             {playbackSpeed}×
@@ -1900,7 +1900,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
               setShowBarPath((v) => !v);
             }}
             className={`px-2 py-1 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
-              showBarPath ? 'text-white bg-white/12' : 'text-white/45 hover:text-white/80'
+              showBarPath ? 'text-white bg-white/[0.12]' : 'text-white/45 hover:text-white/80'
             }`}
           >
             Путь
@@ -1914,7 +1914,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
               setShowHeatmap((v) => !v);
             }}
             className={`px-2 py-1 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
-              showHeatmap ? 'text-white bg-white/12' : 'text-white/45 hover:text-white/80'
+              showHeatmap ? 'text-white bg-white/[0.12]' : 'text-white/45 hover:text-white/80'
             }`}
           >
             Мышцы
@@ -2020,7 +2020,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
 
           {plates.length === 0 ? (
             <div className="flex-1 flex items-center gap-2">
-              <div className="h-2 flex-1 rounded-r-full bg-white/12" />
+              <div className="h-2 flex-1 rounded-r-full bg-white/[0.12]" />
               <span className="font-mono text-[11px] luma-muted shrink-0">
                 Пустой гриф · {localBarbell} кг
               </span>
@@ -2051,7 +2051,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
                     } ${
                       isSelected
                         ? 'ring-2 ring-white ring-offset-2 ring-offset-[#111318] scale-105'
-                        : 'opacity-92 hover:opacity-100'
+                        : 'opacity-[0.92] hover:opacity-100'
                     }`}
                   >
                     {p.label}
@@ -2059,7 +2059,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
                 );
               })}
               <div className="w-2 h-4 rounded-[3px] bg-gradient-to-b from-white/45 to-white/20 shrink-0 ml-0.5" />
-              <div className="h-1.5 flex-1 min-w-[16px] rounded-r-full bg-white/12" />
+              <div className="h-1.5 flex-1 min-w-[16px] rounded-r-full bg-white/[0.12]" />
             </div>
           )}
         </div>

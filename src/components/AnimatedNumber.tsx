@@ -24,7 +24,8 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = React.memo(({ value
       {chars.map((ch, idx) => {
         const digit = ch >= '0' && ch <= '9' ? Number(ch) : -1;
         // Anchor key from right so adding/removing leading digits keeps lower places rolling smoothly
-        const placeKey = `p-${chars.length - idx}`;
+        const placeFromRight = chars.length - 1 - idx;
+        const placeKey = `p-${placeFromRight}`;
         if (digit === -1) {
           return (
             <span key={placeKey} className="inline-block">
@@ -32,17 +33,22 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = React.memo(({ value
             </span>
           );
         }
+        // Mechanical Braun/watch drum physics: lower digits spin snappier, higher digits carry slightly more mass
+        const durMs = Math.min(540, 290 + placeFromRight * 75);
         return (
           <span
             key={placeKey}
-            className="ic-odometer-col relative inline-block overflow-hidden align-bottom h-[1.15em] leading-[1.15em]"
+            className="ic-odometer-col relative inline-block overflow-hidden align-bottom h-[1.22em] leading-[1.22em]"
           >
             <span
-              style={{ transform: `translate3d(0, ${-digit * 10}%, 0)` }}
+              style={{
+                transform: `translate3d(0, ${-digit * 10}%, 0)`,
+                transitionDuration: `${durMs}ms`,
+              }}
               className="ic-odometer-strip flex flex-col will-change-transform"
             >
               {DIGITS.map((d) => (
-                <span key={d} className="block h-[1.15em] leading-[1.15em] text-center">
+                <span key={d} className="block h-[1.22em] leading-[1.22em] text-center">
                   {d}
                 </span>
               ))}

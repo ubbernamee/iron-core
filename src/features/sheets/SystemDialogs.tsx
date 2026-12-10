@@ -22,7 +22,7 @@ export interface SystemDialogsProps {
   setConfirmDialog: React.Dispatch<React.SetStateAction<ConfirmDialogState | null>>;
   promptDialog: PromptDialogState | null;
   setPromptDialog: React.Dispatch<React.SetStateAction<PromptDialogState | null>>;
-  setSheetDragRatio: React.Dispatch<React.SetStateAction<number>>;
+  setSheetDragRatio?: (ratio: number) => void;
   hapticsEnabled: boolean;
 }
 

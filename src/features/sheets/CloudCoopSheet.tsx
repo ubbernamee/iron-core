@@ -22,7 +22,7 @@ import {
 export interface CloudCoopSheetProps {
   isCloudSheetOpen: boolean;
   setIsCloudSheetOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  setSheetDragRatio: React.Dispatch<React.SetStateAction<number>>;
+  setSheetDragRatio?: (ratio: number) => void;
   cloudAccount: CloudAccountInfo | null;
   setCloudAccount: React.Dispatch<React.SetStateAction<CloudAccountInfo | null>>;
   cloudStatus: string;
@@ -189,7 +189,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                 </div>
                 <span
                   className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold ${
-                    isInLiveRoom ? 'bg-[#c8f550] text-[#0b0d11]' : 'luma-surface-tile luma-muted'
+                    isInLiveRoom ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-surface-tile luma-muted'
                   }`}
                 >
                   {isInLiveRoom ? 'ONLINE' : 'OFFLINE'}
@@ -280,7 +280,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                             </div>
                           </div>
                         </div>
-                        <div className="font-mono tabular text-xs font-semibold text-[#c8f550] shrink-0">
+                        <div className="font-mono tabular text-xs font-semibold ic-signal-text shrink-0">
                           {Math.round(peer.tonnageKg || 0)} кг
                         </div>
                       </div>
@@ -349,7 +349,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                     <div
                       style={{
                         width: `${Math.min(100, Math.round((weeklyStats.tonnage / weeklyDuelGoal) * 100))}%`,
-                        backgroundColor: '#c8f550',
+                        backgroundColor: 'var(--ic-accent)',
                       }}
                       className="ic-bar-spring h-full rounded-full"
                     />
@@ -389,7 +389,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                     </div>
                     <div className="ic-telemetry-track w-full">
                       <div
-                        style={{ width: `${pct}%`, backgroundColor: '#c8f550' }}
+                        style={{ width: `${pct}%`, backgroundColor: 'var(--ic-accent)' }}
                         className="ic-bar-spring h-full rounded-full"
                       />
                     </div>
@@ -418,7 +418,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                         <div className="text-[10px] luma-muted truncate">{row.status}</div>
                       </div>
                     </div>
-                    <span className="font-mono tabular text-xs font-semibold text-[#c8f550] shrink-0">
+                    <span className="font-mono tabular text-xs font-semibold ic-signal-text shrink-0">
                       {row.tonnage} кг
                     </span>
                   </div>
@@ -444,7 +444,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
               </div>
               {cloudAccount?.email ? (
                 <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="text-[11px] text-[#c8f550]">Привязан к почте</span>
+                  <span className="text-[11px] ic-signal-text">Привязан к почте</span>
                   <button
                     type="button"
                     onClick={async () => {

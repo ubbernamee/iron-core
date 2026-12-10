@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { setSheetStageDrag, setSheetStageOpen } from '../utils/sheetStageBridge';
 import { CloseIcon } from './Icons';
 
 let openBottomSheetCount = 0;
@@ -27,18 +28,29 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const [entered, setEntered] = useState(false);
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [exitDurMs, setExitDurMs] = useState(340);
+
   const startYRef = useRef<number | null>(null);
+  const lastYRef = useRef<number>(0);
+  const lastTsRef = useRef<number>(0);
+  const velocityYRef = useRef<number>(0);
+  const dragYRef = useRef<number>(0);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (isOpen) {
       setDragY(0);
+      dragYRef.current = 0;
       setIsDragging(false);
+      setExitDurMs(340);
+      setSheetStageOpen(true);
       onDragProgress?.(0);
       openBottomSheetCount += 1;
       document.body.style.overflow = 'hidden';
       const raf = requestAnimationFrame(() => setEntered(true));
       const onKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') onClose();
+        if (e.key === 'Escape') onCloseRef.current();
       };
       window.addEventListener('keydown', onKeyDown);
       return () => {
@@ -47,47 +59,94 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         openBottomSheetCount = Math.max(0, openBottomSheetCount - 1);
         if (openBottomSheetCount === 0) {
           document.body.style.overflow = '';
+          setSheetStageOpen(false);
         }
       };
     } else {
       setEntered(false);
       setDragY(0);
+      dragYRef.current = 0;
       setIsDragging(false);
       if (openBottomSheetCount === 0) {
         document.body.style.overflow = '';
+        setSheetStageOpen(false);
       }
       onDragProgress?.(1);
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   const beginDrag = (clientY: number) => {
     startYRef.current = clientY;
+    lastYRef.current = clientY;
+    lastTsRef.current = performance.now();
+    velocityYRef.current = 0;
+    dragYRef.current = 0;
     setIsDragging(true);
   };
 
   const moveDrag = (clientY: number) => {
     if (startYRef.current === null) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastTsRef.current);
+    const instantV = (clientY - lastYRef.current) / dt;
+    velocityYRef.current = velocityYRef.current * 0.55 + instantV * 0.45;
+    lastYRef.current = clientY;
+    lastTsRef.current = now;
+
     const rawDelta = clientY - startYRef.current;
-    // Rubber-band resistance when pulling upward; 1:1 tracking when dragging down
     const delta = rawDelta < 0 ? -Math.min(28, Math.pow(-rawDelta, 0.72) * 0.5) : rawDelta;
+    dragYRef.current = delta;
     setDragY(delta);
-    onDragProgress?.(Math.min(1, Math.max(0, delta) / 260));
+    const ratio = Math.min(1, Math.max(0, delta) / 260);
+    setSheetStageDrag(ratio, true);
+    onDragProgress?.(ratio);
   };
 
   const endDrag = () => {
     if (startYRef.current === null) return;
     setIsDragging(false);
-    if (dragY > 95) {
+    const dy = dragYRef.current;
+    const vy = velocityYRef.current;
+
+    const isFlickDismiss = dy >= 28 && vy >= 0.52;
+    if (dy > 95 || isFlickDismiss) {
+      const dynamicMs = Math.max(170, Math.min(340, Math.round(330 - Math.max(0, vy) * 110)));
+      setExitDurMs(dynamicMs);
       NativeiOSBridge.haptic('light', hapticsEnabled);
-      onClose();
+      onCloseRef.current();
     } else {
+      dragYRef.current = 0;
       setDragY(0);
+      setSheetStageDrag(0, false);
       onDragProgress?.(0);
     }
     startYRef.current = null;
+    velocityYRef.current = 0;
   };
+
+  // Track mouse drags across the full viewport so leaving the header bar never leaves the sheet stuck
+  useEffect(() => {
+    if (!isDragging) return;
+    const onWinMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') moveDrag(e.clientY);
+    };
+    const onWinUp = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') endDrag();
+    };
+    window.addEventListener('pointermove', onWinMove);
+    window.addEventListener('pointerup', onWinUp);
+    window.addEventListener('pointercancel', onWinUp);
+    return () => {
+      window.removeEventListener('pointermove', onWinMove);
+      window.removeEventListener('pointerup', onWinUp);
+      window.removeEventListener('pointercancel', onWinUp);
+    };
+  }, [isDragging]);
+
+  if (!isOpen) return null;
+
+  const isInteractiveTarget = (target: EventTarget | null): boolean =>
+    Boolean(target instanceof HTMLElement && target.closest('button, a, input, select, textarea'));
 
   const clampedDown = Math.max(0, dragY);
   const backdropOpacity = entered ? Math.max(0, 0.78 * (1 - clampedDown / 340)) : 0;
@@ -102,7 +161,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       }}
       style={{
         backgroundColor: `rgba(2, 4, 9, ${backdropOpacity})`,
-        transition: isDragging ? 'none' : 'background-color 0.32s var(--spring-ios)',
+        transition: isDragging ? 'none' : `background-color ${exitDurMs}ms var(--spring-ios)`,
       }}
       className="fixed inset-0 backdrop-blur-md z-[80] flex items-end sm:items-center justify-center touch-none"
     >
@@ -110,7 +169,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         onClick={(e) => e.stopPropagation()}
         style={{
           transform: sheetTransform,
-          transition: isDragging ? 'none' : 'transform 0.36s var(--spring-ios)',
+          transition: isDragging ? 'none' : `transform ${exitDurMs}ms var(--spring-ios)`,
           background: 'var(--ic-sheet-bg)',
           borderTop: '1px solid var(--ic-sheet-border)',
           boxShadow: 'var(--ic-sheet-shadow)',
@@ -119,18 +178,16 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       >
         {/* Drag Handle & Header */}
         <div
-          onTouchStart={(e) => beginDrag(e.touches[0].clientY)}
+          onTouchStart={(e) => {
+            if (isInteractiveTarget(e.target)) return;
+            beginDrag(e.touches[0].clientY);
+          }}
           onTouchMove={(e) => moveDrag(e.touches[0].clientY)}
           onTouchEnd={endDrag}
           onTouchCancel={endDrag}
           onPointerDown={(e) => {
-            if (e.pointerType === 'mouse') beginDrag(e.clientY);
-          }}
-          onPointerMove={(e) => {
-            if (e.pointerType === 'mouse' && isDragging) moveDrag(e.clientY);
-          }}
-          onPointerUp={(e) => {
-            if (e.pointerType === 'mouse') endDrag();
+            if (e.pointerType !== 'mouse' || e.button !== 0 || isInteractiveTarget(e.target)) return;
+            beginDrag(e.clientY);
           }}
           className="pt-2.5 pb-3.5 px-5 cursor-grab active:cursor-grabbing select-none shrink-0 touch-none border-b border-[var(--ic-card-border)]"
         >
@@ -163,7 +220,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
         {/* Scrollable Content */}
         <div
-          style={{ WebkitOverflowScrolling: 'touch', opacity: contentOpacity, transition: isDragging ? 'none' : 'opacity 0.28s ease' }}
+          style={{
+            WebkitOverflowScrolling: 'touch',
+            opacity: contentOpacity,
+            transition: isDragging ? 'none' : 'opacity 0.26s ease',
+          }}
           className="ios-scroll-container touch-pan-y px-5 pt-3 pb-[max(1.75rem,calc(1.25rem+env(safe-area-inset-bottom)))] flex-1"
         >
           {children}

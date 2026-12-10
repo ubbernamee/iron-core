@@ -231,7 +231,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
       ctx.stroke();
 
       // Header
-      ctx.fillStyle = '#C8F550';
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim() || '#C8F550';
       ctx.font = '800 24px "JetBrains Mono", ui-monospace, monospace';
       ctx.fillText(`IRON CORE // ${tier.code}`, 72, 92);
 
@@ -246,7 +246,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
       ctx.font = '800 54px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText((athleteName || 'Атлет').slice(0, 20), 72, 174);
 
-      ctx.fillStyle = '#C8F550';
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim() || '#C8F550';
       ctx.font = '800 32px "JetBrains Mono", ui-monospace, monospace';
       ctx.fillText(`RANK: ${tier.name}`, 72, 224);
 
@@ -294,7 +294,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
       ctx.closePath();
       ctx.fillStyle = 'rgba(200, 245, 80, 0.24)';
       ctx.fill();
-      ctx.strokeStyle = '#C8F550';
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim() || '#C8F550';
       ctx.lineWidth = 4;
       ctx.stroke();
 
@@ -352,7 +352,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
         <div
           aria-hidden="true"
           style={{
-            background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(200, 245, 80, 0.24) 0%, rgba(255, 255, 255, 0.06) 28%, transparent 64%)`,
+            background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(var(--ic-accent-rgb), 0.22) 0%, rgba(255, 255, 255, 0.05) 28%, transparent 64%)`,
           }}
           className="absolute inset-0 pointer-events-none transition-opacity duration-300"
         />
@@ -361,12 +361,12 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
         <div className="relative z-10 flex items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-sky-400/15 border border-sky-400/35 font-mono text-[10px] font-extrabold text-sky-300 tracking-widest">
+              <span className="px-2 py-0.5 rounded-md bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] font-mono text-[10px] font-bold ic-signal-text tracking-widest">
                 {tier.name}
               </span>
-              <span className="font-mono text-[10px] text-slate-400">{tier.code} · TOP {100 - percentile}%</span>
+              <span className="font-mono text-[10px] luma-muted">{tier.code} · TOP {100 - percentile}%</span>
             </div>
-            <div className="text-base font-extrabold text-slate-50 tracking-tight mt-1">
+            <div className="text-base font-bold luma-title tracking-tight mt-1">
               {athleteName || 'Атлет'}
             </div>
           </div>
@@ -375,7 +375,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
             {needsGyroPermission && !gyroActive && (
               <button
                 onClick={() => void handleEnableGyro()}
-                className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 font-mono text-[10px] font-bold text-slate-200 active:scale-90 transition-transform"
+                className="px-2.5 py-1.5 rounded-xl luma-surface-tile font-mono text-[10px] font-semibold luma-title active:scale-90 transition-transform"
                 title="Включить гироскоп iPhone"
               >
                 3D-блик
@@ -383,7 +383,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
             )}
             <button
               onClick={() => void handleExportCardPng()}
-              className="w-8 h-8 rounded-xl bg-sky-400 text-slate-950 flex items-center justify-center active:scale-90 transition-transform"
+              className="w-8 h-8 rounded-xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] flex items-center justify-center active:scale-90 transition-transform"
               title="Экспорт карты в PNG для Telegram"
             >
               <ShareIcon className="w-3.5 h-3.5" />
@@ -395,19 +395,19 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
         <div className="relative z-10 mt-3 grid grid-cols-12 items-center gap-2">
           <div className="col-span-6 space-y-2.5">
             <div>
-              <div className="text-[9px] font-mono uppercase tracking-widest text-slate-500">DOTS Score</div>
-              <div className="font-mono tabular text-2xl font-extrabold text-sky-300 leading-none mt-0.5">
+              <div className="text-[9px] font-mono uppercase tracking-widest luma-muted">DOTS Score</div>
+              <div className="font-mono tabular text-2xl font-bold ic-signal-text leading-none mt-0.5">
                 {dotsScore.toFixed(1)}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.06]">
               <div>
-                <div className="text-[9px] font-mono uppercase text-slate-500">SBD</div>
-                <div className="font-mono tabular text-xs font-bold text-slate-100 mt-0.5">{sbdTotal} кг</div>
+                <div className="text-[9px] font-mono uppercase luma-muted">SBD</div>
+                <div className="font-mono tabular text-xs font-semibold luma-title mt-0.5">{sbdTotal} кг</div>
               </div>
               <div>
-                <div className="text-[9px] font-mono uppercase text-slate-500">Процентиль</div>
-                <div className="font-mono tabular text-xs font-bold text-slate-100 mt-0.5">{percentile}%</div>
+                <div className="text-[9px] font-mono uppercase luma-muted">Процентиль</div>
+                <div className="font-mono tabular text-xs font-semibold luma-title mt-0.5">{percentile}%</div>
               </div>
             </div>
           </div>
@@ -433,8 +433,8 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
               })}
               <polygon
                 points={polygonPoints}
-                fill="rgba(200, 245, 80, 0.22)"
-                stroke="#C8F550"
+                fill="var(--ic-accent-soft)"
+                stroke="var(--ic-accent)"
                 strokeWidth="1.75"
                 strokeLinejoin="round"
               />

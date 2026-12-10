@@ -46,7 +46,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <p className="text-[11px] font-mono luma-muted break-words">{this.state.errorMsg}</p>
           <button
             onClick={this.handleReset}
-            className="px-4 py-2 rounded-xl bg-[#c8f550] text-[#09090b] text-xs font-extrabold active:scale-95 transition-transform"
+            className="px-4 py-2 rounded-xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] text-xs font-extrabold active:scale-95 transition-transform"
           >
             Перезагрузить модуль
           </button>
@@ -70,7 +70,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     return (
       <div className="min-h-dvh bg-[#090a0c] text-[#f7f7f9] flex items-center justify-center p-6">
         <div className="max-w-sm w-full p-6 rounded-3xl bg-[#141519] border border-white/10 text-center space-y-4 shadow-2xl">
-          <div className="font-mono text-[11px] uppercase tracking-widest text-[#c8f550] font-bold">
+          <div className="font-mono text-[11px] uppercase tracking-widest ic-signal-text font-bold">
             IRON CORE · SAFE MODE
           </div>
           <div className="text-base font-bold">
@@ -87,7 +87,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               onClick={this.handleReset}
-              className="py-2.5 rounded-xl bg-[#c8f550] text-[#09090b] text-xs font-extrabold active:scale-95 transition-transform"
+              className="py-2.5 rounded-xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] text-xs font-extrabold active:scale-95 transition-transform"
             >
               Повторить
             </button>

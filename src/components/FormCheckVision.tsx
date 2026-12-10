@@ -412,7 +412,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
       {/* Top VBT Bar */}
       <div className="flex items-center justify-between gap-2 max-w-2xl w-full mx-auto">
         <div className="min-w-0">
-          <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#c8f550] font-bold">
+          <div className="text-[11px] font-mono uppercase tracking-[0.14em] ic-signal-text font-bold">
             VBT · ТРЕКЕР ШТАНГИ
           </div>
           <div className="text-[11px] text-white/60 truncate">{savedNotice || status}</div>
@@ -481,7 +481,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
           <button
             type="button"
             onClick={handleSaveSnapshot}
-            className="px-3 py-1.5 rounded-xl bg-[#c8f550] text-[#0b0d11] text-[11px] font-semibold active:scale-95"
+            className="px-3 py-1.5 rounded-xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] text-[11px] font-semibold active:scale-95"
           >
             Сохранить кадр
           </button>
@@ -498,7 +498,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
         </div>
         <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-center">
           <div className="text-[9px] uppercase tracking-wider text-white/50">Скорость</div>
-          <div className="font-mono tabular text-lg font-bold text-[#c8f550] mt-0.5">
+          <div className="font-mono tabular text-lg font-bold ic-signal-text mt-0.5">
             {metrics.lastRepVelocity > 0 ? metrics.lastRepVelocity.toFixed(2) : '—'}
             <span className="text-[10px] font-normal text-white/50 ml-0.5">м/с</span>
           </div>
