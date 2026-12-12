@@ -489,7 +489,7 @@ export function sanitizeBackupPayload(
     clean.supplementsDone = supps;
   }
 
-  if (src.visualTheme === 'graphite' || src.visualTheme === 'luma-light' || src.visualTheme === 'ios-dark' || src.visualTheme === 'titanium') {
+  if (src.visualTheme === 'graphite' || src.visualTheme === 'luma-light' || src.visualTheme === 'ios-dark' || src.visualTheme === 'titanium' || src.visualTheme === 'rose-quartz' || src.visualTheme === 'lilac-velvet') {
     clean.visualTheme = src.visualTheme;
   }
 
@@ -498,7 +498,9 @@ export function sanitizeBackupPayload(
     src.accentPreset === 'orange' ||
     src.accentPreset === 'lime' ||
     src.accentPreset === 'blue' ||
-    src.accentPreset === 'green'
+    src.accentPreset === 'green' ||
+    src.accentPreset === 'rose' ||
+    src.accentPreset === 'lavender'
   ) {
     clean.accentPreset = src.accentPreset;
   }

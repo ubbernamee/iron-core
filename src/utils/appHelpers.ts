@@ -115,8 +115,8 @@ export function calculateFemaleDOTS(totalKg: number, bwKg: number): number {
   return Number(((totalKg * 500) / denom).toFixed(1));
 }
 
-export type VisualTheme = 'graphite' | 'luma-light' | 'ios-dark' | 'titanium';
-export type AccentPreset = 'mono' | 'orange' | 'lime' | 'blue' | 'green';
+export type VisualTheme = 'graphite' | 'luma-light' | 'ios-dark' | 'titanium' | 'rose-quartz' | 'lilac-velvet';
+export type AccentPreset = 'mono' | 'orange' | 'lime' | 'blue' | 'green' | 'rose' | 'lavender';
 
 export const ACCENT_PRESETS: { id: AccentPreset; label: string; hex: string; fg: string; rgb: string }[] = [
   { id: 'mono', label: 'Моно', hex: '#FFFFFF', fg: '#111214', rgb: '255, 255, 255' },
@@ -124,6 +124,8 @@ export const ACCENT_PRESETS: { id: AccentPreset; label: string; hex: string; fg:
   { id: 'lime', label: 'Лайм', hex: '#C8F550', fg: '#09090B', rgb: '200, 245, 80' },
   { id: 'blue', label: 'iOS Синий', hex: '#0A84FF', fg: '#FFFFFF', rgb: '10, 132, 255' },
   { id: 'green', label: 'Зелёный', hex: '#30D158', fg: '#09090B', rgb: '48, 209, 88' },
+  { id: 'rose', label: 'Роза', hex: '#F472B6', fg: '#180A12', rgb: '244, 114, 182' },
+  { id: 'lavender', label: 'Лаванда', hex: '#C084FC', fg: '#140A1E', rgb: '192, 132, 252' },
 ];
 
 export type KitchenSubTab = 'ration' | 'recipes' | 'fridge' | 'shopping';

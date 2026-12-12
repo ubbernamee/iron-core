@@ -184,6 +184,20 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         swatch: '#1e222b',
                         dot: '#cbd5e1',
                       },
+                      {
+                        id: 'rose-quartz',
+                        label: 'Rose Quartz',
+                        sub: 'Бархат · Роза',
+                        swatch: '#1d1620',
+                        dot: '#f472b6',
+                      },
+                      {
+                        id: 'lilac-velvet',
+                        label: 'Lilac Silk',
+                        sub: 'Шёлк · Лаванда',
+                        swatch: '#191625',
+                        dot: '#c084fc',
+                      },
                     ] as {
                       id: VisualTheme;
                       label: string;
@@ -200,6 +214,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         onClick={() => {
                           NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                           setVisualTheme(th.id);
+                          if (th.id === 'rose-quartz') setAccentPreset('rose');
+                          if (th.id === 'lilac-velvet') setAccentPreset('lavender');
                         }}
                         className={`p-2.5 rounded-xl text-left transition-all active:scale-95 flex items-center gap-2.5 ${
                           active

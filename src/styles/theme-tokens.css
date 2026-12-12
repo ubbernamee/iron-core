@@ -88,6 +88,58 @@
   --ic-signal: #c8f550;
 }
 
+/* ================= ROSE QUARTZ EDITION (VELVET PLUM + ROSE GOLD) ================= */
+[data-theme="rose-quartz"] {
+  --ic-canvas: #141016;
+  --ic-surface: #141016;
+  --ic-bg-gradient: radial-gradient(88% 40% at 50% -10%, rgba(244, 114, 182, 0.12) 0%, transparent 70%);
+  --ic-card-bg: #1d1620;
+  --ic-card-solid: #1d1620;
+  --ic-card-border: rgba(244, 180, 206, 0.13);
+  --ic-card-shadow: inset 0 1px 0 rgba(255, 224, 238, 0.10), 0 10px 28px rgba(10, 4, 12, 0.44);
+  --ic-card-active-bg: #241b28;
+  --ic-card-active-border: rgba(244, 114, 182, 0.32);
+  --ic-well-bg: #17111a;
+  --ic-well-border: rgba(244, 180, 206, 0.09);
+  --ic-pill-bg: #261d2b;
+  --ic-pill-hover: #302436;
+  --ic-pill-border: rgba(244, 180, 206, 0.12);
+  --ic-sheet-bg: #19131c;
+  --ic-sheet-border: rgba(244, 180, 206, 0.14);
+  --ic-nav-bg: rgba(24, 18, 28, 0.90);
+  --ic-nav-border: rgba(244, 180, 206, 0.14);
+  --ic-ink: #fdf2f7;
+  --ic-ink-soft: #e2ccd6;
+  --ic-ink-muted: #a98e9c;
+  --ic-signal: #f472b6;
+}
+
+/* ================= LILAC SILK EDITION (MIDNIGHT VELVET + LAVENDER) ================= */
+[data-theme="lilac-velvet"] {
+  --ic-canvas: #110f19;
+  --ic-surface: #110f19;
+  --ic-bg-gradient: radial-gradient(88% 40% at 50% -10%, rgba(192, 132, 252, 0.13) 0%, transparent 70%);
+  --ic-card-bg: #191625;
+  --ic-card-solid: #191625;
+  --ic-card-border: rgba(216, 180, 254, 0.13);
+  --ic-card-shadow: inset 0 1px 0 rgba(235, 220, 255, 0.10), 0 10px 28px rgba(8, 5, 16, 0.46);
+  --ic-card-active-bg: #211c30;
+  --ic-card-active-border: rgba(192, 132, 252, 0.34);
+  --ic-well-bg: #141120;
+  --ic-well-border: rgba(216, 180, 254, 0.09);
+  --ic-pill-bg: #231e33;
+  --ic-pill-hover: #2c2640;
+  --ic-pill-border: rgba(216, 180, 254, 0.12);
+  --ic-sheet-bg: #161321;
+  --ic-sheet-border: rgba(216, 180, 254, 0.14);
+  --ic-nav-bg: rgba(21, 18, 32, 0.90);
+  --ic-nav-border: rgba(216, 180, 254, 0.14);
+  --ic-ink: #f7f3ff;
+  --ic-ink-soft: #d9cee8;
+  --ic-ink-muted: #9e91b5;
+  --ic-signal: #c084fc;
+}
+
 /* ================= LUMA LIGHT THEME (PURE #FAFAFA + CRISP BLACK CTAs) ================= */
 /* ================= BRAUN CERAMIC EDITION (WARM MATTE #F2F2F0 + CHARCOAL) ================= */
 [data-theme="luma-light"] {

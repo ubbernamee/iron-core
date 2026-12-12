@@ -7,6 +7,8 @@ export function applyThemeTokens(visualTheme: VisualTheme, accentPreset: AccentP
     visualTheme === 'luma-light' ||
     visualTheme === 'ios-dark' ||
     visualTheme === 'titanium' ||
+    visualTheme === 'rose-quartz' ||
+    visualTheme === 'lilac-velvet' ||
     visualTheme === 'graphite'
       ? visualTheme
       : 'graphite';
@@ -31,6 +33,14 @@ export function applyThemeTokens(visualTheme: VisualTheme, accentPreset: AccentP
     hex = '#e2e8f0';
     rgb = '226, 232, 240';
     fg = '#0b0d11';
+  } else if (safeTheme === 'rose-quartz' && preset.id === 'lime') {
+    hex = '#f472b6';
+    rgb = '244, 114, 182';
+    fg = '#180a12';
+  } else if (safeTheme === 'lilac-velvet' && preset.id === 'lime') {
+    hex = '#c084fc';
+    rgb = '192, 132, 252';
+    fg = '#140a1e';
   }
 
   const root = document.documentElement;
@@ -48,6 +58,10 @@ export function applyThemeTokens(visualTheme: VisualTheme, accentPreset: AccentP
       ? '#000000'
       : safeTheme === 'titanium'
       ? '#0d0f13'
+      : safeTheme === 'rose-quartz'
+      ? '#141016'
+      : safeTheme === 'lilac-velvet'
+      ? '#110f19'
       : '#0f1115';
 
   if (document.body) {

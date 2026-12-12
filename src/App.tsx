@@ -2669,7 +2669,7 @@ export default function App() {
     if (data.supplementsDone && typeof data.supplementsDone === 'object') {
       setSupplementsDone(data.supplementsDone);
     }
-    if (data.visualTheme === 'graphite' || data.visualTheme === 'luma-light' || data.visualTheme === 'ios-dark' || data.visualTheme === 'titanium') {
+    if (data.visualTheme === 'graphite' || data.visualTheme === 'luma-light' || data.visualTheme === 'ios-dark' || data.visualTheme === 'titanium' || data.visualTheme === 'rose-quartz' || data.visualTheme === 'lilac-velvet') {
       setVisualTheme(data.visualTheme);
     }
     if (
@@ -2677,7 +2677,9 @@ export default function App() {
       data.accentPreset === 'orange' ||
       data.accentPreset === 'lime' ||
       data.accentPreset === 'blue' ||
-      data.accentPreset === 'green'
+      data.accentPreset === 'green' ||
+      data.accentPreset === 'rose' ||
+      data.accentPreset === 'lavender'
     ) {
       setAccentPreset(data.accentPreset);
     }
