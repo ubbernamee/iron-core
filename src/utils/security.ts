@@ -138,6 +138,22 @@ export function sanitizeSafeHttpUrl(raw: unknown): string {
   }
 }
 
+export function sanitizeSafeMediaUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  // Allow safe relative local asset paths (e.g. "video_files/IMG_0676.MP4" or "/video_files/...")
+  if (
+    !trimmed.startsWith('//') &&
+    !trimmed.includes('..') &&
+    !trimmed.includes('\\') &&
+    /^(?:\/)?[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9._-]+)+$/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return sanitizeSafeHttpUrl(trimmed);
+}
+
 export function sanitizeMealTemplate(raw: unknown): MealTemplate | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -153,7 +169,7 @@ export function sanitizeMealTemplate(raw: unknown): MealTemplate | null {
     f: clampFiniteNumber(obj.f, 0, 400, 0, true),
     c: clampFiniteNumber(obj.c, 0, 600, 0, true),
     portionNote: sanitizePlainText(obj.portionNote, 120),
-    video: sanitizeSafeHttpUrl(obj.video),
+    video: sanitizeSafeMediaUrl(obj.video),
     ingredients: sanitizeMultilineText(obj.ingredients, 1500),
     steps: sanitizeMultilineText(obj.steps, 4000),
     uid: typeof obj.uid === 'number' && Number.isFinite(obj.uid) ? Math.round(obj.uid) : undefined,

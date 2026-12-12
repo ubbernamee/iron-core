@@ -200,6 +200,22 @@ import {
   WorkoutSessionRecord,
 } from './types';
 
+function restoreBuiltInMealVideos(list: MealTemplate[]): MealTemplate[] {
+  const defaultVideoById = new Map<string, string>();
+  for (const d of DEFAULT_MEAL_TEMPLATES) {
+    if (d.video) defaultVideoById.set(d.id, d.video);
+  }
+  let changed = false;
+  const next = list.map((m) => {
+    if (!m.video && defaultVideoById.has(m.id)) {
+      changed = true;
+      return { ...m, video: defaultVideoById.get(m.id) };
+    }
+    return m;
+  });
+  return changed ? next : list;
+}
+
 export default function App() {
   const isNativeApp = NativeiOSBridge.isNativeCapacitor();
   const [isHydrated, setIsHydrated] = useState(false);
@@ -633,6 +649,11 @@ export default function App() {
     return () => {
       alive = false;
     };
+  }, []);
+
+  // Auto-restore built-in recipe videos if a previous sync stripped relative video_files/ paths
+  useEffect(() => {
+    setMealTemplates((prev) => restoreBuiltInMealVideos(prev));
   }, []);
 
   // Keep cloudAccount live across OAuth redirects, reloads, and sign-in/sign-out
@@ -2624,7 +2645,7 @@ export default function App() {
     if (data.programPositions) setProgramPositions(data.programPositions);
     if (data.exercises) setExercises(data.exercises);
     if (data.completedSets) setCompletedSets(data.completedSets);
-    if (data.mealTemplates) setMealTemplates(data.mealTemplates);
+    if (data.mealTemplates) setMealTemplates(restoreBuiltInMealVideos(data.mealTemplates));
     if (data.nutritionLog) setNutritionLog(data.nutritionLog);
     if (data.shoppingList) setShoppingList(data.shoppingList);
     if (data.iosSettings) setIosSettings((prev) => ({ ...prev, ...data.iosSettings }));
