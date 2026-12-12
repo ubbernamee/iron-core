@@ -81,6 +81,45 @@ export interface CloudAccountInfo {
   userId: string;
   email: string | null;
   isAnonymous: boolean;
+  provider?: string | null;
+  avatarUrl?: string | null;
+  fullName?: string | null;
+}
+
+function mapSupabaseUser(user: {
+  id?: string;
+  email?: string | null;
+  is_anonymous?: boolean;
+  app_metadata?: Record<string, unknown>;
+  user_metadata?: Record<string, unknown>;
+} | null | undefined): CloudAccountInfo | null {
+  if (!user?.id) return null;
+  const meta = user.user_metadata || {};
+  const appMeta = user.app_metadata || {};
+  const provider =
+    typeof appMeta.provider === 'string' && appMeta.provider !== 'anonymous'
+      ? appMeta.provider
+      : null;
+  const avatarUrl =
+    typeof meta.avatar_url === 'string'
+      ? meta.avatar_url
+      : typeof meta.picture === 'string'
+        ? meta.picture
+        : null;
+  const fullName =
+    typeof meta.full_name === 'string'
+      ? meta.full_name
+      : typeof meta.name === 'string'
+        ? meta.name
+        : null;
+  return {
+    userId: user.id,
+    email: user.email || null,
+    isAnonymous: Boolean(user.is_anonymous),
+    provider,
+    avatarUrl,
+    fullName,
+  };
 }
 
 export async function getCloudAccountInfo(): Promise<CloudAccountInfo | null> {
@@ -88,15 +127,28 @@ export async function getCloudAccountInfo(): Promise<CloudAccountInfo | null> {
   if (!sb) return null;
   try {
     const { data } = await sb.auth.getSession();
-    const user = data.session?.user;
-    if (!user?.id) return null;
-    return {
-      userId: user.id,
-      email: user.email || null,
-      isAnonymous: Boolean(user.is_anonymous),
-    };
+    return mapSupabaseUser(data.session?.user);
   } catch {
     return null;
+  }
+}
+
+export async function subscribeCloudAuthChanges(
+  onChange: (account: CloudAccountInfo | null) => void
+): Promise<() => void> {
+  const sb = await getSupabaseClient();
+  if (!sb) return () => {};
+  try {
+    const { data } = await sb.auth.getSession();
+    onChange(mapSupabaseUser(data.session?.user));
+    const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
+      onChange(mapSupabaseUser(session?.user));
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  } catch {
+    return () => {};
   }
 }
 
@@ -154,6 +206,9 @@ export async function sendCloudEmailLink(
 
 
 export type OAuthProviderId = 'apple' | 'google';
+
+/** Flip to true once Apple Developer Services ID & .p8 key are configured in Supabase */
+export const APPLE_AUTH_ENABLED = false;
 
 export async function signInWithOAuthProvider(
   provider: OAuthProviderId

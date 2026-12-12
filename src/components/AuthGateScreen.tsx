@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import {
+  APPLE_AUTH_ENABLED,
   OAuthProviderId,
   sendCloudEmailLink,
   signInWithOAuthProvider,
@@ -45,6 +46,14 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
   if (!isOpen) return null;
 
   const handleOAuth = async (provider: OAuthProviderId) => {
+    if (provider === 'apple' && !APPLE_AUTH_ENABLED) {
+      NativeiOSBridge.haptic('light', hapticsEnabled);
+      setStatusMsg({
+        ok: true,
+        text: 'Вход через Apple находится на подключении. Пока используй Google или вход по почте.',
+      });
+      return;
+    }
     NativeiOSBridge.haptic('medium', hapticsEnabled);
     setStatusMsg(null);
     setLoadingProvider(provider);
@@ -135,31 +144,14 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
 
       {/* Bottom Luxury Auth Dock */}
       <div className="max-w-sm w-full mx-auto pt-8 flex flex-col gap-3">
-        {/* Apple HIG Primary CTA */}
-        <button
-          type="button"
-          disabled={loadingProvider !== null}
-          onClick={() => handleOAuth('apple')}
-          className="w-full h-[54px] rounded-[16px] bg-white text-[#0b0c0f] font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all disabled:opacity-60"
-          style={{
-            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
-          }}
-        >
-          <svg className="w-[18px] h-[18px] -mt-[2px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
-          </svg>
-          <span>{loadingProvider === 'apple' ? 'Переход в Apple…' : 'Войти через Apple'}</span>
-        </button>
-
-        {/* Google Frosted Obsidian CTA */}
+        {/* Google Primary CTA */}
         <button
           type="button"
           disabled={loadingProvider !== null}
           onClick={() => handleOAuth('google')}
-          className="w-full h-[54px] rounded-[16px] text-[var(--ic-ink,#ffffff)] font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all disabled:opacity-60 border border-[var(--ic-card-border,rgba(255,255,255,0.11))]"
+          className="w-full h-[54px] rounded-[16px] bg-white text-[#0b0c0f] font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all disabled:opacity-60"
           style={{
-            backgroundColor: 'var(--ic-card-bg, #181b21)',
-            boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.34)',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
           }}
         >
           <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" aria-hidden="true">
@@ -169,6 +161,32 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
             <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
           </svg>
           <span>{loadingProvider === 'google' ? 'Переход в Google…' : 'Войти через Google'}</span>
+        </button>
+
+        {/* Apple Secondary / Coming Soon Placeholder */}
+        <button
+          type="button"
+          disabled={loadingProvider !== null}
+          onClick={() => handleOAuth('apple')}
+          className={`w-full h-[54px] rounded-[16px] font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all border ${
+            APPLE_AUTH_ENABLED
+              ? 'text-[var(--ic-ink,#ffffff)] border-[var(--ic-card-border,rgba(255,255,255,0.11))]'
+              : 'text-[var(--ic-ink-muted,#8b93a1)] border-[rgba(255,255,255,0.07)]'
+          }`}
+          style={{
+            backgroundColor: APPLE_AUTH_ENABLED ? 'var(--ic-card-bg, #181b21)' : 'rgba(24, 27, 33, 0.58)',
+            boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.05)',
+          }}
+        >
+          <svg className="w-[18px] h-[18px] -mt-[2px] opacity-80" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+          </svg>
+          <span>{loadingProvider === 'apple' ? 'Переход в Apple…' : 'Войти через Apple'}</span>
+          {!APPLE_AUTH_ENABLED && (
+            <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-[0.12em] bg-[rgba(255,255,255,0.07)] text-[var(--ic-ink-soft,#d6dae2)] border border-[rgba(255,255,255,0.08)]">
+              Скоро
+            </span>
+          )}
         </button>
 
         {/* Optional Email Magic Link */}
