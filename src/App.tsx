@@ -349,6 +349,48 @@ export default function App() {
   const [cloudAccount, setCloudAccount] = useState<CloudAccountInfo | null>(null);
   const [profileAuthLoading, setProfileAuthLoading] = useState<OAuthProviderId | 'signout' | null>(null);
   const [profileAuthMsg, setProfileAuthMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const resolvedAvatarSrc =
+    userProfile.avatarDataUrl ||
+    (cloudAccount && !cloudAccount.isAnonymous ? cloudAccount.avatarUrl : null) ||
+    null;
+
+  const handleCustomAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Выбери изображение (JPG, PNG или WebP)', 2400);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+          setUserProfile((p) => ({ ...p, avatarDataUrl: dataUrl }));
+          NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+          showToast('Аватар обновлён ✓', 2000);
+        } catch {
+          showToast('Не удалось обработать фото', 2400);
+        }
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  };
   const [pendingAiMeal, setPendingAiMeal] = useState<MealTemplate | null>(null);
   const [livePeers, setLivePeers] = useState<LiveGymPeerState[]>([]);
   const [isInLiveRoom, setIsInLiveRoom] = useState(false);
@@ -2735,7 +2777,7 @@ export default function App() {
 
       {/* ================= HUD VIDEO TELEMETRY RECORDER (LAZY + ERROR BOUNDARY) ================= */}
       {Boolean(hudVideoTarget) && (
-        <ErrorBoundary moduleName="HUD-видео">
+        <ErrorBoundary moduleName="Видео подхода">
           <Suspense fallback={null}>
             <HudVideoRecorder
               isOpen={Boolean(hudVideoTarget)}
@@ -2946,10 +2988,23 @@ export default function App() {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                   setIsProfileSheetOpen(true);
                 }}
-                className="luma-primary-btn w-9 h-9 rounded-full font-semibold text-xs flex items-center justify-center active:scale-90 transition-transform"
+                className={`w-9 h-9 rounded-full font-semibold text-xs flex items-center justify-center active:scale-90 transition-transform overflow-hidden ${
+                  resolvedAvatarSrc
+                    ? 'border border-[rgba(255,255,255,0.18)] bg-[var(--ic-card-bg)]'
+                    : 'luma-primary-btn'
+                }`}
                 title={`Профиль: ${userProfile.name}`}
               >
-                {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
+                {resolvedAvatarSrc ? (
+                  <img
+                    src={resolvedAvatarSrc}
+                    alt={userProfile.name}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  (userProfile.name.trim().charAt(0) || 'А').toUpperCase()
+                )}
               </button>
             </div>
           </div>
@@ -3619,7 +3674,7 @@ export default function App() {
               <Suspense
                 fallback={
                   <div className="p-8 text-center text-xs font-mono luma-muted slate-well rounded-2xl">
-                    Загрузка 3D WebGL-сцены...
+                    Загрузка 3D-сцены...
                   </div>
                 }
               >
@@ -3666,46 +3721,118 @@ export default function App() {
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         <div className="space-y-4 mt-2 text-xs">
-          {/* Account & Cloud Sign-In (Machined Obsidian & Titanium) */}
+          {/* Hidden Custom Avatar Picker */}
+          <input
+            ref={avatarFileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleCustomAvatarSelect}
+            className="hidden"
+          />
+
+          {/* Unified Hero Profile Card: Interactive Avatar + Name */}
           <div
-            className="p-4 rounded-2xl border border-[rgba(255,255,255,0.09)] space-y-3"
+            className="p-4 rounded-2xl border border-[rgba(255,255,255,0.09)] flex items-center gap-4"
             style={{
               background:
-                cloudAccount && !cloudAccount.isAnonymous
-                  ? 'linear-gradient(180deg, rgba(255,255,255,0.055) 0%, rgba(255,255,255,0.015) 100%)'
-                  : 'var(--ic-well-bg, #111318)',
+                'linear-gradient(180deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.012) 100%)',
               boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.07)',
             }}
           >
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                avatarFileInputRef.current?.click();
+              }}
+              className="relative w-[72px] h-[72px] rounded-[20px] shrink-0 active:scale-95 transition-transform group"
+              title="Загрузить своё фото"
+            >
+              {resolvedAvatarSrc ? (
+                <img
+                  src={resolvedAvatarSrc}
+                  alt={userProfile.name}
+                  className="w-full h-full rounded-[20px] object-cover border border-[rgba(255,255,255,0.16)] shadow-lg"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div
+                  className={`w-full h-full rounded-[20px] font-mono text-2xl font-extrabold flex items-center justify-center shadow-lg border border-[rgba(255,255,255,0.14)] ${
+                    (AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).bg
+                  } ${(AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).text}`}
+                >
+                  {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
+                </div>
+              )}
+              <span
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#181b21] border border-[rgba(255,255,255,0.22)] flex items-center justify-center text-white shadow-md"
+                aria-hidden="true"
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </span>
+            </button>
+
+            <div className="flex-1 min-w-0 space-y-2">
+              <div>
+                <label className="text-[10px] uppercase tracking-[0.12em] luma-muted block mb-1">
+                  Имя или ник
+                </label>
+                <input
+                  type="text"
+                  value={userProfile.name}
+                  onChange={(e) => setUserProfile((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Например: Максим"
+                  className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-sm font-bold luma-title focus:outline-none focus:border-[rgba(255,255,255,0.28)]"
+                />
+              </div>
+              <div className="flex items-center gap-3 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    avatarFileInputRef.current?.click();
+                  }}
+                  className="font-medium text-[var(--ic-ink-soft,#d6dae2)] hover:text-white transition-colors"
+                >
+                  {userProfile.avatarDataUrl ? 'Сменить фото' : 'Загрузить фото'}
+                </button>
+                {userProfile.avatarDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setUserProfile((p) => ({ ...p, avatarDataUrl: undefined }));
+                      showToast('Своё фото удалено', 1800);
+                    }}
+                    className="luma-muted hover:text-rose-300 transition-colors"
+                  >
+                    Удалить
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Compact Cloud Account Bar (no duplicate avatar) */}
+          <div className="p-3.5 rounded-2xl slate-well border border-[rgba(255,255,255,0.06)] space-y-2.5">
             {cloudAccount && !cloudAccount.isAnonymous ? (
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {cloudAccount.avatarUrl ? (
-                    <img
-                      src={cloudAccount.avatarUrl}
-                      alt=""
-                      className="w-10 h-10 rounded-xl object-cover border border-[rgba(255,255,255,0.14)] shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-xl bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.12)] flex items-center justify-center font-mono text-sm font-bold text-white shrink-0">
-                      {(cloudAccount.email || 'A').charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="inline-flex items-center gap-1.5 mb-0.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-emerald-300/90 font-semibold">
-                        {cloudAccount.provider === 'google'
-                          ? 'Google · Облако активно'
-                          : cloudAccount.provider === 'apple'
-                            ? 'Apple · Облако активно'
-                            : 'Облако активно'}
-                      </span>
-                    </div>
-                    <div className="text-[13px] font-semibold luma-title truncate">
-                      {cloudAccount.email || cloudAccount.fullName || 'Аккаунт подключён'}
-                    </div>
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 mb-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-emerald-300/90 font-semibold">
+                      {cloudAccount.provider === 'google'
+                        ? 'Google · Облако активно'
+                        : cloudAccount.provider === 'apple'
+                          ? 'Apple · Облако активно'
+                          : 'Облако активно'}
+                    </span>
+                  </div>
+                  <div className="text-[13px] font-semibold luma-title truncate">
+                    {cloudAccount.email || cloudAccount.fullName || 'Аккаунт подключён'}
                   </div>
                 </div>
                 <button
@@ -3727,15 +3854,13 @@ export default function App() {
               </div>
             ) : (
               <>
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-ink-muted,#8b93a1)] opacity-60" />
-                      <span className="font-semibold text-[13px] luma-title">Гостевой режим</span>
-                    </div>
-                    <div className="text-[11px] luma-muted mt-0.5">
-                      Войди, чтобы синхронизировать прогресс между устройствами
-                    </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-ink-muted,#8b93a1)] opacity-60" />
+                    <span className="font-semibold text-[13px] luma-title">Гостевой режим</span>
+                  </div>
+                  <div className="text-[11px] luma-muted mt-0.5">
+                    Войди, чтобы синхронизировать прогресс между устройствами
                   </div>
                 </div>
 
@@ -3817,29 +3942,6 @@ export default function App() {
                 {profileAuthMsg.text}
               </div>
             )}
-          </div>
-
-          {/* Avatar Preview + Name */}
-          <div className="flex items-center gap-3 p-3 rounded-2xl slate-well">
-            <div
-              className={`w-14 h-14 rounded-2xl font-mono text-xl font-extrabold flex items-center justify-center shrink-0 shadow-lg ${
-                (AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).bg
-              } ${(AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).text}`}
-            >
-              {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
-            </div>
-            <div className="flex-1 min-w-0">
-              <label className="text-[10px] uppercase tracking-wider luma-muted block mb-1">
-                Имя или ник (для Co-op зала)
-              </label>
-              <input
-                type="text"
-                value={userProfile.name}
-                onChange={(e) => setUserProfile((p) => ({ ...p, name: e.target.value }))}
-                placeholder="Например: Максим"
-                className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-sm font-bold luma-title focus:outline-none"
-              />
-            </div>
           </div>
 
           {/* Gender (for DOTS) & Bodyweight */}

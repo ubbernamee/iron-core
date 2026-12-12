@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { ExerciseHistorySheet } from '../../components/ExerciseHistorySheet';
+import { ExerciseSwapSheet } from '../../components/ExerciseSwapSheet';
 import { PendingSetInfo } from '../../components/DynamicIslandBar';
 import type { HudTelemetryTarget } from '../../components/HudVideoRecorder';
 import {
@@ -358,6 +359,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
   workoutSessions = [],
 }) => {
   const [historyExerciseName, setHistoryExerciseName] = useState<string | null>(null);
+  const [swapTarget, setSwapTarget] = useState<{ idx: number; isExtra: boolean; extraId?: string; name: string; refWeight?: number } | null>(null);
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [draftSleep, setDraftSleep] = useState<number>(morningCheckIn?.sleepHours ?? 7.5);
   const [draftEnergy, setDraftEnergy] = useState<number>(morningCheckIn?.energy ?? 4);
@@ -755,7 +757,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     className="luma-surface-tile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
                   >
                     <VideoIcon className="w-3.5 h-3.5" />
-                    <span>HUD-видео</span>
+                    <span>Видео</span>
                   </button>
                   <button
                     type="button"
@@ -1122,6 +1124,23 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             <button
                               type="button"
                               onClick={() => {
+                                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                setOpenMenuIdx(null);
+                                setSwapTarget({
+                                  idx,
+                                  isExtra: Boolean(item.isExtra),
+                                  extraId: item.extraId,
+                                  name: item.name,
+                                  refWeight: item.rememberedWeight || undefined,
+                                });
+                              }}
+                              className="px-2.5 py-1.5 rounded-full luma-primary-btn text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-95"
+                            >
+                              <span>⇄ Заменить</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
                                 setOpenMenuIdx(null);
                                 setHistoryExerciseName(item.name);
                               }}
@@ -1167,7 +1186,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                               className="px-2.5 py-1.5 rounded-full ic-mono-btn text-[11px] font-medium inline-flex items-center gap-1.5 active:scale-95"
                             >
                               <VideoIcon className="w-3 h-3 opacity-80" />
-                              <span>HUD-видео</span>
+                              <span>Видео</span>
                             </button>
                             {item.isExtra && item.extraId && (
                               <button
@@ -1611,6 +1630,22 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
 
               </div>
             </div>
+        <ExerciseSwapSheet
+          isOpen={Boolean(swapTarget)}
+          exerciseName={swapTarget?.name || null}
+          referenceWeightKg={swapTarget?.refWeight}
+          hapticsEnabled={iosSettings.hapticsEnabled}
+          onClose={() => setSwapTarget(null)}
+          onSelectAlternative={(alt) => {
+            if (!swapTarget) return;
+            handleUpdateItemOverride(swapTarget.idx, swapTarget.isExtra, swapTarget.extraId, {
+              name: alt.name,
+              note: alt.tip,
+            });
+            showToast(`Заменено на «${alt.name}» ✓`, 2400);
+            setSwapTarget(null);
+          }}
+        />
                   <ExerciseHistorySheet
           exerciseName={historyExerciseName}
           onClose={() => setHistoryExerciseName(null)}

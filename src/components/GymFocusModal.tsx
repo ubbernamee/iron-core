@@ -247,7 +247,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                   isFinalCountdown ? 'bg-[#ff5a1f]' : 'bg-[var(--ic-accent)]'
                 }`}
               />
-              <span className="ic-signal-text">HUD · ЗАЛ</span>
+              <span className="ic-signal-text">РЕЖИМ ЗАЛА</span>
               <span className="opacity-35">/</span>
               <span className="luma-title tabular-nums">
                 {completedCount} ИЗ {totalCount}
@@ -266,9 +266,9 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                   ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
                   : 'luma-surface-pill luma-muted'
               }`}
-              title="Бескамерный VBT-трекер на акселерометре iPhone"
+              title="Датчик скорости и повторов на iPhone"
             >
-              {sensorActive ? 'VBT · ON' : 'VBT Сенсор'}
+              {sensorActive ? 'Датчик · ВКЛ' : 'Датчик скорости'}
             </button>
             <button
               type="button"
@@ -329,7 +329,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
           <div className="slate-well rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 border border-[var(--ic-accent-border)] ic-collapse-in">
             <div className="min-w-0">
               <div className="font-mono text-[10px] uppercase tracking-wider ic-signal-text font-semibold">
-                LVP · Авто-1ПМ дня: {lvpInsight.dailyEstimated1RM} кг
+                Оценка максимума дня: {lvpInsight.dailyEstimated1RM} кг
               </div>
               <div className="text-[11px] luma-title truncate mt-0.5">{lvpInsight.verdict}</div>
             </div>

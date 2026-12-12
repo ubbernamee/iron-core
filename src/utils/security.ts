@@ -106,10 +106,18 @@ export function sanitizeUserProfile(raw: unknown, fallbackSyncCode: string): Use
   const rawColor = typeof obj.avatarColor === 'string' ? obj.avatarColor : 'sky';
   const safeSync = normalizeRoomOrSyncCode(obj.syncCode, 6, 64) || fallbackSyncCode;
 
+  const rawAvatar =
+    typeof obj.avatarDataUrl === 'string' &&
+    /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(obj.avatarDataUrl) &&
+    obj.avatarDataUrl.length <= 240_000
+      ? obj.avatarDataUrl
+      : undefined;
+
   return {
     name: sanitizePlainText(obj.name, 32) || 'Атлет',
     gender: obj.gender === 'female' ? 'female' : 'male',
     avatarColor: allowedColors.has(rawColor) ? rawColor : 'sky',
+    avatarDataUrl: rawAvatar,
     syncCode: safeSync,
     onboarded: Boolean(obj.onboarded),
   };

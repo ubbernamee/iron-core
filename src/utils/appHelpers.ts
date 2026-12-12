@@ -60,6 +60,7 @@ export interface UserProfile {
   name: string;
   gender: UserGender;
   avatarColor: string;
+  avatarDataUrl?: string;
   syncCode: string;
   onboarded: boolean;
 }

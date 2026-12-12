@@ -602,7 +602,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
       await saveMediaToVault(recordedBlob, label, 'video');
       setShareStatus('Видео сохранено на устройство ✓');
     } catch {
-      setShareStatus('Не удалось сохранить в сейф');
+      setShareStatus('Не удалось сохранить видео');
     }
   };
 
@@ -723,7 +723,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
                 onClick={() => void handleSaveToVault()}
                 className="py-3.5 rounded-2xl bg-white/[0.12] border border-white/15 text-white text-xs font-semibold active:scale-95"
               >
-                В сейф
+                Сохранить
               </button>
               <button
                 onClick={() => void handleShareOrSave()}

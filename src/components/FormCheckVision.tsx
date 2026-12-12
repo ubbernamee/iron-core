@@ -160,7 +160,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
 
     const start = async () => {
       try {
-        setStatus('Запуск камеры и VBT-трекера...');
+        setStatus('Запуск камеры и трекера штанги...');
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
@@ -185,7 +185,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
         });
 
         if (!active) return;
-        setStatus('VBT активен · Траектория и скорость');
+        setStatus('Трекер активен · Траектория и скорость');
 
         let lastVideoTime = -1;
         const loop = () => {
@@ -413,7 +413,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
       <div className="flex items-center justify-between gap-2 max-w-2xl w-full mx-auto">
         <div className="min-w-0">
           <div className="text-[11px] font-mono uppercase tracking-[0.14em] ic-signal-text font-bold">
-            VBT · ТРЕКЕР ШТАНГИ
+            ТРЕКЕР ШТАНГИ
           </div>
           <div className="text-[11px] text-white/60 truncate">{savedNotice || status}</div>
         </div>

@@ -161,7 +161,7 @@ export function openPrintableCycleReport(input: CycleReportInput): void {
 <body>
   <div class="header">
     <div>
-      <div class="brand">IRON CORE 8.0 · STRENGTH REPORT</div>
+      <div class="brand">IRON CORE · ОТЧЁТ ЦИКЛА</div>
       <h1>${escapeHtml(input.athleteName || 'Атлет')} · Сводка цикла</h1>
     </div>
     <div>
@@ -172,7 +172,7 @@ export function openPrintableCycleReport(input: CycleReportInput): void {
   <div class="grid">
     <div class="kpi"><div class="kpi-label">Сумма SBD</div><div class="kpi-val">${input.sbdTotal} кг</div></div>
     <div class="kpi"><div class="kpi-label">Индекс DOTS</div><div class="kpi-val">${input.dotsScore.toFixed(1)}</div></div>
-    <div class="kpi"><div class="kpi-label">ACWR (7д/28д)</div><div class="kpi-val">${input.acwr ? input.acwr.ratio.toFixed(2) : '—'}</div></div>
+    <div class="kpi"><div class="kpi-label">Усталость (7д/28д)</div><div class="kpi-val">${input.acwr ? input.acwr.ratio.toFixed(2) : '—'}</div></div>
     <div class="kpi"><div class="kpi-label">Средний отдых</div><div class="kpi-val">${restLabel}</div></div>
   </div>
 
@@ -189,7 +189,7 @@ export function openPrintableCycleReport(input: CycleReportInput): void {
   </table>
 
   <div class="footer">
-    <span>Сформировано локально в IRON CORE 8.0</span>
+    <span>Сформировано в IRON CORE</span>
     <span>${new Date().toLocaleDateString('ru-RU')}</span>
   </div>
 </body>

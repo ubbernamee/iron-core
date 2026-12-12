@@ -39,12 +39,12 @@ export function initCrdtEventSync(onRemoteMerged?: (mergedCount: number) => void
       } catch {}
       ui80Store.setState((s) => ({
         ...s,
-        crdtSyncStatus: `CRDT синхронизирован (${merged.length} соб.)`,
+        crdtSyncStatus: `Синхронизировано (${merged.length})`,
       }));
       onRemoteMerged?.(merged.length);
     };
     ch.addEventListener('message', onMessage);
-    ui80Store.setState((s) => ({ ...s, crdtSyncStatus: 'CRDT · Активен' }));
+    ui80Store.setState((s) => ({ ...s, crdtSyncStatus: 'Синхронизация активна' }));
     return () => {
       ch.removeEventListener('message', onMessage);
     };

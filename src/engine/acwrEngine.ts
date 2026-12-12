@@ -89,7 +89,7 @@ export function computeAcwrReport(
 
   if (total28dKg === 0) {
     zone = 'optimal';
-    headline = 'Калибровка ACWR';
+    headline = 'Сбор данных';
     advice = 'Закрой 2–3 тренировки, чтобы модель построила твой профиль усталости.';
   } else if (ratio < 0.78) {
     zone = 'underload';
@@ -108,7 +108,7 @@ export function computeAcwrReport(
     recommendDeload = true;
     suggestedReadinessShift = -15;
     headline = 'Зона перегруза · Нужен Deload';
-    advice = 'Индекс ACWR > 1.50. Включи разгрузку −15% на 4–5 дней для суперкомпенсации.';
+    advice = 'Высокая нагрузка (> 1.50). Снизь рабочие веса на 15% на 4–5 дней для восстановления.';
   }
 
   return {

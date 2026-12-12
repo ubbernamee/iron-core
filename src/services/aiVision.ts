@@ -40,7 +40,7 @@ export async function analyzeFoodPhotoAI(file: File): Promise<{ meal?: MealTempl
       },
     };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Нет связи с /api/ai-vision' };
+    return { error: e instanceof Error ? e.message : 'Не удалось распознать фото. Проверь интернет и попробуй снова.' };
   }
 }
 
@@ -56,6 +56,6 @@ export async function analyzeProgramPhotoAI(file: File): Promise<{ text?: string
     if (!res.ok) return { error: data.error || 'Сервер распознавания недоступен' };
     return { text: data.text || '' };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Нет связи с /api/ai-vision' };
+    return { error: e instanceof Error ? e.message : 'Не удалось распознать фото. Проверь интернет и попробуй снова.' };
   }
 }

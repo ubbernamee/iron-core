@@ -373,9 +373,9 @@ export const LabVaultModal: React.FC<LabVaultModalProps> = ({
           <>
             {videos.length === 0 ? (
               <div className="slate-card rounded-[20px] p-6 text-center space-y-2">
-                <div className="text-sm font-semibold luma-title">В сейфе пока нет видео подходов</div>
+                <div className="text-sm font-semibold luma-title">Пока нет сохранённых видео</div>
                 <p className="text-xs luma-muted">
-                  Запиши подход через HUD-камеру и нажми «В сейф» — здесь можно синхронно сравнивать два подхода покадрово.
+                  Запиши подход на камеру и нажми «Сохранить» — здесь можно сравнивать два подхода покадрово.
                 </p>
               </div>
             ) : (

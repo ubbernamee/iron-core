@@ -239,7 +239,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
             <div>
               <h2 className="text-2xl font-semibold tracking-[-0.03em] luma-title">
-                Система откалибрована
+                Всё готово к тренировкам
               </h2>
               <p className="text-xs luma-muted mt-1">
                 Всё готово к первой тренировке. Любой параметр можно изменить в любой момент.

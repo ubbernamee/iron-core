@@ -47,7 +47,7 @@ const PLANS: readonly {
 
 const PRO_BENEFITS = [
   'Распознавание еды и программ по фото (40/мес в бете)',
-  'LVP авто-1ПМ по разминке и модель усталости ACWR + Deload',
+  'Автоподбор рабочих весов по разминке и контроль усталости',
   'Видео-сравнение техники и прогресс «До / После»',
   'Ghost Pacer в Dynamic Island и экспорт цикла в PDF / CSV',
   'Облачная синхронизация и живые Co-op комнаты',
@@ -122,7 +122,7 @@ export const IronCoreProModal: React.FC<IronCoreProModalProps> = ({
               {isBeta ? 'ЗАКРЫТАЯ БЕТА · ВСЁ ОТКРЫТО БЕСПЛАТНО' : `IRON CORE PRO · ${formatTierLabel(entitlement.tier)}`}
             </div>
             <h2 className="text-2xl font-semibold tracking-[-0.03em] luma-title mt-0.5">
-              {isBeta ? 'Бета-доступ 8.1' : 'Автоматика и лаборатория'}
+              {isBeta ? 'Закрытая бета' : 'Расширенные возможности'}
             </h2>
             {isBeta ? (
               <p className="text-xs luma-muted mt-1">

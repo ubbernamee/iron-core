@@ -173,6 +173,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   const [isBarcodeOpen, setIsBarcodeOpen] = useState<boolean>(false);
   const [showProteinFinisher, setShowProteinFinisher] = useState<boolean>(false);
   const [waterPulseKey, setWaterPulseKey] = useState<number>(0);
+  const [waterTrainingBoost, setWaterTrainingBoost] = useState<boolean>(false);
   const [showMealPrep, setShowMealPrep] = useState<boolean>(false);
   const [prepDayKey, setPrepDayKey] = useState<string>('Пн');
 
@@ -222,7 +223,10 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   const fatPct = Math.min(100, Math.round((nutritionTotals.f / Math.max(1, targetFat)) * 100));
   const carbPct = Math.min(100, Math.round((nutritionTotals.c / Math.max(1, targetCarbs)) * 100));
 
-  const waterTargetMl = Math.max(2000, Math.round(((nutritionLog.bodyweight || 78) * 35) / 50) * 50);
+  const effectiveBodyweight = nutritionLog.bodyweight || 78;
+  const baseWaterTargetMl = Math.max(1800, Math.round((effectiveBodyweight * 35) / 50) * 50);
+  const waterTargetMl = baseWaterTargetMl + (waterTrainingBoost ? 500 : 0);
+  const waterRemainingMl = Math.max(0, waterTargetMl - waterMl);
   const waterPct = Math.min(100, Math.round((waterMl / waterTargetMl) * 100));
 
   useEffect(() => {
@@ -807,14 +811,17 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
               </div>
             </div>
 
-            {/* Water Tracker (Clean Matte Surface, No Neon Cyan) */}
-            <div className="slate-card rounded-[20px] p-4 flex flex-col justify-between gap-3">
-              <div className="flex items-center justify-between">
+            {/* Water Tracker (Bodyweight-calibrated daily norm + Gym Day +0.5L) */}
+            <div className="slate-card rounded-[20px] p-4 flex flex-col justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-1">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold luma-title">
                   <DropletIcon className="w-3.5 h-3.5 luma-muted" />
                   <span>Вода</span>
                 </span>
-                <span className="font-mono tabular text-[11px] luma-muted">
+                <span
+                  className="font-mono tabular text-[11px] luma-muted"
+                  title={`35 мл × ${effectiveBodyweight} кг${waterTrainingBoost ? ' + 500 мл за тренировку' : ''}`}
+                >
                   {(waterTargetMl / 1000).toFixed(2)} л
                 </span>
               </div>
@@ -837,6 +844,11 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                     <AnimatedNumber value={waterMl} />
                     <span className="font-sans text-xs font-normal luma-muted ml-1">мл</span>
                   </div>
+                  <div className="text-[10px] luma-muted mt-1 leading-none">
+                    {waterRemainingMl > 0
+                      ? `Ещё ${(waterRemainingMl / 1000).toFixed(2)} л`
+                      : 'Норма выполнена ✓'}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -849,6 +861,34 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   className="w-9 h-9 rounded-full luma-primary-btn flex items-center justify-center active:scale-90 transition-transform"
                 >
                   <PlusIcon className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setWaterTrainingBoost((v) => !v);
+                  }}
+                  className={`px-2 py-1 rounded-full text-[10px] font-medium transition-all active:scale-95 ${
+                    waterTrainingBoost
+                      ? 'bg-[var(--ic-accent-soft)] text-[var(--ic-ink)] border border-[var(--ic-accent-border)]'
+                      : 'luma-surface-tile luma-muted'
+                  }`}
+                >
+                  {waterTrainingBoost ? 'Зал +0.5 л ✓' : '+ Зал 0.5 л'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                    setWaterMl((w) => w + 500);
+                    setWaterPulseKey((k) => k + 1);
+                  }}
+                  className="px-2 py-1 rounded-full luma-surface-tile text-[10px] font-mono font-semibold luma-title active:scale-95 transition-transform"
+                >
+                  +500 мл
                 </button>
               </div>
 

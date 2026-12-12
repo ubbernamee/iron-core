@@ -729,7 +729,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
               ) : (
                 <div className="ic-grouped-row text-[11px] luma-muted">
-                  Запиши подход через HUD-камеру и нажми «В сейф» — видео останется только на телефоне.
+                  Запиши подход на камеру и нажми «Сохранить» — видео останется только на телефоне.
                 </div>
               )}
             </div>

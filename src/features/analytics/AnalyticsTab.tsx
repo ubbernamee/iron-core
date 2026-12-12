@@ -372,7 +372,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="font-mono text-[10px] uppercase tracking-[0.12em] luma-muted">
-                          ACWR · Усталость 7д / 28д
+                          Индекс усталости · 7д / 28д
                         </div>
                         <div className="text-sm font-semibold luma-title mt-0.5">{acwr.headline}</div>
                       </div>
@@ -426,7 +426,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="font-mono text-[10px] uppercase tracking-[0.12em] luma-muted">
-                            LVP · Профиль Нагрузка–Скорость
+                            Профиль скорости и нагрузки
                           </div>
                           <div className="text-sm font-semibold luma-title mt-0.5">
                             Жим · Авто-1ПМ {reg.estimated1RM} кг
