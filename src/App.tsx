@@ -110,6 +110,8 @@ import {
   APPLE_AUTH_ENABLED,
   OAuthProviderId,
   signInWithOAuthProvider,
+  pullAccountStateFromCloud,
+  pushAccountStateToCloud,
   subscribeCloudAuthChanges,
   getCloudAccountInfo,
   sendCloudEmailLink,
