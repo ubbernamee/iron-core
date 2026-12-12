@@ -152,6 +152,43 @@ export async function sendCloudEmailLink(
   }
 }
 
+
+export type OAuthProviderId = 'apple' | 'google';
+
+export async function signInWithOAuthProvider(
+  provider: OAuthProviderId
+): Promise<{ ok: boolean; message?: string }> {
+  const sb = await getSupabaseClient();
+  if (!sb) {
+    return { ok: false, message: 'Облако Supabase не настроено в переменных окружения.' };
+  }
+  try {
+    const redirectTo =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}`
+        : undefined;
+    const { error } = await sb.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo,
+        queryParams:
+          provider === 'google'
+            ? { access_type: 'offline', prompt: 'select_account' }
+            : undefined,
+      },
+    });
+    if (error) {
+      return { ok: false, message: error.message };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Ошибка входа через провайдера',
+    };
+  }
+}
+
 export async function signOutCloudAccount(): Promise<void> {
   const sb = await getSupabaseClient();
   if (!sb) return;

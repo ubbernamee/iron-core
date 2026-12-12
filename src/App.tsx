@@ -50,6 +50,7 @@ import { SystemDialogs } from './features/sheets/SystemDialogs';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { FloatingTabDock } from './components/FloatingTabDock';
 import { SplashScreen } from './components/SplashScreen';
+import { AuthGateScreen, hasPassedAuthGate, markAuthGatePassed } from './components/AuthGateScreen';
 const WorkoutSummaryModal = lazy(() => import('./components/WorkoutSummaryModal').then((m) => ({ default: m.WorkoutSummaryModal })));
 const FormCheckVision = lazy(() => import('./components/FormCheckVision').then((m) => ({ default: m.FormCheckVision })));
 const GymFocusModal = lazy(() => import('./components/GymFocusModal').then((m) => ({ default: m.GymFocusModal })));
@@ -234,6 +235,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('workout');
   const [tabDir, setTabDir] = useState<'none' | 'left' | 'right'>('none');
   const [splashExiting, setSplashExiting] = useState<boolean>(false);
+  const [isAuthGateOpen, setIsAuthGateOpen] = useState<boolean>(false);
   const [isSummaryOpen, setIsSummaryOpen] = useState<boolean>(false);
   const summaryShownKeyRef = useRef<string>('');
   const [readinessShift, setReadinessShift] = useState<number>(0);
@@ -533,15 +535,29 @@ export default function App() {
 
         // Release UI immediately without waiting on multi-MB backup snapshots or cloud queue
         setIsHydrated(true);
-        // Trigger 15-sec onboarding only for brand-new users with zero completed sets and no sessions
+        // Trigger luxury Auth Gate -> 15-sec onboarding only for brand-new users with zero completed sets and no sessions
         if (
           !hasCompletedOnboarding() &&
           Object.keys(data.completedSets || {}).length === 0 &&
           (!data.workoutSessions || data.workoutSessions.length === 0)
         ) {
-          window.setTimeout(() => {
-            if (alive) openOnboardingModal();
-          }, 900);
+          if (!hasPassedAuthGate()) {
+            void getCloudAccountInfo().then((acc) => {
+              if (!alive) return;
+              if (acc && !acc.isAnonymous) {
+                markAuthGatePassed();
+                window.setTimeout(() => {
+                  if (alive) openOnboardingModal();
+                }, 700);
+              } else {
+                setIsAuthGateOpen(true);
+              }
+            });
+          } else {
+            window.setTimeout(() => {
+              if (alive) openOnboardingModal();
+            }, 900);
+          }
         }
         window.setTimeout(() => {
           if (alive) {
@@ -2782,6 +2798,18 @@ export default function App() {
         <IronCoreProModal hapticsEnabled={iosSettings.hapticsEnabled} showToast={showToast} />
         <LegalDocsModal hapticsEnabled={iosSettings.hapticsEnabled} />
       </Suspense>
+
+      {/* ================= LUXURY AUTH GATE (APPLE / GOOGLE / GUEST) ================= */}
+      <AuthGateScreen
+        isOpen={isAuthGateOpen}
+        hapticsEnabled={iosSettings.hapticsEnabled}
+        onContinueGuest={() => {
+          setIsAuthGateOpen(false);
+          if (!hasCompletedOnboarding()) {
+            window.setTimeout(() => openOnboardingModal(), 260);
+          }
+        }}
+      />
 
       {/* ================= HARDWARE MINIMALIST SPLASH SCREEN ================= */}
       <SplashScreen

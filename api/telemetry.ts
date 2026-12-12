@@ -68,7 +68,7 @@ export default async function handler(req: any, res: any) {
     ].join('\n');
 
     tasks.push(
-      fetch(`https://api.telegram.org/bot${encodeURIComponent(tgToken)}/sendMessage`, {
+      fetch(`https://api.telegram.org/bot${tgToken.trim()}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
