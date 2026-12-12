@@ -21,6 +21,14 @@ import {
   VaultMediaItem,
 } from '../../storage/opfsVault';
 import { enableBackgroundPush } from '../../services/webPush';
+import {
+  CloudAccountInfo,
+  getCloudAccountInfo,
+  OAuthProviderId,
+  sendCloudEmailLink,
+  signInWithOAuthProvider,
+  signOutCloudAccount,
+} from '../../services/cloudSync';
 import { SnapshotRecord } from '../../storage/db';
 import { FullBackupPayload, IOSSettings } from '../../types';
 import {
@@ -84,11 +92,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const ui80 = useAppUI80();
   const pro = useProStore();
   const [crashCount, setCrashCount] = useState<number>(() => getCrashLogs().length);
+  const [authAccount, setAuthAccount] = useState<CloudAccountInfo | null>(null);
+  const [authLoading, setAuthLoading] = useState<OAuthProviderId | 'email' | 'signout' | null>(null);
+  const [showEmailLogin, setShowEmailLogin] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [authMsg, setAuthMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   React.useEffect(() => {
     if (isSettingsSheetOpen && activeTab === 'data') {
       setVaultItems(listVaultMedia());
       setCrashCount(getCrashLogs().length);
+      void getCloudAccountInfo().then((info) => setAuthAccount(info));
     }
     if (!isSettingsSheetOpen && previewVideoUrl) {
       URL.revokeObjectURL(previewVideoUrl);
@@ -556,6 +570,159 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 </div>
               ) : null;
             })()}
+
+            {/* IRON CORE 8.1.6: Account & OAuth Sign-In (Apple / Google / Email) */}
+            <div className="ic-grouped-section">
+              <div className="ic-grouped-row space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          authAccount && !authAccount.isAnonymous
+                            ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
+                            : 'bg-[var(--ic-ink-muted,#8b93a1)] opacity-60'
+                        }`}
+                      />
+                      <span className="font-medium luma-title">
+                        {authAccount && !authAccount.isAnonymous
+                          ? authAccount.email || 'Аккаунт подключён'
+                          : 'Гостевой режим · Офлайн'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] luma-muted mt-0.5">
+                      {authAccount && !authAccount.isAnonymous
+                        ? 'Облачная синхронизация тренировок активна'
+                        : 'Войди через Apple, Google или почту для облачной синхронизации'}
+                    </div>
+                  </div>
+                  {authAccount && !authAccount.isAnonymous && (
+                    <button
+                      type="button"
+                      disabled={authLoading !== null}
+                      onClick={async () => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setAuthLoading('signout');
+                        setAuthMsg(null);
+                        await signOutCloudAccount();
+                        setAuthAccount(null);
+                        setAuthLoading(null);
+                        setAuthMsg({ ok: true, text: 'Вы вышли из аккаунта. Локальные данные сохранены.' });
+                      }}
+                      className="luma-surface-tile px-3 py-1.5 rounded-full text-[11px] font-medium active:scale-95 shrink-0 disabled:opacity-50"
+                    >
+                      {authLoading === 'signout' ? '…' : 'Выйти'}
+                    </button>
+                  )}
+                </div>
+
+                {(!authAccount || authAccount.isAnonymous) && (
+                  <div className="space-y-2 pt-0.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={authLoading !== null}
+                        onClick={async () => {
+                          NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                          setAuthMsg(null);
+                          setAuthLoading('apple');
+                          const res = await signInWithOAuthProvider('apple');
+                          if (!res.ok) {
+                            setAuthLoading(null);
+                            setAuthMsg({ ok: false, text: res.message || 'Ошибка входа через Apple' });
+                          }
+                        }}
+                        className="h-[42px] rounded-[12px] bg-white text-[#0b0c0f] font-semibold text-[13px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
+                      >
+                        <svg className="w-[15px] h-[15px] -mt-[1px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+                        </svg>
+                        <span>{authLoading === 'apple' ? 'Apple…' : 'Apple'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={authLoading !== null}
+                        onClick={async () => {
+                          NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                          setAuthMsg(null);
+                          setAuthLoading('google');
+                          const res = await signInWithOAuthProvider('google');
+                          if (!res.ok) {
+                            setAuthLoading(null);
+                            setAuthMsg({ ok: false, text: res.message || 'Ошибка входа через Google' });
+                          }
+                        }}
+                        className="h-[42px] rounded-[12px] luma-surface-tile font-semibold text-[13px] luma-title flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60 border border-[var(--ic-card-border,rgba(255,255,255,0.1))]"
+                      >
+                        <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" aria-hidden="true">
+                          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+                          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+                          <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+                          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+                        </svg>
+                        <span>{authLoading === 'google' ? 'Google…' : 'Google'}</span>
+                      </button>
+                    </div>
+
+                    {!showEmailLogin ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setShowEmailLogin(true);
+                        }}
+                        className="w-full py-1.5 text-[12px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
+                      >
+                        Войти по электронной почте
+                      </button>
+                    ) : (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (!emailInput.trim() || authLoading !== null) return;
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setAuthLoading('email');
+                          setAuthMsg(null);
+                          const res = await sendCloudEmailLink(emailInput);
+                          setAuthLoading(null);
+                          setAuthMsg({ ok: res.ok, text: res.message });
+                        }}
+                        className="flex gap-1.5"
+                      >
+                        <input
+                          type="email"
+                          required
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="name@example.com"
+                          className="flex-1 h-[38px] px-3 rounded-[10px] text-[13px] luma-title bg-[var(--ic-well-bg,#111318)] border border-[var(--ic-card-border,rgba(255,255,255,0.1))] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={authLoading !== null}
+                          className="ic-mono-btn px-3 h-[38px] rounded-[10px] text-[12px] font-semibold active:scale-95 disabled:opacity-50"
+                        >
+                          {authLoading === 'email' ? '…' : 'Ок'}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                {authMsg && (
+                  <div
+                    className={`px-3 py-2 rounded-[10px] text-[11px] leading-snug border ${
+                      authMsg.ok
+                        ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-200'
+                        : 'bg-rose-500/10 border-rose-400/30 text-rose-200'
+                    }`}
+                  >
+                    {authMsg.text}
+                  </div>
+                )}
+              </div>
+            </div>
 
             {/* IRON CORE 8.1 PRO Status & Cloud Sync Pill */}
             <div className="ic-grouped-section">
