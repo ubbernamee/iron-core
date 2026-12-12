@@ -80,7 +80,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       <div className="max-w-md w-full mx-auto space-y-3">
         <div className="flex items-center justify-between">
           <span className="font-mono text-[10px] uppercase tracking-[0.16em] ic-signal-text font-semibold">
-            IRON CORE 8.0 · КАЛИБРОВКА {step}/3
+            НАСТРОЙКА · ШАГ {step} ИЗ 3
           </span>
           <button
             type="button"
@@ -305,7 +305,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           }}
           className="flex-1 py-3.5 rounded-2xl luma-primary-btn text-xs font-semibold active:scale-[0.98] transition-transform"
         >
-          {step < 3 ? 'Далее' : 'Запустить IRON CORE 8.0'}
+          {step < 3 ? 'Далее' : 'Начать тренировки'}
         </button>
       </div>
     </div>

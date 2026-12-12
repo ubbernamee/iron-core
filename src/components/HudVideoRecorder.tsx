@@ -600,7 +600,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
         ? `${target.exerciseName} · ${target.weightKg} кг × ${target.reps}`
         : `${target.exerciseName} × ${target.reps}`;
       await saveMediaToVault(recordedBlob, label, 'video');
-      setShareStatus('Сохранено в локальный сейф (OPFS) ✓');
+      setShareStatus('Видео сохранено на устройство ✓');
     } catch {
       setShareStatus('Не удалось сохранить в сейф');
     }

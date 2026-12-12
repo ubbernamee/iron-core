@@ -1809,7 +1809,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
           <div ref={mountRef} className="w-full h-full" />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-xs luma-muted font-mono">
-            3D WebGL недоступен · {plates.map((p) => p.label).join(' + ') || 'Пустой гриф'}
+            3D-режим недоступен · {plates.map((p) => p.label).join(' + ') || 'Пустой гриф'}
           </div>
         )}
 

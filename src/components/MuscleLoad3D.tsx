@@ -804,7 +804,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
           {status === 'webgl-error' && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs luma-muted">
-              WebGL 3D отключён в настройках Safari
+              3D-карта отключена в настройках Safari
             </div>
           )}
 

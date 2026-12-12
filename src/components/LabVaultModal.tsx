@@ -265,7 +265,7 @@ export const LabVaultModal: React.FC<LabVaultModalProps> = ({
           setPhotoBeforeId(photos[photos.length - 1].id);
         }
         stopCam();
-        showToast('Фото сохранено в приватный OPFS-сейф ✓', 2500);
+        showToast('Фото сохранено на устройство ✓', 2500);
       },
       'image/jpeg',
       0.86
@@ -283,7 +283,7 @@ export const LabVaultModal: React.FC<LabVaultModalProps> = ({
     if (!photoBeforeId && photos.length > 0) {
       setPhotoBeforeId(photos[photos.length - 1].id);
     }
-    showToast('Фото добавлено в OPFS-сейф ✓', 2400);
+    showToast('Фото сохранено ✓', 2400);
   };
 
   const handleDeleteItem = async (item: VaultMediaItem) => {
@@ -316,7 +316,7 @@ export const LabVaultModal: React.FC<LabVaultModalProps> = ({
       <div className="max-w-xl w-full mx-auto px-4 pb-3 flex items-center justify-between gap-3 border-b border-[var(--ic-card-border)]">
         <div className="min-w-0">
           <div className="font-mono text-[10px] uppercase tracking-[0.14em] ic-signal-text font-semibold">
-            ЛАБОРАТОРИЯ · {isOpfsSupported() ? 'OPFS VAULT' : 'LOCAL VAULT'}
+            ЛАБОРАТОРИЯ · НА УСТРОЙСТВЕ
           </div>
           <h2 className="text-lg font-semibold luma-title tracking-[-0.02em] truncate">
             {tab === 'video' ? 'Сравнение техники A / B' : 'Фото-таймлайн формы'}
@@ -605,7 +605,7 @@ export const LabVaultModal: React.FC<LabVaultModalProps> = ({
                   {photos.length === 0 ? 'Добавь первое фото формы' : 'Добавь второе фото для шторки «До / После»'}
                 </div>
                 <p className="text-[11px] luma-muted">
-                  Все снимки хранятся строго локально в приватном OPFS-хранилище iPhone и никогда не уходят в облако.
+                  Все снимки хранятся только на твоём iPhone и не загружаются в облако.
                 </p>
               </div>
             )}

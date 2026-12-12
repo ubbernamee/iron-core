@@ -164,7 +164,7 @@ export const BarcodeScannerSheet: React.FC<BarcodeScannerSheetProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Сканер штрихкодов"
-      subtitle="База OpenFoodFacts · Без траты лимитов AI"
+      subtitle="База OpenFoodFacts · Без ограничений"
       hapticsEnabled={hapticsEnabled}
     >
       <div className="space-y-3.5 mt-2">

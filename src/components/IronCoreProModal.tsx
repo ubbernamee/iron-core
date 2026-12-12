@@ -46,9 +46,9 @@ const PLANS: readonly {
 ];
 
 const PRO_BENEFITS = [
-  'AI-сканер еды и программ по фото (40 сканов/мес в бете)',
+  'Распознавание еды и программ по фото (40/мес в бете)',
   'LVP авто-1ПМ по разминке и модель усталости ACWR + Deload',
-  'Лаборатория OPFS: видео A/B и фото-таймлайн «До / После»',
+  'Видео-сравнение техники и прогресс «До / После»',
   'Ghost Pacer в Dynamic Island и экспорт цикла в PDF / CSV',
   'Облачная синхронизация и живые Co-op комнаты',
 ];
@@ -126,13 +126,13 @@ export const IronCoreProModal: React.FC<IronCoreProModalProps> = ({
             </h2>
             {isBeta ? (
               <p className="text-xs luma-muted mt-1">
-                На время закрытого теста все инженерные функции открыты полностью бесплатно. Тестируй в зале и делись обратной связью.
+                На время закрытой беты все функции открыты бесплатно. Тестируй в зале и делись обратной связью.
               </p>
             ) : (
               paywallFeature &&
               paywallFeature !== 'IRON CORE PRO' && (
                 <p className="text-xs luma-muted mt-1">
-                  Открывает доступ к «{paywallFeature}» и всему инженерному пакету.
+                  Открывает доступ к «{paywallFeature}» и всем возможностям PRO.
                 </p>
               )
             )}
@@ -153,7 +153,7 @@ export const IronCoreProModal: React.FC<IronCoreProModalProps> = ({
         {/* AI Quota Bar */}
         <div className="slate-well rounded-2xl p-3.5 space-y-1.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="luma-muted">Квота AI-сканера ({entitlement.period})</span>
+            <span className="luma-muted">Распознавание по фото ({entitlement.period})</span>
             <span className="font-mono tabular font-semibold luma-title">
               {entitlement.aiUsed} / {entitlement.aiLimit}
             </span>

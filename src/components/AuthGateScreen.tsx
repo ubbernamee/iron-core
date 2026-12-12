@@ -118,11 +118,11 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
         </h1>
 
         <p className="text-[14px] leading-[1.45] text-[var(--ic-ink-muted,#8b93a1)] max-w-[290px]">
-          Инженерный дневник силы, расчёта весов от 1ПМ и облачной синхронизации.
+          Дневник силовых тренировок, рабочих весов и питания.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-1.5 mt-5">
-          {['120 Гц · PWA', 'VBT & 1ПМ', 'Офлайн-сейф'].map((chip) => (
+          {['Рабочие веса', 'Дневник питания', 'Офлайн-доступ'].map((chip) => (
             <span
               key={chip}
               className="px-2.5 py-1 rounded-full text-[11px] font-mono tracking-[0.04em] text-[var(--ic-ink-soft,#d6dae2)] border border-[var(--ic-card-border,rgba(255,255,255,0.085))] bg-[var(--ic-card-bg,#181b21)]"
