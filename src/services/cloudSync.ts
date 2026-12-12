@@ -354,6 +354,99 @@ export async function pushBackupToCloud(
   return { ok: true };
 }
 
+export const ACCOUNT_PRIMARY_SYNC_CODE = 'account_primary';
+
+function deriveAccountCryptoKey(userId: string): string {
+  return `ic-acct-v1-${userId}`;
+}
+
+/**
+ * Full account-wide encrypted push (works identically for Google, Email, and Apple auth).
+ * Uses deterministic sync_code = 'account_primary' under RLS-protected user_id.
+ */
+export async function pushAccountStateToCloud(
+  payload: FullBackupPayload
+): Promise<{ ok: boolean; updatedAt?: string; error?: string }> {
+  const sb = await getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Облако не настроено.' };
+
+  const { data: sessionData } = await sb.auth.getSession();
+  const user = sessionData.session?.user;
+  if (!user?.id || user.is_anonymous) {
+    return { ok: false, error: 'Требуется вход в аккаунт.' };
+  }
+
+  let storedPayload: unknown;
+  try {
+    storedPayload = await encryptBackupEnvelope(payload, deriveAccountCryptoKey(user.id));
+  } catch {
+    return { ok: false, error: 'Ошибка шифрования данных перед отправкой.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { error } = await sb.from('ironcore_backups').upsert(
+    {
+      sync_code: ACCOUNT_PRIMARY_SYNC_CODE,
+      user_id: user.id,
+      payload: storedPayload,
+      updated_at: nowIso,
+    },
+    { onConflict: 'user_id,sync_code' }
+  );
+
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, updatedAt: nowIso };
+}
+
+/**
+ * Full account-wide encrypted pull (works identically for Google, Email, and Apple auth).
+ */
+export async function pullAccountStateFromCloud(): Promise<{
+  ok: boolean;
+  found: boolean;
+  updatedAt?: string;
+  payload?: Partial<FullBackupPayload>;
+  error?: string;
+}> {
+  const sb = await getSupabaseClient();
+  if (!sb) return { ok: false, found: false, error: 'Облако не настроено.' };
+
+  const { data: sessionData } = await sb.auth.getSession();
+  const user = sessionData.session?.user;
+  if (!user?.id || user.is_anonymous) {
+    return { ok: false, found: false, error: 'Требуется вход в аккаунт.' };
+  }
+
+  const { data, error } = await sb
+    .from('ironcore_backups')
+    .select('payload, updated_at')
+    .eq('sync_code', ACCOUNT_PRIMARY_SYNC_CODE)
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (error) return { ok: false, found: false, error: error.message };
+  if (!data?.payload) {
+    return { ok: true, found: false };
+  }
+
+  try {
+    const decrypted = await decryptBackupEnvelope(data.payload, deriveAccountCryptoKey(user.id));
+    const sanitized = sanitizeBackupPayload(decrypted, ACCOUNT_PRIMARY_SYNC_CODE);
+    return {
+      ok: true,
+      found: true,
+      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : undefined,
+      payload: sanitized,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      found: true,
+      error: e instanceof Error ? e.message : 'Не удалось расшифровать облачную копию.',
+    };
+  }
+}
+
 export async function pullBackupFromCloud(
   syncCode: string
 ): Promise<{ ok: boolean; payload?: Partial<FullBackupPayload>; error?: string }> {

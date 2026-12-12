@@ -38,8 +38,10 @@ import {
 } from './stores/appExternalStores';
 import { downloadTextFile, openPrintableCycleReport } from './utils/cycleReportExport';
 import {
+  formatCloudSyncLabel,
   refreshEntitlementFromServer,
   setCloudSyncStatus,
+  useProStore,
 } from './stores/proStore';
 import { subscribeShakeGesture } from './services/motionSensors';
 import { appendActionEvent, popLatestUndoableEvent, MealLogPayload, SetToggledPayload } from './storage/eventLog';
@@ -350,6 +352,14 @@ export default function App() {
   const [profileAuthLoading, setProfileAuthLoading] = useState<OAuthProviderId | 'signout' | null>(null);
   const [profileAuthMsg, setProfileAuthMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const proState = useProStore();
+  const isApplyingRemoteSyncRef = useRef<boolean>(false);
+  const accountSyncReadyUserRef = useRef<string | null>(null);
+  const lastRemoteUpdatedAtRef = useRef<string | null>(null);
+  const lastPushedFingerprintRef = useRef<string>('');
+  const lastForegroundPullAtRef = useRef<number>(0);
+  const syncDebounceTimerRef = useRef<number | null>(null);
+  const [manualSyncing, setManualSyncing] = useState<boolean>(false);
 
   const resolvedAvatarSrc =
     userProfile.avatarDataUrl ||
@@ -2661,6 +2671,209 @@ export default function App() {
     setSnapshots(await listSafetySnapshots());
   };
 
+  const getAccountSyncTsKey = (uid: string) => `ironcore_acct_sync_ts_${uid}`;
+
+  const runAccountPull = useCallback(
+    async (uid: string, opts?: { forceApply?: boolean; silent?: boolean }) => {
+      if (!navigator.onLine) {
+        setCloudSyncStatus('offline');
+        return;
+      }
+      setCloudSyncStatus('syncing');
+      const res = await pullAccountStateFromCloud();
+      if (!res.ok) {
+        setCloudSyncStatus('error');
+        if (!opts?.silent && res.error) showToast(res.error, 2600);
+        return;
+      }
+
+      const storedTs = localStorage.getItem(getAccountSyncTsKey(uid));
+      const localKnownTs = lastRemoteUpdatedAtRef.current || storedTs;
+
+      if (res.found && res.payload) {
+        const remoteTs = res.updatedAt || '';
+        const shouldApply =
+          Boolean(opts?.forceApply) ||
+          !localKnownTs ||
+          (Boolean(remoteTs) && remoteTs > localKnownTs);
+
+        if (shouldApply) {
+          isApplyingRemoteSyncRef.current = true;
+          try {
+            await applyBackupPayload(res.payload, 'Синхронизация аккаунта');
+            if (remoteTs) {
+              lastRemoteUpdatedAtRef.current = remoteTs;
+              localStorage.setItem(getAccountSyncTsKey(uid), remoteTs);
+            }
+            if (!opts?.silent) {
+              showToast('Данные аккаунта синхронизированы ✓', 2200);
+            }
+          } finally {
+            window.setTimeout(() => {
+              isApplyingRemoteSyncRef.current = false;
+            }, 600);
+          }
+        }
+        setCloudSyncStatus('saved');
+        return;
+      }
+
+      // First time this account ever synced: seed the cloud with current local state
+      const payload = buildCurrentPayload();
+      const pushRes = await pushAccountStateToCloud(payload);
+      if (pushRes.ok && pushRes.updatedAt) {
+        lastRemoteUpdatedAtRef.current = pushRes.updatedAt;
+        localStorage.setItem(getAccountSyncTsKey(uid), pushRes.updatedAt);
+        lastPushedFingerprintRef.current = JSON.stringify(payload);
+        setCloudSyncStatus('saved');
+      } else {
+        setCloudSyncStatus('error');
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const runAccountPush = useCallback(async (silent = true) => {
+    if (!cloudAccount || cloudAccount.isAnonymous) return;
+    if (isApplyingRemoteSyncRef.current) return;
+    if (!navigator.onLine) {
+      setCloudSyncStatus('offline');
+      return;
+    }
+    const payload = buildCurrentPayload();
+    const fp = JSON.stringify(payload);
+    if (silent && fp === lastPushedFingerprintRef.current) return;
+
+    setCloudSyncStatus('syncing');
+    const res = await pushAccountStateToCloud(payload);
+    if (res.ok && res.updatedAt) {
+      lastPushedFingerprintRef.current = fp;
+      lastRemoteUpdatedAtRef.current = res.updatedAt;
+      localStorage.setItem(getAccountSyncTsKey(cloudAccount.userId), res.updatedAt);
+      setCloudSyncStatus('saved');
+    } else {
+      setCloudSyncStatus('error');
+      if (!silent && res.error) showToast(res.error, 2600);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudAccount]);
+
+  const handleManualAccountSync = async () => {
+    if (!cloudAccount || cloudAccount.isAnonymous || manualSyncing) return;
+    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+    setManualSyncing(true);
+    try {
+      await runAccountPush(false);
+      await runAccountPull(cloudAccount.userId, { silent: false });
+      showToast('Облако аккаунта обновлено ✓', 2000);
+    } finally {
+      setManualSyncing(false);
+    }
+  };
+
+  // Step 1: Initial Pull / Seed whenever a real account (Google / Email / Apple) signs in
+  useEffect(() => {
+    const uid = cloudAccount && !cloudAccount.isAnonymous ? cloudAccount.userId : null;
+    if (!uid) {
+      accountSyncReadyUserRef.current = null;
+      lastRemoteUpdatedAtRef.current = null;
+      lastPushedFingerprintRef.current = '';
+      return;
+    }
+    if (accountSyncReadyUserRef.current === uid) return;
+
+    let cancelled = false;
+    void runAccountPull(uid, { silent: true }).finally(() => {
+      if (!cancelled) {
+        accountSyncReadyUserRef.current = uid;
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudAccount, runAccountPull]);
+
+  // Step 2: Auto-Push on ANY app state change (debounced 2.5s)
+  useEffect(() => {
+    const uid = cloudAccount && !cloudAccount.isAnonymous ? cloudAccount.userId : null;
+    if (!uid || accountSyncReadyUserRef.current !== uid) return;
+    if (isApplyingRemoteSyncRef.current) return;
+
+    if (syncDebounceTimerRef.current !== null) {
+      window.clearTimeout(syncDebounceTimerRef.current);
+    }
+    syncDebounceTimerRef.current = window.setTimeout(() => {
+      syncDebounceTimerRef.current = null;
+      void runAccountPush(true);
+    }, 2500);
+
+    return () => {
+      if (syncDebounceTimerRef.current !== null) {
+        window.clearTimeout(syncDebounceTimerRef.current);
+        syncDebounceTimerRef.current = null;
+      }
+    };
+  }, [
+    cloudAccount,
+    runAccountPush,
+    programs,
+    activeProgramId,
+    programPositions,
+    exercises,
+    completedSets,
+    mealTemplates,
+    nutritionLog,
+    shoppingList,
+    iosSettings,
+    dayOverrides,
+    weightMemory,
+    freestyleItems,
+    isFreestyleMode,
+    userProfile,
+    favoriteRecipes,
+    waterMl,
+    supplementsDone,
+    visualTheme,
+    accentPreset,
+    workoutSessions,
+    nutritionDays,
+  ]);
+
+  // Step 3: Pull on foreground focus & flush on background hide (cross-device continuity)
+  useEffect(() => {
+    const uid = cloudAccount && !cloudAccount.isAnonymous ? cloudAccount.userId : null;
+    if (!uid) return;
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (syncDebounceTimerRef.current !== null) {
+          window.clearTimeout(syncDebounceTimerRef.current);
+          syncDebounceTimerRef.current = null;
+          void runAccountPush(true);
+        }
+      } else if (document.visibilityState === 'visible') {
+        const now = Date.now();
+        if (now - lastForegroundPullAtRef.current > 15_000) {
+          lastForegroundPullAtRef.current = now;
+          void runAccountPull(uid, { silent: true });
+        }
+      }
+    };
+
+    const onOnline = () => {
+      void runAccountPush(true);
+      void runAccountPull(uid, { silent: true });
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [cloudAccount, runAccountPush, runAccountPull]);
+
   const handleImportBackup = async (file?: File) => {
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
@@ -3834,23 +4047,37 @@ export default function App() {
                   <div className="text-[13px] font-semibold luma-title truncate">
                     {cloudAccount.email || cloudAccount.fullName || 'Аккаунт подключён'}
                   </div>
+                  <div className="text-[10px] luma-muted mt-0.5">
+                    {formatCloudSyncLabel(proState.cloudSyncState, proState.lastCloudSyncAt)}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={profileAuthLoading !== null}
-                  onClick={async () => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setProfileAuthLoading('signout');
-                    setProfileAuthMsg(null);
-                    await signOutCloudAccount();
-                    setCloudAccount(null);
-                    setProfileAuthLoading(null);
-                    setProfileAuthMsg({ ok: true, text: 'Вы вышли из аккаунта. Локальные данные сохранены.' });
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-muted hover:text-white active:scale-95 transition-all shrink-0 disabled:opacity-50"
-                >
-                  {profileAuthLoading === 'signout' ? '…' : 'Выйти'}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={manualSyncing || profileAuthLoading !== null}
+                    onClick={() => void handleManualAccountSync()}
+                    title="Синхронизировать сейчас"
+                    className="px-2.5 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-title active:scale-95 transition-all disabled:opacity-50"
+                  >
+                    {manualSyncing ? '…' : '↻'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={profileAuthLoading !== null}
+                    onClick={async () => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      setProfileAuthLoading('signout');
+                      setProfileAuthMsg(null);
+                      await signOutCloudAccount();
+                      setCloudAccount(null);
+                      setProfileAuthLoading(null);
+                      setProfileAuthMsg({ ok: true, text: 'Вы вышли из аккаунта. Локальные данные сохранены.' });
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-muted hover:text-white active:scale-95 transition-all disabled:opacity-50"
+                  >
+                    {profileAuthLoading === 'signout' ? '…' : 'Выйти'}
+                  </button>
+                </div>
               </div>
             ) : (
               <>
