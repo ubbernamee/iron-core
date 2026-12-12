@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { MuscleGroupId } from '../types';
-import { MUSCLE_LABELS_RU } from '../data/exerciseCatalog';
 import { NativeiOSBridge } from '../engine/iosBridge';
-import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
+import { CheckIcon } from './Icons';
+import { loadAthleteSculpture, resetSculptureCache } from '../utils/athleteSculptureLoader';
 
 interface MuscleLoad3DProps {
   todayLoad: Partial<Record<MuscleGroupId, number>>;
@@ -12,7 +12,20 @@ interface MuscleLoad3DProps {
   hapticsEnabled: boolean;
 }
 
-const ALL_MUSCLES: MuscleGroupId[] = [
+type BodySide = 'front' | 'back';
+
+interface MusclePillItem {
+  id: string;
+  label: string;
+  muscles: MuscleGroupId[];
+  bestAngle: number;
+  side: BodySide;
+  cameraY: number;
+  cameraZ: number;
+  anchor: [number, number, number];
+}
+
+const ALL_MUSCLE_IDS: MuscleGroupId[] = [
   'chest',
   'front_delts',
   'side_delts',
@@ -29,38 +42,160 @@ const ALL_MUSCLES: MuscleGroupId[] = [
   'core',
 ];
 
-export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = ({
+const FRONT_PILLS: MusclePillItem[] = [
+  { id: 'shoulders', label: 'Плечи', muscles: ['front_delts', 'side_delts'], bestAngle: 0.42, side: 'front', cameraY: 0.46, cameraZ: 2.95, anchor: [0.26, 0.60, 0.04] },
+  { id: 'chest', label: 'Грудь', muscles: ['chest'], bestAngle: 0.16, side: 'front', cameraY: 0.44, cameraZ: 2.95, anchor: [0.10, 0.54, 0.12] },
+  { id: 'biceps', label: 'Бицепс', muscles: ['biceps'], bestAngle: -0.58, side: 'front', cameraY: 0.38, cameraZ: 3.05, anchor: [0.31, 0.44, 0.05] },
+  { id: 'core', label: 'Пресс', muscles: ['core'], bestAngle: 0.0, side: 'front', cameraY: 0.24, cameraZ: 3.05, anchor: [0.0, 0.31, 0.11] },
+  { id: 'quads', label: 'Ноги', muscles: ['quads'], bestAngle: 0.22, side: 'front', cameraY: -0.22, cameraZ: 3.15, anchor: [0.13, -0.20, 0.09] },
+  { id: 'calves_f', label: 'Икры', muscles: ['calves'], bestAngle: 0.48, side: 'front', cameraY: -0.56, cameraZ: 3.10, anchor: [0.14, -0.62, -0.04] },
+];
+
+const BACK_PILLS: MusclePillItem[] = [
+  { id: 'upper_back', label: 'Верх спины', muscles: ['upper_back', 'rear_delts'], bestAngle: Math.PI - 0.12, side: 'back', cameraY: 0.48, cameraZ: 2.95, anchor: [0.08, 0.62, -0.11] },
+  { id: 'lats', label: 'Широчайшие', muscles: ['lats'], bestAngle: Math.PI + 0.32, side: 'back', cameraY: 0.38, cameraZ: 3.05, anchor: [0.16, 0.46, -0.10] },
+  { id: 'triceps', label: 'Трицепс', muscles: ['triceps'], bestAngle: Math.PI - 0.65, side: 'back', cameraY: 0.38, cameraZ: 3.05, anchor: [0.31, 0.44, -0.07] },
+  { id: 'lower_back', label: 'Поясница', muscles: ['lower_back'], bestAngle: Math.PI, side: 'back', cameraY: 0.22, cameraZ: 3.05, anchor: [0.0, 0.26, -0.10] },
+  { id: 'glutes', label: 'Ягодицы', muscles: ['glutes'], bestAngle: Math.PI + 0.24, side: 'back', cameraY: 0.04, cameraZ: 3.05, anchor: [0.09, 0.05, -0.12] },
+  { id: 'hamstrings', label: 'Задн. бедра', muscles: ['hamstrings'], bestAngle: Math.PI - 0.22, side: 'back', cameraY: -0.24, cameraZ: 3.15, anchor: [0.12, -0.22, -0.09] },
+  { id: 'calves_b', label: 'Икры', muscles: ['calves'], bestAngle: Math.PI + 0.18, side: 'back', cameraY: -0.56, cameraZ: 3.10, anchor: [0.14, -0.62, -0.08] },
+];
+
+const ALL_PILLS: MusclePillItem[] = [...FRONT_PILLS, ...BACK_PILLS];
+
+function getGroupLoad(
+  load: Partial<Record<MuscleGroupId, number>>,
+  muscles: MuscleGroupId[]
+): number {
+  let max = 0;
+  for (const m of muscles) {
+    const v = load[m] || 0;
+    if (v > max) max = v;
+  }
+  return Math.max(0, Math.min(100, Math.round(max)));
+}
+
+function getRecoveryVerdict(pct: number): { label: string; hint: string; colorClass: string } {
+  if (pct >= 75) {
+    return { label: 'Пик нагрузки', hint: 'Отдых ~48–72 ч', colorClass: 'text-[#d4ff4d]' };
+  }
+  if (pct >= 35) {
+    return { label: 'Рабочая нагрузка', hint: 'Отдых ~24–48 ч', colorClass: 'text-[#b7eb44]' };
+  }
+  if (pct > 0) {
+    return { label: 'Лёгкий стимул', hint: 'Готова к работе', colorClass: 'text-emerald-400' };
+  }
+  return { label: 'Свежие мышцы', hint: 'Полностью восстановлены', colorClass: 'luma-muted' };
+}
+
+export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   todayLoad,
   weekLoad,
   hapticsEnabled,
 }) => {
-  const mountRef = useRef<HTMLDivElement | null>(null);
-  const [mode, setMode] = useState<'week' | 'today'>(() =>
+  const [period, setPeriod] = useState<'week' | 'today'>(() =>
     Object.keys(todayLoad).length > 0 ? 'today' : 'week'
   );
-  const [webglReady, setWebglReady] = useState(true);
-
-  const activeLoad = mode === 'today' ? todayLoad : weekLoad;
-  const activeLoadRef = useRef(activeLoad);
-  activeLoadRef.current = activeLoad;
-
-  const orbitRef = useRef({
-    rotY: 0.45,
-    targetRotY: 0.45,
-    isDragging: false,
-    lastX: 0,
-  });
-
-  const rankedMuscles = useMemo(() => {
-    return (Object.entries(activeLoad) as [MuscleGroupId, number][])
-      .filter(([, val]) => (val || 0) > 0)
-      .sort((a, b) => b[1] - a[1]);
-  }, [activeLoad]);
+  const [side, setSide] = useState<BodySide>('front');
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [isAutoSpin, setIsAutoSpin] = useState<boolean>(true);
+  const [renderMode, setRenderMode] = useState<'titanium' | 'bioscan' | 'wireframe'>('titanium');
+  const renderModeRef = useRef<'titanium' | 'bioscan' | 'wireframe'>('titanium');
 
   useEffect(() => {
-    const container = mountRef.current;
-    if (!container) return;
+    renderModeRef.current = renderMode;
+  }, [renderMode]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'webgl-error' | 'model-error'>('loading');
+  const [retryTick, setRetryTick] = useState<number>(0);
 
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const calloutElRef = useRef<HTMLDivElement | null>(null);
+  const targetAngleRef = useRef<number>(0.24);
+  const targetCamYRef = useRef<number>(0.03);
+  const targetCamZRef = useRef<number>(4.35);
+  const currentCamYRef = useRef<number>(0.03);
+  const currentCamZRef = useRef<number>(4.35);
+  const focusedAnchorRef = useRef<[number, number, number] | null>(null);
+  const currentAngleRef = useRef<number>(0.24);
+  const targetPitchRef = useRef<number>(0.03);
+  const currentPitchRef = useRef<number>(0.03);
+  const isDraggingRef = useRef<boolean>(false);
+  const autoSpinRef = useRef<boolean>(true);
+  const activeLoadRef = useRef<Partial<Record<MuscleGroupId, number>>>(todayLoad);
+  const focusedIndicesRef = useRef<Set<number>>(new Set());
+  const hapticsRef = useRef<boolean>(hapticsEnabled);
+  const dirtyColorsRef = useRef<boolean>(true);
+
+  hapticsRef.current = hapticsEnabled;
+
+  const activeLoad = period === 'today' ? todayLoad : weekLoad;
+  activeLoadRef.current = activeLoad;
+
+  const pills = side === 'front' ? FRONT_PILLS : BACK_PILLS;
+
+  const pillMetrics = useMemo(
+    () =>
+      pills.map((item) => ({
+        ...item,
+        pct: getGroupLoad(activeLoad, item.muscles),
+      })),
+    [pills, activeLoad]
+  );
+
+  const focusedItem = useMemo(
+    () => ALL_PILLS.find((p) => p.id === focusedId) || null,
+    [focusedId]
+  );
+
+  useEffect(() => {
+    const idxSet = new Set<number>();
+    if (focusedItem) {
+      for (const m of focusedItem.muscles) {
+        const idx = ALL_MUSCLE_IDS.indexOf(m);
+        if (idx >= 0) idxSet.add(idx);
+      }
+    }
+    focusedIndicesRef.current = idxSet;
+    if (focusedItem) {
+      targetCamYRef.current = focusedItem.cameraY;
+      targetCamZRef.current = focusedItem.cameraZ;
+      focusedAnchorRef.current = focusedItem.anchor;
+    } else {
+      targetCamYRef.current = 0.03;
+      targetCamZRef.current = 4.35;
+      focusedAnchorRef.current = null;
+    }
+    dirtyColorsRef.current = true;
+  }, [focusedItem]);
+
+  useEffect(() => {
+    dirtyColorsRef.current = true;
+  }, [activeLoad]);
+
+  const handleSelectPill = (item: MusclePillItem) => {
+    NativeiOSBridge.haptic('light', hapticsEnabled);
+    autoSpinRef.current = false;
+    setFocusedId((prev) => {
+      if (prev === item.id) return null;
+      targetAngleRef.current = item.bestAngle;
+      return item.id;
+    });
+  };
+
+  const handleSwitchSide = (nextSide: BodySide) => {
+    NativeiOSBridge.haptic('light', hapticsEnabled);
+    setSide(nextSide);
+    setFocusedId(null);
+    autoSpinRef.current = false;
+    targetAngleRef.current = nextSide === 'front' ? 0.18 : Math.PI + 0.18;
+  };
+
+  // ================= UNIFIED REALISTIC 3D HUMAN SCULPTURE ENGINE =================
+  useEffect(() => {
+    const host = canvasHostRef.current;
+    if (!host) return;
+
+    let cancelled = false;
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -69,236 +204,488 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = ({
         powerPreference: 'high-performance',
       });
     } catch {
-      setWebglReady(false);
+      setStatus('webgl-error');
       return;
     }
 
-    const width = container.clientWidth || 320;
-    const height = container.clientHeight || 260;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2));
-    renderer.setSize(width, height);
+    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 2);
+    renderer.setPixelRatio(dpr);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+    renderer.toneMappingExposure = 1.22;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.touchAction = 'pan-y';
+    host.replaceChildren();
+    host.appendChild(renderer.domElement);
+    let contextLost = false;
+    const onWebglContextLost = (ev: Event) => {
+      ev.preventDefault();
+      contextLost = true;
+    };
+    const onWebglContextRestored = () => {
+      contextLost = false;
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onWebglContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', onWebglContextRestored, false);
+
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090a0c);
-
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const pmremGen = new THREE.PMREMGenerator(renderer);
+    const envRT = pmremGen.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
+    const width = Math.max(host.clientWidth, 180);
+    const height = Math.max(host.clientHeight, 300);
+    renderer.setSize(width, height, false);
 
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
-    camera.position.set(0, 1.05, 3.35);
-    camera.lookAt(0, 0.96, 0);
+    const camera = new THREE.PerspectiveCamera(31, width / height, 0.1, 30);
+    camera.position.set(0, 0.03, 4.35);
+    camera.lookAt(0, -0.02, 0);
 
-    scene.add(new THREE.AmbientLight(0xe2e8f0, 0.4));
-    const key = new THREE.DirectionalLight(0xffffff, 1.8);
-    key.position.set(2.5, 4.5, 3.5);
-    scene.add(key);
+    // Museum-grade 3-point + anatomical rim lighting
+    const isLightStudio = document.documentElement.getAttribute('data-theme') === 'luma-light';
+    const hemi = new THREE.HemisphereLight(isLightStudio ? 0xffffff : 0xe4ecfa, isLightStudio ? 0xd4d4d0 : 0x10131a, isLightStudio ? 1.35 : 0.92);
+    scene.add(hemi);
 
-    const rim = new THREE.DirectionalLight(0xc8f550, 1.15);
-    rim.position.set(-3.5, 2.5, -3.5);
-    scene.add(rim);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.05);
+    keyLight.position.set(2.5, 3.8, 3.6);
+    scene.add(keyLight);
 
-    const geos: THREE.BufferGeometry[] = [];
-    const mats: THREE.Material[] = [];
-    const addGeo = <T extends THREE.BufferGeometry>(g: T): T => {
-      geos.push(g);
-      return g;
-    };
-    const addMat = <T extends THREE.Material>(m: T): T => {
-      mats.push(m);
-      return m;
-    };
+    const fillLight = new THREE.DirectionalLight(0x95b2d4, 0.78);
+    fillLight.position.set(-2.9, 1.5, 2.4);
+    scene.add(fillLight);
 
-    const baseBodyMat = addMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x1e2028,
-        metalness: 0.48,
-        roughness: 0.42,
-        clearcoat: 0.35,
-        clearcoatRoughness: 0.3,
-      })
-    );
-    const visorMat = addMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x050608,
-        metalness: 0.9,
-        roughness: 0.1,
-        clearcoat: 1,
-      })
-    );
+    const rimLight = new THREE.DirectionalLight(isLightStudio ? 0xe54826 : 0xc8f550, isLightStudio ? 0.72 : 1.15);
+    rimLight.position.set(-1.8, 2.4, -3.4);
+    scene.add(rimLight);
 
-    const muscleMats: Record<MuscleGroupId, THREE.MeshStandardMaterial> = {} as Record<
-      MuscleGroupId,
-      THREE.MeshStandardMaterial
-    >;
-    ALL_MUSCLES.forEach((m) => {
-      muscleMats[m] = addMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x2a2d38,
-          emissive: 0x84cc16,
-          emissiveIntensity: 0,
-          roughness: 0.35,
-          metalness: 0.25,
-        })
-      );
+    const backFill = new THREE.DirectionalLight(0xa3b3c9, 0.85);
+    backFill.position.set(2.2, 1.2, -3.0);
+    scene.add(backFill);
+
+    const athleteGroup = new THREE.Group();
+    scene.add(athleteGroup);
+
+    // Dual concentric calibrated studio turntable pedestal under feet
+    const ringGeo = new THREE.RingGeometry(0.42, 0.44, 72);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xc8f550,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
     });
+    const floorRing = new THREE.Mesh(ringGeo, ringMat);
+    floorRing.rotation.x = -Math.PI / 2;
+    floorRing.position.y = -0.995;
+    athleteGroup.add(floorRing);
 
-    const root = new THREE.Group();
-    scene.add(root);
-
-    // Pedestal ring
-    const ring = new THREE.Mesh(
-      addGeo(new THREE.RingGeometry(0.55, 0.58, 64)),
-      addMat(new THREE.MeshBasicMaterial({ color: 0xc8f550, transparent: true, opacity: 0.24, side: THREE.DoubleSide }))
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.01;
-    root.add(ring);
-
-    // Base mannequin skeleton
-    const addPart = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: [number, number, number], scale?: [number, number, number], rot?: [number, number, number]) => {
-      const mesh = new THREE.Mesh(addGeo(geo), mat);
-      mesh.position.set(...pos);
-      if (scale) mesh.scale.set(...scale);
-      if (rot) mesh.rotation.set(...rot);
-      root.add(mesh);
-      return mesh;
-    };
-
-    // Head + Neck + Visor
-    addPart(new THREE.SphereGeometry(0.105, 22, 22), baseBodyMat, [0, 1.66, 0], [0.92, 1.12, 0.98]);
-    addPart(new THREE.CylinderGeometry(0.098, 0.094, 0.04, 22, 1, false, -Math.PI * 0.35, Math.PI * 0.7), visorMat, [0, 1.675, 0.014]);
-    addPart(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 16), baseBodyMat, [0, 1.54, 0]);
-
-    // Torso & Pelvis core
-    addPart(new THREE.CylinderGeometry(0.19, 0.145, 0.34, 24), baseBodyMat, [0, 1.32, 0], [1.1, 1, 0.66]);
-    addPart(new THREE.CylinderGeometry(0.145, 0.135, 0.22, 22), baseBodyMat, [0, 1.06, 0], [1.06, 1, 0.72]);
-    addPart(new THREE.CylinderGeometry(0.142, 0.13, 0.16, 22), baseBodyMat, [0, 0.89, 0], [1.12, 1, 0.74]);
-
-    // Muscle Shells — Chest, Core, Back
-    [-1, 1].forEach((s) => {
-      // Chest (pecs)
-      addPart(new THREE.SphereGeometry(0.088, 18, 18), muscleMats.chest, [s * 0.088, 1.36, 0.102], [1.08, 0.78, 0.44]);
-      // Front, Side, Rear Delts
-      addPart(new THREE.SphereGeometry(0.058, 16, 16), muscleMats.front_delts, [s * 0.215, 1.43, 0.045], [0.95, 1.05, 0.85]);
-      addPart(new THREE.SphereGeometry(0.062, 16, 16), muscleMats.side_delts, [s * 0.245, 1.425, 0], [0.85, 1.1, 0.9]);
-      addPart(new THREE.SphereGeometry(0.056, 16, 16), muscleMats.rear_delts, [s * 0.215, 1.43, -0.048], [0.95, 1.0, 0.85]);
-
-      // Arms (Upper + Forearm + Hand)
-      addPart(new THREE.CylinderGeometry(0.046, 0.038, 0.29, 16), baseBodyMat, [s * 0.275, 1.24, 0], undefined, [0, 0, s * 0.1]);
-      addPart(new THREE.CylinderGeometry(0.036, 0.028, 0.27, 16), baseBodyMat, [s * 0.305, 0.98, 0.02], undefined, [-0.08, 0, s * 0.06]);
-      addPart(new THREE.SphereGeometry(0.038, 12, 12), baseBodyMat, [s * 0.315, 0.83, 0.035]);
-
-      // Biceps & Triceps
-      addPart(new THREE.CapsuleGeometry(0.036, 0.12, 8, 12), muscleMats.biceps, [s * 0.272, 1.24, 0.028], undefined, [0, 0, s * 0.1]);
-      addPart(new THREE.CapsuleGeometry(0.038, 0.13, 8, 12), muscleMats.triceps, [s * 0.276, 1.25, -0.028], undefined, [0, 0, s * 0.1]);
-
-      // Upper Back / Traps & Lats
-      addPart(new THREE.SphereGeometry(0.092, 16, 16), muscleMats.upper_back, [s * 0.075, 1.44, -0.082], [1.1, 0.72, 0.52]);
-      addPart(new THREE.CapsuleGeometry(0.062, 0.16, 10, 14), muscleMats.lats, [s * 0.135, 1.26, -0.072], [0.95, 1, 0.6], [0, 0, -s * 0.18]);
-
-      // Glutes
-      addPart(new THREE.SphereGeometry(0.088, 18, 18), muscleMats.glutes, [s * 0.082, 0.86, -0.076], [1.05, 0.98, 0.72]);
-
-      // Legs (Thigh + Shin + Foot)
-      addPart(new THREE.CylinderGeometry(0.074, 0.052, 0.42, 18), baseBodyMat, [s * 0.112, 0.62, 0]);
-      addPart(new THREE.CylinderGeometry(0.05, 0.035, 0.4, 16), baseBodyMat, [s * 0.112, 0.22, -0.01]);
-      addPart(new THREE.CapsuleGeometry(0.04, 0.1, 8, 12), baseBodyMat, [s * 0.112, 0.035, 0.045], [1, 1, 0.7], [Math.PI / 2, 0, 0]);
-
-      // Quads, Hamstrings, Calves
-      addPart(new THREE.CapsuleGeometry(0.058, 0.21, 10, 14), muscleMats.quads, [s * 0.114, 0.63, 0.034]);
-      addPart(new THREE.CapsuleGeometry(0.054, 0.2, 10, 14), muscleMats.hamstrings, [s * 0.112, 0.62, -0.036]);
-      addPart(new THREE.SphereGeometry(0.054, 16, 16), muscleMats.calves, [s * 0.112, 0.29, -0.036], [0.92, 1.65, 0.92]);
+    const outerRingGeo = new THREE.RingGeometry(0.54, 0.552, 72);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
     });
+    const outerFloorRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerFloorRing.rotation.x = -Math.PI / 2;
+    outerFloorRing.position.y = -0.996;
+    athleteGroup.add(outerFloorRing);
 
-    // Core & Lower Back
-    addPart(new THREE.CapsuleGeometry(0.062, 0.18, 10, 14), muscleMats.core, [0, 1.1, 0.085], [1.45, 1, 0.42]);
-    addPart(new THREE.CapsuleGeometry(0.055, 0.16, 10, 14), muscleMats.lower_back, [0, 1.08, -0.088], [1.35, 1, 0.45]);
-
-    const coldColor = new THREE.Color(0x282b36);
-    const hotColor = new THREE.Color(0xc8f550);
-
-    let rafId = 0;
-    let isBgPaused = false;
-    let isInView = true;
-    const io =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(
-            (entries) => {
-              isInView = Boolean(entries[0]?.isIntersecting);
-            },
-            { threshold: 0.05 }
-          )
-        : null;
-    io?.observe(container);
-
-    const unsub = subscribeAppLifecycle((st) => {
-      isBgPaused = st === 'background' || st === 'hidden';
+    const discGeo = new THREE.CircleGeometry(0.42, 48);
+    const discMat = new THREE.MeshBasicMaterial({
+      color: 0x07090d,
+      transparent: true,
+      opacity: 0.5,
+      side: THREE.DoubleSide,
     });
+    const floorDisc = new THREE.Mesh(discGeo, discMat);
+    floorDisc.rotation.x = -Math.PI / 2;
+    floorDisc.position.y = -1.0;
+    athleteGroup.add(floorDisc);
 
-    const animate = () => {
-      if (isBgPaused || !isInView) {
-        rafId = requestAnimationFrame(animate);
-        return;
+    let bodyGeo: THREE.BufferGeometry | null = null;
+    let bodyMat: THREE.MeshPhysicalMaterial | null = null;
+    const shaderUniforms = { uTime: { value: 0 }, uMode: { value: 0 } };
+    let bodyMesh: THREE.Mesh | null = null;
+    let muscleData: Uint8Array | null = null;
+    let aoData: Float32Array | null = null;
+    let colorAttr: THREE.BufferAttribute | null = null;
+    let glowAttr: THREE.BufferAttribute | null = null;
+
+    // Skin base color (matte dark obsidian-graphite sculpture) & active lime glow
+    const baseR = 0.16, baseG = 0.18, baseB = 0.22;
+    const limeR = 0.78, limeG = 0.98, limeB = 0.22;
+    const focusR = 0.90, focusG = 1.00, focusB = 0.46;
+
+    const updateVertexHeatmap = (pulseFactor: number) => {
+      if (!muscleData || !colorAttr || !glowAttr) return;
+      const loads = activeLoadRef.current;
+      const focusedSet = focusedIndicesRef.current;
+
+      const muscleIntensity = new Float32Array(14);
+      const muscleFocused = new Uint8Array(14);
+      for (let m = 0; m < 14; m++) {
+        muscleIntensity[m] = Math.max(0, Math.min(1, (loads[ALL_MUSCLE_IDS[m]] || 0) / 100));
+        muscleFocused[m] = focusedSet.has(m) ? 1 : 0;
       }
 
-      const load = activeLoadRef.current;
-      ALL_MUSCLES.forEach((m) => {
-        const pct = Math.max(0, Math.min(100, load[m] || 0)) / 100;
-        const mat = muscleMats[m];
-        mat.color.copy(coldColor).lerp(hotColor, pct);
-        mat.emissiveIntensity = pct > 0.05 ? pct * 0.78 : 0;
+      const colors = colorAttr.array as Float32Array;
+      const glows = glowAttr.array as Float32Array;
+      const n = glows.length;
+
+      for (let i = 0; i < n; i++) {
+        const off = i * 4;
+        const m1 = muscleData[off];
+        const w1 = muscleData[off + 1] / 255;
+        const m2 = muscleData[off + 2];
+        const w2 = muscleData[off + 3] / 255;
+
+        let heat = 0;
+        let foc = 0;
+
+        if (m1 < 14) {
+          heat += muscleIntensity[m1] * w1;
+          if (muscleFocused[m1]) foc = Math.max(foc, w1);
+        }
+        if (m2 < 14) {
+          heat += muscleIntensity[m2] * w2 * 0.75;
+          if (muscleFocused[m2]) foc = Math.max(foc, w2 * 0.75);
+        }
+
+        if (heat > 1) heat = 1;
+        // Smooth organic falloff on the skin
+        const smoothHeat = heat * heat * (3 - 2 * heat);
+        const smoothFoc = foc * foc * (3 - 2 * foc);
+
+        const shade = aoData ? aoData[i] : 1.0;
+        const bR = baseR * shade;
+        const bG = baseG * shade;
+        const bB = baseB * shade;
+        const cOff = i * 3;
+        if (smoothFoc > 0.01) {
+          const mix = Math.min(1, smoothFoc * 0.95);
+          const aoMix = 0.72 + 0.28 * shade;
+          colors[cOff] = (bR + (focusR * aoMix - bR) * mix);
+          colors[cOff + 1] = (bG + (focusG * aoMix - bG) * mix);
+          colors[cOff + 2] = (bB + (focusB * aoMix - bB) * mix);
+          glows[i] = smoothFoc * (0.42 + pulseFactor * 0.34);
+        } else if (smoothHeat > 0.01) {
+          const mix = Math.min(1, smoothHeat * 0.92);
+          const aoMix = 0.74 + 0.26 * shade;
+          colors[cOff] = (bR + (limeR * aoMix - bR) * mix);
+          colors[cOff + 1] = (bG + (limeG * aoMix - bG) * mix);
+          colors[cOff + 2] = (bB + (limeB * aoMix - bB) * mix);
+          glows[i] = smoothHeat * 0.45;
+        } else {
+          colors[cOff] = bR;
+          colors[cOff + 1] = bG;
+          colors[cOff + 2] = bB;
+          glows[i] = 0;
+        }
+      }
+
+      colorAttr.needsUpdate = true;
+      glowAttr.needsUpdate = true;
+    };
+
+    loadAthleteSculpture()
+      .then((sc) => {
+        if (cancelled) return;
+        muscleData = sc.muscles;
+        aoData = sc.ao;
+
+        bodyGeo = new THREE.BufferGeometry();
+        bodyGeo.setAttribute('position', new THREE.BufferAttribute(sc.positions, 3));
+        bodyGeo.setAttribute('normal', new THREE.BufferAttribute(sc.normals, 3));
+        bodyGeo.setIndex(new THREE.BufferAttribute(sc.indices, 1));
+
+        const colors = new Float32Array(sc.numVerts * 3);
+        const glows = new Float32Array(sc.numVerts);
+        colorAttr = new THREE.BufferAttribute(colors, 3);
+        glowAttr = new THREE.BufferAttribute(glows, 1);
+        bodyGeo.setAttribute('color', colorAttr);
+        bodyGeo.setAttribute('aGlow', glowAttr);
+
+        bodyMat = new THREE.MeshPhysicalMaterial({
+          vertexColors: true,
+          roughness: 0.34,
+          metalness: 0.38,
+          clearcoat: 0.52,
+          clearcoatRoughness: 0.24,
+        });
+
+        // Custom Titanium / Bioscan / Wireframe Studio Shader Patch
+        bodyMat.onBeforeCompile = (shader) => {
+          shader.uniforms.uTime = shaderUniforms.uTime;
+          shader.uniforms.uMode = shaderUniforms.uMode;
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              '#include <common>',
+              '#include <common>\nattribute float aGlow;\nvarying float vGlow;\nvarying float vLocalY;\nuniform float uTime;'
+            )
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+              vGlow = aGlow;
+              vLocalY = position.y;
+              float chestMask = smoothstep(0.18, 0.44, position.y) * (1.0 - smoothstep(0.56, 0.78, position.y));
+              float breath = sin(uTime * 1.85) * 0.0042 * chestMask;
+              transformed.xz *= (1.0 + breath);`
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              '#include <common>\nvarying float vGlow;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uMode;'
+            )
+            .replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+              vec3 nDir = normalize(vNormal);
+              vec3 vDir = normalize(vViewPosition);
+              float fresnel = pow(1.0 - clamp(abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
+              // Titanium studio rim contour
+              totalEmissiveRadiance += vec3(0.86, 0.90, 0.98) * fresnel * (uMode > 0.5 ? 0.34 : 0.16);
+              // Active muscle subcutaneous glow
+              totalEmissiveRadiance += vec3(0.78, 0.97, 0.30) * vGlow * (uMode > 0.5 ? 1.38 : 1.05);
+              // Bioscan animated laser sweep
+              if (uMode > 0.5 && uMode < 1.5) {
+                float scanY = sin(uTime * 1.35) * 0.88;
+                float band = exp(-pow((vLocalY - scanY) * 14.0, 2.0));
+                totalEmissiveRadiance += vec3(0.78, 0.97, 0.30) * band * 0.65;
+              }`
+            );
+        };
+
+        bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+        athleteGroup.add(bodyMesh);
+        updateVertexHeatmap(0.5);
+        dirtyColorsRef.current = false;
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('model-error');
       });
 
-      const ob = orbitRef.current;
-      if (!ob.isDragging) {
-        ob.targetRotY += 0.0045;
+    // ================= POINTER ORBIT + DIRECT SKIN RAYCAST =================
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let movedDist = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      isDraggingRef.current = true;
+      autoSpinRef.current = false;
+      downX = e.clientX;
+      downY = e.clientY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      movedDist = 0;
+      try { renderer.domElement.setPointerCapture?.(e.pointerId); } catch {}
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isDraggingRef.current) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      movedDist += Math.abs(dx) + Math.abs(dy);
+      targetAngleRef.current += dx * 0.011;
+      targetPitchRef.current = Math.max(-0.2, Math.min(0.26, targetPitchRef.current + dy * 0.004));
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!isDraggingRef.current) return;
+      isDraggingRef.current = false;
+      try { if (renderer.domElement.hasPointerCapture?.(e.pointerId)) renderer.domElement.releasePointerCapture(e.pointerId); } catch {}
+
+      const norm = ((targetAngleRef.current % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const facingBack = norm > Math.PI * 0.5 && norm < Math.PI * 1.5;
+      setSide(facingBack ? 'back' : 'front');
+
+      if (movedDist < 8 && bodyMesh && muscleData) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNdc.x = ((downX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((downY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObject(bodyMesh, false);
+        if (hits.length > 0 && hits[0].face) {
+          const vIdx = hits[0].face.a;
+          const mIdx = muscleData[vIdx * 4];
+          if (mIdx < 14) {
+            const hitMuscle = ALL_MUSCLE_IDS[mIdx];
+            const matchedPill =
+              ALL_PILLS.find((p) => p.side === (facingBack ? 'back' : 'front') && p.muscles.includes(hitMuscle)) ||
+              ALL_PILLS.find((p) => p.muscles.includes(hitMuscle));
+            if (matchedPill) {
+              NativeiOSBridge.haptic('light', hapticsRef.current);
+              setSide(matchedPill.side);
+              setFocusedId((prev) => (prev === matchedPill.id ? null : matchedPill.id));
+            }
+          }
+        }
       }
-      ob.rotY += (ob.targetRotY - ob.rotY) * 0.1;
-      root.rotation.y = ob.rotY;
-
-      renderer.render(scene, camera);
-      rafId = requestAnimationFrame(animate);
     };
-    rafId = requestAnimationFrame(animate);
 
-    const onResize = () => {
-      if (!container) return;
-      const w = container.clientWidth || 320;
-      const h = container.clientHeight || 260;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+    const domEl = renderer.domElement;
+    domEl.addEventListener('pointerdown', onPointerDown);
+    domEl.addEventListener('pointermove', onPointerMove);
+    domEl.addEventListener('pointerup', onPointerUp);
+    domEl.addEventListener('pointercancel', onPointerUp);
+
+    const resizeObs = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = Math.max(Math.round(entry.contentRect.width), 160);
+        const h = Math.max(Math.round(entry.contentRect.height), 280);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+    });
+    resizeObs.observe(host);
+
+    let isVisible = true;
+    const interObs = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries[0]?.isIntersecting ?? true;
+      },
+      { threshold: 0.05 }
+    );
+    interObs.observe(host);
+
+    let frameId = 0;
+    const clock = new THREE.Clock();
+    const projVec = new THREE.Vector3();
+
+    const animate = () => {
+      frameId = requestAnimationFrame(animate);
+      if (!isVisible || document.hidden) return;
+
+      const t = clock.getElapsedTime();
+      shaderUniforms.uTime.value = t;
+      const mode = renderModeRef.current;
+      shaderUniforms.uMode.value = mode === 'titanium' ? 0 : mode === 'bioscan' ? 1 : 2;
+      if (bodyMat) {
+        const wantWire = mode === 'wireframe';
+        if (bodyMat.wireframe !== wantWire) {
+          bodyMat.wireframe = wantWire;
+          bodyMat.needsUpdate = true;
+        }
+        bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : 0.25;
+        bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : 0.35;
+      }
+
+      if (autoSpinRef.current && !isDraggingRef.current) {
+        targetAngleRef.current += 0.0036;
+      }
+
+      currentAngleRef.current += (targetAngleRef.current - currentAngleRef.current) * 0.11;
+      currentPitchRef.current += (targetPitchRef.current - currentPitchRef.current) * 0.11;
+
+      // Subtle living-metal scroll parallax tilt (±3.5°) when not dragging
+      let scrollTiltX = 0;
+      if (!isDraggingRef.current && host) {
+        const rect = host.getBoundingClientRect();
+        const vh = window.innerHeight || 800;
+        const centerOffset = ((rect.top + rect.height * 0.5) / vh - 0.5) * 2;
+        scrollTiltX = Math.max(-0.06, Math.min(0.06, centerOffset * 0.055));
+      }
+
+      athleteGroup.rotation.y = currentAngleRef.current;
+      athleteGroup.rotation.x = currentPitchRef.current + scrollTiltX;
+
+      // Smooth cinematic camera framing onto focused muscle group
+      currentCamYRef.current += (targetCamYRef.current - currentCamYRef.current) * 0.09;
+      currentCamZRef.current += (targetCamZRef.current - currentCamZRef.current) * 0.09;
+      camera.position.y = currentCamYRef.current;
+      camera.position.z = currentCamZRef.current;
+      camera.lookAt(0, currentCamYRef.current * 0.88 - 0.02, 0);
+
+      // Update skin heatmap only when dirty or when a muscle is focused (for smooth pulse)
+      if (dirtyColorsRef.current || focusedIndicesRef.current.size > 0) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 4.0);
+        updateVertexHeatmap(pulse);
+        dirtyColorsRef.current = false;
+      }
+
+      if (!contextLost && !document.hidden) renderer.render(scene, camera);
+
+      // Project 3D muscle anchor to 2D HUD callout without React re-renders
+      const calloutEl = calloutElRef.current;
+      const anchor = focusedAnchorRef.current;
+      if (calloutEl) {
+        if (anchor && host.clientWidth > 0 && host.clientHeight > 0) {
+          projVec.set(anchor[0], anchor[1], anchor[2]);
+          athleteGroup.updateMatrixWorld();
+          projVec.applyMatrix4(athleteGroup.matrixWorld);
+          projVec.project(camera);
+          const sx = (projVec.x * 0.5 + 0.5) * host.clientWidth;
+          const sy = (-projVec.y * 0.5 + 0.5) * host.clientHeight;
+          const clampedX = Math.max(16, Math.min(host.clientWidth - 16, sx));
+          const clampedY = Math.max(24, Math.min(host.clientHeight - 28, sy));
+          calloutEl.style.opacity = '1';
+          calloutEl.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
+        } else {
+          calloutEl.style.opacity = '0';
+        }
+      }
     };
-    window.addEventListener('resize', onResize);
+
+    frameId = requestAnimationFrame(animate);
 
     return () => {
-      io?.disconnect();
-      unsub();
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', onResize);
+      cancelled = true;
+      cancelAnimationFrame(frameId);
+      interObs.disconnect();
+      resizeObs.disconnect();
+      domEl.removeEventListener('pointerdown', onPointerDown);
+      domEl.removeEventListener('pointermove', onPointerMove);
+      domEl.removeEventListener('pointerup', onPointerUp);
+      domEl.removeEventListener('pointercancel', onPointerUp);
+      ringGeo.dispose();
+      ringMat.dispose();
+      outerRingGeo.dispose();
+      outerRingMat.dispose();
+      discGeo.dispose();
+      discMat.dispose();
+      bodyGeo?.dispose();
+      bodyMat?.dispose();
       envRT.dispose();
-      pmrem.dispose();
-      geos.forEach((g) => g.dispose());
-      mats.forEach((m) => m.dispose());
+      pmremGen.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onWebglContextRestored);
       renderer.dispose();
+      try {
+        renderer.forceContextLoss();
+      } catch {}
     };
-  }, []);
+  }, [retryTick]);
+
+  const totalActiveGroups = pillMetrics.filter((p) => p.pct > 0).length;
+  const focusedPct = focusedItem ? getGroupLoad(activeLoad, focusedItem.muscles) : 0;
+  const focusedVerdict = getRecoveryVerdict(focusedPct);
 
   return (
-    <div className="slate-card rounded-[26px] p-4 sm:p-5 space-y-3.5">
-      <div className="flex items-center justify-between gap-2">
+    <div className="slate-card rounded-[24px] p-4 sm:p-5 space-y-4">
+      {/* Header Row */}
+      <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-[10px] font-mono uppercase tracking-widest text-sky-300 font-bold">
-            3D WebGL · Нагрузка мышц
-          </div>
-          <h3 className="text-sm font-semibold text-slate-50 mt-0.5">Карта восстановления и объёма</h3>
+          <h3 className="text-[16px] font-semibold tracking-[-0.02em] luma-title">
+            3D карта нагрузки мышц
+          </h3>
+          <p className="text-xs luma-muted mt-0.5">
+            {totalActiveGroups > 0
+              ? `Активно зон: ${totalActiveGroups} · Крути 360° или жми на тело`
+              : 'Крути 360° · Выполни подход для теплокарты'}
+          </p>
         </div>
-        <div className="flex items-center gap-1 p-1 rounded-xl slate-well">
+
+        {/* Today / 7 Days Toggle */}
+        <div className="flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill shrink-0">
           {(
             [
               { id: 'today', label: 'Сегодня' },
@@ -307,12 +694,13 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = ({
           ).map((tab) => (
             <button
               key={tab.id}
+              type="button"
               onClick={() => {
                 NativeiOSBridge.haptic('light', hapticsEnabled);
-                setMode(tab.id);
+                setPeriod(tab.id);
               }}
-              className={`px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold transition-colors ${
-                mode === tab.id ? 'bg-sky-400 text-slate-950' : 'text-slate-400 hover:text-slate-100'
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${
+                period === tab.id ? 'ic-mono-pill-active luma-title font-semibold' : 'luma-muted'
               }`}
             >
               {tab.label}
@@ -321,65 +709,233 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = ({
         </div>
       </div>
 
-      <div
-        onPointerDown={(e) => {
-          orbitRef.current.isDragging = true;
-          orbitRef.current.lastX = e.clientX;
-        }}
-        onPointerMove={(e) => {
-          if (!orbitRef.current.isDragging) return;
-          const dx = e.clientX - orbitRef.current.lastX;
-          orbitRef.current.lastX = e.clientX;
-          orbitRef.current.targetRotY += dx * 0.015;
-        }}
-        onPointerUp={() => {
-          orbitRef.current.isDragging = false;
-        }}
-        onPointerLeave={() => {
-          orbitRef.current.isDragging = false;
-        }}
-        className="relative h-64 rounded-2xl overflow-hidden slate-well cursor-grab active:cursor-grabbing touch-none"
-      >
-        {webglReady ? (
-          <div ref={mountRef} className="w-full h-full" />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-xs font-mono text-slate-400">
-            3D WebGL недоступен
-          </div>
-        )}
-        <div className="absolute bottom-2.5 left-3 text-[10px] font-mono text-slate-500 pointer-events-none">
-          Крути 360°
+      {/* Front / Back 3D Camera Switcher */}
+      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl slate-well">
+        {(
+          [
+            { id: 'front', label: 'Спереди' },
+            { id: 'back', label: 'Спина' },
+          ] as const
+        ).map((s) => {
+          const active = side === s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => handleSwitchSide(s.id)}
+              className={`py-2 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] ${
+                active ? 'ic-mono-pill-active luma-title' : 'luma-muted hover:opacity-100'
+              }`}
+            >
+              {s.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Split 2-Column Interactive Stage */}
+      <div className="grid grid-cols-[minmax(130px,43%)_1fr] gap-3 items-center">
+        {/* Left: Sleek Outlined Muscle Group Pills */}
+        <div className="space-y-2">
+          {pillMetrics.map((item) => {
+            const isLoaded = item.pct > 0;
+            const isFocused = focusedId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectPill(item)}
+                className={`w-full px-3 py-2 rounded-full border flex items-center justify-between gap-1.5 text-left transition-all active:scale-[0.97] ${
+                  isFocused
+                    ? 'border-[var(--ic-accent)] bg-[var(--ic-accent-soft)]'
+                    : isLoaded
+                    ? 'border-[var(--ic-accent-border)] bg-[var(--ic-accent-soft)]'
+                    : 'border-white/[0.1] bg-white/[0.02] hover:bg-white/[0.05]'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      isFocused || isLoaded
+                        ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
+                        : 'border border-white/25 text-white/35'
+                    }`}
+                  >
+                    <CheckIcon className="w-2.5 h-2.5" />
+                  </span>
+                  <span
+                    className={`text-xs font-medium truncate ${
+                      isFocused || isLoaded ? 'luma-title font-semibold' : 'luma-muted'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </div>
+
+                <span
+                  className={`font-mono tabular text-[11px] shrink-0 ${
+                    isFocused || isLoaded ? 'ic-signal-text font-semibold' : 'luma-muted opacity-55'
+                  }`}
+                >
+                  {item.pct}%
+                </span>
+              </button>
+            );
+          })}
         </div>
-        <div className="absolute bottom-2.5 right-3 flex items-center gap-1.5 text-[9px] font-mono text-slate-400 pointer-events-none">
-          <span className="w-2 h-2 rounded-full bg-[#282b36]" />
-          <span>Свежие</span>
-          <span className="w-2 h-2 rounded-full bg-[#c8f550] ml-1" />
-          <span>Пик</span>
+
+        {/* Right: Unified Seamless 3D Human Sculpture */}
+        <div className="ic-zero-box-3d relative h-[330px] sm:h-[360px] rounded-2xl overflow-hidden">
+          <div
+            ref={canvasHostRef}
+            className="w-full h-full cursor-grab active:cursor-grabbing select-none touch-none"
+          />
+
+          {status === 'loading' && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6">
+              <div className="ic-skeleton w-10 h-10 rounded-full" />
+              <div className="ic-skeleton w-24 h-24 rounded-2xl" />
+              <div className="flex gap-2">
+                <div className="ic-skeleton w-9 h-28 rounded-xl" />
+                <div className="ic-skeleton w-9 h-28 rounded-xl" />
+              </div>
+            </div>
+          )}
+
+          {status === 'webgl-error' && (
+            <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs luma-muted">
+              WebGL 3D отключён в настройках Safari
+            </div>
+          )}
+
+          {status === 'model-error' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-4 text-center">
+              <span className="text-xs luma-muted">Не удалось загрузить 3D-модель</span>
+              <button
+                type="button"
+                onClick={() => {
+                  resetSculptureCache();
+                  setStatus('loading');
+                  setRetryTick((t) => t + 1);
+                }}
+                className="luma-surface-pill px-3.5 py-1.5 rounded-full text-xs font-medium luma-title active:scale-95 transition-transform"
+              >
+                Повторить
+              </button>
+            </div>
+          )}
+
+          {/* 3D-Projected Floating HUD Callout */}
+          <div
+            ref={calloutElRef}
+            style={{ opacity: 0, transition: 'opacity 0.22s ease' }}
+            className="pointer-events-none absolute top-0 left-0 z-20 will-change-transform"
+          >
+            {focusedItem && (
+              <div className="-translate-x-1/2 -translate-y-full pb-2 flex flex-col items-center">
+                <div className="px-2.5 py-1 rounded-full bg-[#0b0d11]/90 border border-[var(--ic-accent-border)] shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)]" />
+                  <span className="text-[11px] font-semibold text-white">{focusedItem.label}</span>
+                  <span className="font-mono tabular text-[11px] font-bold ic-signal-text">
+                    {focusedPct}%
+                  </span>
+                </div>
+                <div className="w-[1px] h-3 bg-[var(--ic-accent)] opacity-75" />
+                <div className="w-2 h-2 rounded-full bg-[var(--ic-accent)]" />
+              </div>
+            )}
+          </div>
+
+          <div className="pointer-events-none absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/[0.12] text-[10px] font-mono tabular text-white/75 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)] opacity-85" />
+            <span>{focusedItem ? `FOCUS · ${focusedItem.label}` : 'STUDIO · 360°'}</span>
+          </div>
+
+          <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+            {(
+              [
+                { id: 'titanium', label: 'Титан' },
+                { id: 'bioscan', label: 'Скан' },
+                { id: 'wireframe', label: 'Сетка' },
+              ] as const
+            ).map((rm) => (
+              <button
+                key={rm.id}
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setRenderMode(rm.id);
+                }}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors active:scale-95 ${
+                  renderMode === rm.id ? 'bg-white text-[#0b0d11]' : 'text-white/60 hover:text-white'
+                }`}
+              >
+                {rm.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+            {focusedItem && (
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setFocusedId(null);
+                }}
+                className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium text-white/75 hover:text-white transition-colors active:scale-95"
+              >
+                Сброс
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', hapticsEnabled);
+                const next = !isAutoSpin;
+                setIsAutoSpin(next);
+                autoSpinRef.current = next;
+                if (next) setFocusedId(null);
+              }}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors active:scale-95 ${
+                isAutoSpin ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'text-white/60 hover:text-white'
+              }`}
+              title="Автовращение 360°"
+            >
+              360°
+            </button>
+          </div>
+
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2.5 px-2.5 py-1 rounded-full bg-black/45 border border-white/10 text-[10px] text-white/70">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#353c49] border border-white/20" />
+              Свежие
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[var(--ic-accent)]" />
+              Пик
+            </span>
+          </div>
         </div>
       </div>
 
-      {rankedMuscles.length === 0 ? (
-        <div className="text-center py-2 text-xs text-slate-400">
-          Выполни хотя бы 1 подход, чтобы увидеть 3D-разбор нагрузки по мышцам.
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-2">
-          {rankedMuscles.slice(0, 6).map(([muscle, pct]) => (
-            <div key={muscle} className="p-2.5 rounded-xl slate-well space-y-1.5">
-              <div className="flex items-center justify-between gap-1 text-[11px]">
-                <span className="text-slate-200 font-medium truncate">{MUSCLE_LABELS_RU[muscle] || muscle}</span>
-                <span className="font-mono tabular text-sky-300 font-bold shrink-0">{pct}%</span>
-              </div>
-              <div className="w-full h-1 rounded-full bg-white/[0.06] overflow-hidden">
-                <div
-                  style={{ width: `${pct}%`, backgroundColor: '#c8f550' }}
-                  className="h-full rounded-full transition-all duration-500"
-                />
-              </div>
+      {/* Focused Muscle Recovery Insight Bar */}
+      {focusedItem && (
+        <div className="animate-cascade rounded-2xl slate-well px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold luma-title">{focusedItem.label}</span>
+              <span className={`text-[11px] font-medium ${focusedVerdict.colorClass}`}>
+                · {focusedVerdict.label}
+              </span>
             </div>
-          ))}
+            <div className="text-[11px] luma-muted mt-0.5">{focusedVerdict.hint}</div>
+          </div>
+          <div className="font-mono tabular text-base font-bold ic-signal-text shrink-0">
+            {focusedPct}%
+          </div>
         </div>
       )}
     </div>
   );
-};
+});

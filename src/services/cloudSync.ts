@@ -1,5 +1,6 @@
-import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { FullBackupPayload, NutritionDayRecord, WorkoutSessionRecord } from '../types';
+import { decryptBackupEnvelope, encryptBackupEnvelope } from '../utils/cryptoBackup';
 import {
   clampFiniteNumber,
   normalizeRoomOrSyncCode,
@@ -11,26 +12,38 @@ const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 let client: SupabaseClient | null = null;
+let clientPromise: Promise<SupabaseClient | null> | null = null;
 
 export function isCloudConfigured(): boolean {
   return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 }
 
-export function getSupabaseClient(): SupabaseClient | null {
+export async function getSupabaseClient(): Promise<SupabaseClient | null> {
   if (!isCloudConfigured()) return null;
-  if (!client) {
-    client = createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-      },
-    });
+  if (client) return client;
+  if (!clientPromise) {
+    clientPromise = import('@supabase/supabase-js')
+      .then(({ createClient }) => {
+        if (!client) {
+          client = createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
+            auth: {
+              persistSession: true,
+              autoRefreshToken: true,
+            },
+          });
+        }
+        return client;
+      })
+      .catch(() => {
+        clientPromise = null;
+        return null;
+      });
   }
-  return client;
+  return clientPromise;
 }
 
 export async function ensureCloudAuthSession(): Promise<string | null> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return null;
   try {
     const { data: existing } = await sb.auth.getSession();
@@ -46,6 +59,24 @@ export async function ensureCloudAuthSession(): Promise<string | null> {
 }
 
 
+export async function getCloudAccessToken(ensureSession = false): Promise<string | null> {
+  const sb = await getSupabaseClient();
+  if (!sb) return null;
+  try {
+    const { data } = await sb.auth.getSession();
+    if (data.session?.access_token) {
+      return data.session.access_token;
+    }
+    if (!ensureSession) return null;
+    const uid = await ensureCloudAuthSession();
+    if (!uid) return null;
+    const { data: refreshed } = await sb.auth.getSession();
+    return refreshed.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
 export interface CloudAccountInfo {
   userId: string;
   email: string | null;
@@ -53,7 +84,7 @@ export interface CloudAccountInfo {
 }
 
 export async function getCloudAccountInfo(): Promise<CloudAccountInfo | null> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return null;
   try {
     const { data } = await sb.auth.getSession();
@@ -76,7 +107,7 @@ export async function getCloudAccountInfo(): Promise<CloudAccountInfo | null> {
 export async function sendCloudEmailLink(
   rawEmail: string
 ): Promise<{ ok: boolean; mode?: 'linked' | 'otp'; message: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, message: 'Supabase не настроен в переменных окружения.' };
 
   const email = rawEmail.trim().toLowerCase();
@@ -122,7 +153,7 @@ export async function sendCloudEmailLink(
 }
 
 export async function signOutCloudAccount(): Promise<void> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return;
   try {
     await sb.auth.signOut();
@@ -132,26 +163,29 @@ export async function signOutCloudAccount(): Promise<void> {
 export async function syncWorkoutSessionToCloud(
   session: WorkoutSessionRecord
 ): Promise<{ ok: boolean; error?: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Supabase не настроен.' };
   const userId = await ensureCloudAuthSession();
   if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
 
-  const { error } = await sb.from('workout_sessions').upsert({
-    id: sanitizePlainText(session.id, 80),
-    user_id: userId,
-    session_date: sanitizePlainText(session.date, 20),
-    program_id: sanitizePlainText(session.programId, 64),
-    program_title: sanitizePlainText(session.programTitle, 80),
-    week: clampFiniteNumber(session.week, 1, 52, 1, false),
-    day_title: sanitizePlainText(session.dayTitle, 80),
-    tonnage_kg: clampFiniteNumber(session.tonnageKg, 0, 250000, 0, false),
-    completed_sets: clampFiniteNumber(session.completedSets, 0, 500, 0, false),
-    total_sets: clampFiniteNumber(session.totalSets, 0, 500, 0, false),
-    exercises: session.exercises,
-    muscle_load: session.muscleLoad,
-    updated_at: session.updatedAt,
-  });
+  const { error } = await sb.from('workout_sessions').upsert(
+    {
+      id: sanitizePlainText(session.id, 80),
+      user_id: userId,
+      session_date: sanitizePlainText(session.date, 20),
+      program_id: sanitizePlainText(session.programId, 64),
+      program_title: sanitizePlainText(session.programTitle, 80),
+      week: clampFiniteNumber(session.week, 1, 52, 1, false),
+      day_title: sanitizePlainText(session.dayTitle, 80),
+      tonnage_kg: clampFiniteNumber(session.tonnageKg, 0, 250000, 0, false),
+      completed_sets: clampFiniteNumber(session.completedSets, 0, 500, 0, false),
+      total_sets: clampFiniteNumber(session.totalSets, 0, 500, 0, false),
+      exercises: session.exercises,
+      muscle_load: session.muscleLoad,
+      updated_at: session.updatedAt,
+    },
+    { onConflict: 'user_id,id' }
+  );
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
@@ -159,7 +193,7 @@ export async function syncWorkoutSessionToCloud(
 export async function syncNutritionDayToCloud(
   day: NutritionDayRecord
 ): Promise<{ ok: boolean; error?: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Supabase не настроен.' };
   const userId = await ensureCloudAuthSession();
   if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
@@ -185,7 +219,7 @@ export async function pushBackupToCloud(
   syncCode: string,
   payload: FullBackupPayload
 ): Promise<{ ok: boolean; error?: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Добавь VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY в Vercel.' };
 
   const cleanCode = normalizeRoomOrSyncCode(syncCode, 8, 64);
@@ -204,12 +238,26 @@ export async function pushBackupToCloud(
     };
   }
 
-  const { error } = await sb.from('ironcore_backups').upsert({
-    sync_code: cleanCode,
-    user_id: userId,
-    payload,
-    updated_at: new Date().toISOString(),
-  });
+  // Fail-closed E2EE: never fall back to storing plaintext backup in the cloud
+  let storedPayload: unknown;
+  try {
+    storedPayload = await encryptBackupEnvelope(payload, cleanCode);
+  } catch {
+    return {
+      ok: false,
+      error: 'Ошибка шифрования бэкапа (AES-256-GCM). Загрузка в облако отменена ради безопасности.',
+    };
+  }
+
+  const { error } = await sb.from('ironcore_backups').upsert(
+    {
+      sync_code: cleanCode,
+      user_id: userId,
+      payload: storedPayload,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,sync_code' }
+  );
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
@@ -217,7 +265,7 @@ export async function pushBackupToCloud(
 export async function pullBackupFromCloud(
   syncCode: string
 ): Promise<{ ok: boolean; payload?: Partial<FullBackupPayload>; error?: string }> {
-  const sb = getSupabaseClient();
+  const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Supabase не настроен в переменных окружения.' };
 
   const cleanCode = normalizeRoomOrSyncCode(syncCode, 8, 64);
@@ -249,10 +297,14 @@ export async function pullBackupFromCloud(
   }
 
   try {
-    const sanitized = sanitizeBackupPayload(data.payload, cleanCode);
+    const decrypted = await decryptBackupEnvelope(data.payload, cleanCode);
+    const sanitized = sanitizeBackupPayload(decrypted, cleanCode);
     return { ok: true, payload: sanitized };
-  } catch {
-    return { ok: false, error: 'Повреждённый формат облачного бэкапа.' };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'Повреждённый формат облачного бэкапа.',
+    };
   }
 }
 
@@ -307,31 +359,55 @@ export function joinLiveGymRoom(
   sendReaction: (emoji: string, label: string) => void;
   leave: () => void;
 } | null {
-  const sb = getSupabaseClient();
-  if (!sb) return null;
+  if (!isCloudConfigured()) return null;
 
-  const safeRoom = normalizeRoomOrSyncCode(roomCode, 3, 32) || 'gym-bros';
-  const myKey = `${sanitizePlainText(myState.name, 16) || 'athlete'}-${Math.random().toString(36).slice(2, 8)}`;
+  const safeRoom = normalizeRoomOrSyncCode(roomCode, 6, 32) || 'gym-01-live';
+  const randBytes = new Uint8Array(8);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(randBytes);
+  } else {
+    for (let i = 0; i < randBytes.length; i++) randBytes[i] = Math.floor(Math.random() * 256);
+  }
+  const randHex = Array.from(randBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const myKey = `${sanitizePlainText(myState.name, 16) || 'athlete'}-${randHex}`;
+
   let latestState: LiveGymPeerState = sanitizePeerState(myState) || myState;
   let isSubscribed = false;
   const peersMap = new Map<string, LiveGymPeerState>();
+  const verifiedPresenceKeys = new Set<string>([myKey]);
+  const MAX_ROOM_PEERS = 24;
+
+  // Client-side anti-flood rate limiters for untrusted Realtime broadcasts
+  let updateWindowStart = Date.now();
+  let updateWindowCount = 0;
+  const lastReactionByKey = new Map<string, number>();
 
   const emitPeers = () => {
     onPeersChange(Array.from(peersMap.values()));
   };
 
-  const channel: RealtimeChannel = sb.channel(`ironcore-gym-${safeRoom}`, {
-    config: {
-      presence: { key: myKey },
-      broadcast: { self: true },
-    },
-  });
+  let activeClient: SupabaseClient | null = null;
+  let activeChannel: RealtimeChannel | null = null;
+  let leftEarly = false;
 
-  channel
+  void getSupabaseClient().then((sb) => {
+    if (!sb || leftEarly) return;
+    activeClient = sb;
+    const channel: RealtimeChannel = sb.channel(`ironcore-gym-${safeRoom}`, {
+      config: {
+        presence: { key: myKey },
+        broadcast: { self: false },
+      },
+    });
+    activeChannel = channel;
+
+    channel
     .on('presence', { event: 'sync' }, () => {
       const state = channel.presenceState<LiveGymPeerState>();
-      const activeKeys = new Set<string>();
+      const activeKeys = new Set<string>([myKey]);
+      let added = 0;
       Object.entries(state).forEach(([key, entries]) => {
+        if (added >= MAX_ROOM_PEERS && !peersMap.has(key)) return;
         activeKeys.add(key);
         const latest = sanitizePeerState(entries[entries.length - 1]);
         if (latest) {
@@ -339,39 +415,65 @@ export function joinLiveGymRoom(
           if (!prev || (latest.updatedAt || 0) >= (prev.updatedAt || 0)) {
             peersMap.set(key, latest);
           }
+          added += 1;
         }
       });
+      verifiedPresenceKeys.clear();
+      activeKeys.forEach((k) => verifiedPresenceKeys.add(k));
       for (const key of Array.from(peersMap.keys())) {
         if (!activeKeys.has(key)) peersMap.delete(key);
       }
       emitPeers();
     })
     .on('broadcast', { event: 'peer-update' }, ({ payload }) => {
-      if (payload?.key && typeof payload.key === 'string' && payload?.state) {
+      const now = Date.now();
+      if (now - updateWindowStart > 1000) {
+        updateWindowStart = now;
+        updateWindowCount = 0;
+      }
+      if (++updateWindowCount > 25) return;
+
+      const senderKey = typeof payload?.key === 'string' ? payload.key : '';
+      // Anti-spoofing: ignore attempts to overwrite own card or spoof keys outside active presence
+      if (!senderKey || senderKey === myKey || !verifiedPresenceKeys.has(senderKey)) return;
+      if (payload?.state) {
         const cleanPeer = sanitizePeerState(payload.state);
         if (cleanPeer) {
-          peersMap.set(payload.key, cleanPeer);
+          peersMap.set(senderKey, cleanPeer);
           emitPeers();
         }
       }
     })
     .on('broadcast', { event: 'gym-reaction' }, ({ payload }) => {
-      if (payload?.from && payload?.key !== myKey) {
+      const senderKey = typeof payload?.key === 'string' ? payload.key : '';
+      if (!senderKey || senderKey === myKey || !verifiedPresenceKeys.has(senderKey)) return;
+
+      const now = Date.now();
+      const prevAt = lastReactionByKey.get(senderKey) || 0;
+      if (now - prevAt < 1500) return;
+      lastReactionByKey.set(senderKey, now);
+      if (lastReactionByKey.size > 64) {
+        const oldest = lastReactionByKey.keys().next().value;
+        if (oldest) lastReactionByKey.delete(oldest);
+      }
+
+      if (payload?.from) {
         const rawEmoji = String(payload.emoji || '🔥');
         onReaction?.({
           from: sanitizePlainText(payload.from, 28) || 'Атлет',
           emoji: ALLOWED_REACTION_EMOJIS.has(rawEmoji) ? rawEmoji : '🔥',
           label: sanitizePlainText(payload.label, 24),
-          at: clampFiniteNumber(payload.at, 0, Number.MAX_SAFE_INTEGER, Date.now(), false),
+          at: clampFiniteNumber(payload.at, 0, Number.MAX_SAFE_INTEGER, now, false),
         });
       }
     })
     .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
+      if (status === 'SUBSCRIBED' && !leftEarly) {
         isSubscribed = true;
         await channel.track(latestState);
       }
     });
+  });
 
   return {
     updateMyState: (next: LiveGymPeerState) => {
@@ -379,20 +481,20 @@ export function joinLiveGymRoom(
       latestState = cleanNext;
       peersMap.set(myKey, cleanNext);
       emitPeers();
-      if (isSubscribed) {
-        void channel.send({
+      if (isSubscribed && activeChannel) {
+        void activeChannel.send({
           type: 'broadcast',
           event: 'peer-update',
           payload: { key: myKey, state: cleanNext },
         });
-        void channel.track(cleanNext);
+        void activeChannel.track(cleanNext);
       }
     },
     sendReaction: (emoji: string, label: string) => {
-      if (isSubscribed) {
+      if (isSubscribed && activeChannel) {
         const safeEmoji = ALLOWED_REACTION_EMOJIS.has(emoji) ? emoji : '🔥';
         const safeLabel = sanitizePlainText(label, 24);
-        void channel.send({
+        void activeChannel.send({
           type: 'broadcast',
           event: 'gym-reaction',
           payload: { key: myKey, from: latestState.name, emoji: safeEmoji, label: safeLabel, at: Date.now() },
@@ -400,8 +502,12 @@ export function joinLiveGymRoom(
       }
     },
     leave: () => {
+      leftEarly = true;
       isSubscribed = false;
-      void sb.removeChannel(channel);
+      if (activeClient && activeChannel) {
+        void activeClient.removeChannel(activeChannel);
+      }
+      activeChannel = null;
     },
   };
 }
@@ -415,9 +521,21 @@ const OFFLINE_QUEUE_KEY = 'ironcore_cloud_offline_queue_v1';
 function readOfflineQueue(): QueuedCloudItem[] {
   try {
     const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-    if (!raw) return [];
+    if (!raw || raw.length > 512_000) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .slice(-40)
+      .filter((item): item is QueuedCloudItem => {
+        if (!item || typeof item !== 'object') return false;
+        if (item.kind === 'workout') {
+          return Boolean(item.data && typeof item.data.id === 'string' && typeof item.data.date === 'string');
+        }
+        if (item.kind === 'nutrition') {
+          return Boolean(item.data && typeof item.data.date === 'string');
+        }
+        return false;
+      });
   } catch {
     return [];
   }

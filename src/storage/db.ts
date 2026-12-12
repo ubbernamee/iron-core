@@ -1,9 +1,9 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import {
+  BUILT_IN_PROGRAM_IDS,
   DEFAULT_EXERCISES,
   DEFAULT_MEAL_TEMPLATES,
-  DEFAULT_PROGRAMS,
-} from '../data/programs';
+} from '../data/defaults';
 import {
   ExerciseConfig,
   FullBackupPayload,
@@ -92,10 +92,20 @@ function readLegacyJson<T>(keys: string[]): T | null {
   return null;
 }
 
-export function mergeBuiltInPrograms(stored: TrainingProgram[]): TrainingProgram[] {
+async function loadDefaultPrograms(): Promise<TrainingProgram[]> {
+  const mod = await import('../data/programs');
+  return mod.DEFAULT_PROGRAMS;
+}
+
+export async function mergeBuiltInPrograms(stored: TrainingProgram[]): Promise<TrainingProgram[]> {
   const existingIds = new Set(stored.map((p) => p.id));
+  const missingAny = BUILT_IN_PROGRAM_IDS.some((id) => !existingIds.has(id));
+  if (!missingAny && stored.length > 0) {
+    return stored;
+  }
+  const defaultPrograms = await loadDefaultPrograms();
   const merged = [...stored];
-  for (const bp of DEFAULT_PROGRAMS) {
+  for (const bp of defaultPrograms) {
     if (!existingIds.has(bp.id)) {
       merged.push(bp);
     }
@@ -134,8 +144,8 @@ export async function hydrateFromIndexedDB(): Promise<HydratedStore> {
       'ironcore_v5_session',
     ]);
 
-    const initialPrograms = mergeBuiltInPrograms(
-      Array.isArray(legacyPrograms) && legacyPrograms.length > 0 ? legacyPrograms : DEFAULT_PROGRAMS
+    const initialPrograms = await mergeBuiltInPrograms(
+      Array.isArray(legacyPrograms) && legacyPrograms.length > 0 ? legacyPrograms : []
     );
     const initialExercises =
       Array.isArray(legacyExercises) && legacyExercises.length > 0 ? legacyExercises : DEFAULT_EXERCISES;
@@ -213,15 +223,25 @@ export async function hydrateFromIndexedDB(): Promise<HydratedStore> {
     ]);
 
   const builtInVideoMap = new Map(DEFAULT_MEAL_TEMPLATES.map((m) => [m.id, m.video]));
+  let mealsVideoChanged = false;
   const syncedMeals = (Array.isArray(rawMeals) && rawMeals.length > 0 ? rawMeals : DEFAULT_MEAL_TEMPLATES).map(
-    (m) => (builtInVideoMap.has(m.id) ? { ...m, video: builtInVideoMap.get(m.id) } : m)
+    (m) => {
+      if (builtInVideoMap.has(m.id)) {
+        const targetVideo = builtInVideoMap.get(m.id);
+        if (m.video !== targetVideo) {
+          mealsVideoChanged = true;
+          return { ...m, video: targetVideo };
+        }
+      }
+      return m;
+    }
   );
-  if (rawMeals) {
+  if (rawMeals && mealsVideoChanged) {
     await db.put('kv', syncedMeals, 'mealTemplates');
   }
 
-  const programs = mergeBuiltInPrograms(
-    Array.isArray(rawPrograms) && rawPrograms.length > 0 ? rawPrograms : DEFAULT_PROGRAMS
+  const programs = await mergeBuiltInPrograms(
+    Array.isArray(rawPrograms) && rawPrograms.length > 0 ? rawPrograms : []
   );
   if (rawPrograms && programs.length !== rawPrograms.length) {
     await db.put('kv', programs, 'programs');
@@ -289,4 +309,103 @@ export async function listSafetySnapshots(): Promise<SnapshotRecord[]> {
   const db = await getIronCoreDB();
   const all = await db.getAll('snapshots');
   return all.reverse();
+}
+
+// ================= RELIABLE BATCHED PERSISTENCE WITH iOS PAGEHIDE FLUSH =================
+const pendingKV = new Map<string, unknown>();
+const pendingKVTimers = new Map<string, number>();
+const pendingLS = new Map<string, unknown>();
+const pendingLSTimers = new Map<string, number>();
+let flushLifecycleBound = false;
+
+function writeLocalStorageSafe(key: string, value: unknown): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {}
+}
+
+export async function flushPendingSaves(): Promise<void> {
+  if (pendingLS.size > 0) {
+    for (const tid of pendingLSTimers.values()) {
+      window.clearTimeout(tid);
+    }
+    pendingLSTimers.clear();
+    const lsEntries = Array.from(pendingLS.entries());
+    pendingLS.clear();
+    for (const [k, v] of lsEntries) {
+      writeLocalStorageSafe(k, v);
+    }
+  }
+
+  if (pendingKV.size === 0) return;
+  for (const tid of pendingKVTimers.values()) {
+    window.clearTimeout(tid);
+  }
+  pendingKVTimers.clear();
+
+  const entries = Array.from(pendingKV.entries());
+  pendingKV.clear();
+  try {
+    const db = await getIronCoreDB();
+    const tx = db.transaction('kv', 'readwrite');
+    for (const [k, v] of entries) {
+      void tx.store.put(v, k);
+    }
+    await tx.done;
+  } catch {
+    for (const [k, v] of entries) {
+      if (!pendingKV.has(k)) pendingKV.set(k, v);
+    }
+  }
+}
+
+function ensureFlushLifecycleBound(): void {
+  if (flushLifecycleBound || typeof window === 'undefined') return;
+  flushLifecycleBound = true;
+  const onHide = () => {
+    void flushPendingSaves();
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') {
+      void flushPendingSaves();
+    }
+  };
+  window.addEventListener('pagehide', onHide);
+  document.addEventListener('visibilitychange', onVisibility);
+}
+
+export function scheduleSaveKV<T>(key: string, value: T, delayMs = 280): void {
+  ensureFlushLifecycleBound();
+  pendingKV.set(key, value);
+  const existing = pendingKVTimers.get(key);
+  if (existing !== undefined) {
+    window.clearTimeout(existing);
+  }
+  const tid = window.setTimeout(() => {
+    pendingKVTimers.delete(key);
+    const latest = pendingKV.get(key);
+    if (latest === undefined) return;
+    pendingKV.delete(key);
+    void saveKV(key, latest);
+  }, delayMs);
+  pendingKVTimers.set(key, tid);
+}
+
+export function scheduleLocalStorageSave(key: string, value: unknown, delayMs = 280): void {
+  ensureFlushLifecycleBound();
+  pendingLS.set(key, value);
+  const existing = pendingLSTimers.get(key);
+  if (existing !== undefined) {
+    window.clearTimeout(existing);
+  }
+  const tid = window.setTimeout(() => {
+    pendingLSTimers.delete(key);
+    if (!pendingLS.has(key)) return;
+    const latest = pendingLS.get(key);
+    pendingLS.delete(key);
+    writeLocalStorageSafe(key, latest);
+  }, delayMs);
+  pendingLSTimers.set(key, tid);
 }

@@ -1,18 +1,64 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedNumber } from './components/AnimatedNumber';
+import { PrecisionDial } from './components/PrecisionDial';
 const BarbellWebGL3D = lazy(() => import('./components/BarbellWebGL3D').then((m) => ({ default: m.BarbellWebGL3D })));
-const MuscleLoad3D = lazy(() => import('./components/MuscleLoad3D').then((m) => ({ default: m.MuscleLoad3D })));
-const AthleteRankCard = lazy(() => import('./components/AthleteRankCard').then((m) => ({ default: m.AthleteRankCard })));
-import { RestTimerEdgeBar, Sparkline1RM, StreakHeatmap } from './components/AnalyticsWidgets';
+const RecipesTab = lazy(() => import('./features/recipes/RecipesTab').then((m) => ({ default: m.RecipesTab })));
+const KitchenTab = lazy(() => import('./features/kitchen/KitchenTab').then((m) => ({ default: m.KitchenTab })));
+const AnalyticsTab = lazy(() => import('./features/analytics/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab })));
+import { WorkoutTab } from './features/workout/WorkoutTab';
+const ProgramsSheet = lazy(() => import('./features/sheets/ProgramsSheet').then((m) => ({ default: m.ProgramsSheet })));
+const SettingsSheet = lazy(() => import('./features/sheets/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
+const CloudCoopSheet = lazy(() => import('./features/sheets/CloudCoopSheet').then((m) => ({ default: m.CloudCoopSheet })));
+import { RestTimerEdgeBar } from './components/AnalyticsWidgets';
 import { generateWorkoutSummaryBlob } from './utils/workoutSummaryCard';
 import { BottomSheet } from './components/BottomSheet';
+import { registerAppStageElement, setSheetStageOpen } from './utils/sheetStageBridge';
+import { IOSPopoverSelect } from './components/IOSPopoverSelect';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
+import { useThemeSync } from './hooks/useThemeSync';
+import { isEncryptedBackupEnvelope } from './utils/cryptoBackup';
+import {
+  buildCycleCsvInWorker,
+  computeAcwrInWorker,
+  decryptBackupInWorker,
+  encryptBackupInWorker,
+} from './services/backgroundWorker';
+import { computeGhostPacer } from './engine/ghostPacer';
+import { broadcastCrdtEvents, initCrdtEventSync } from './services/crdtSync';
+import { computeRealRestTelemetrySec } from './storage/eventLog';
+import {
+  closeLabModal,
+  hasCompletedOnboarding,
+  markOnboardingCompleted,
+  openOnboardingModal,
+  setAcwrReport,
+  telemetry80Store,
+  useAppUI80,
+} from './stores/appExternalStores';
+import { downloadTextFile, openPrintableCycleReport } from './utils/cycleReportExport';
+import {
+  refreshEntitlementFromServer,
+  setCloudSyncStatus,
+} from './stores/proStore';
+import { subscribeShakeGesture } from './services/motionSensors';
+import { appendActionEvent, popLatestUndoableEvent, MealLogPayload, SetToggledPayload } from './storage/eventLog';
+import { runViewTransition } from './utils/viewTransition';
+import { WorkoutNavigatorSheet } from './features/sheets/WorkoutNavigatorSheet';
+import { HistoryDateSheet } from './features/sheets/HistoryDateSheet';
+import { SystemDialogs } from './features/sheets/SystemDialogs';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
+import { FloatingTabDock } from './components/FloatingTabDock';
+import { SplashScreen } from './components/SplashScreen';
+const WorkoutSummaryModal = lazy(() => import('./components/WorkoutSummaryModal').then((m) => ({ default: m.WorkoutSummaryModal })));
 const FormCheckVision = lazy(() => import('./components/FormCheckVision').then((m) => ({ default: m.FormCheckVision })));
 const GymFocusModal = lazy(() => import('./components/GymFocusModal').then((m) => ({ default: m.GymFocusModal })));
 import type { HudTelemetryTarget } from './components/HudVideoRecorder';
 const HudVideoRecorder = lazy(() => import('./components/HudVideoRecorder').then((m) => ({ default: m.HudVideoRecorder })));
+const LabVaultModal = lazy(() => import('./components/LabVaultModal').then((m) => ({ default: m.LabVaultModal })));
+const OnboardingModal = lazy(() => import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
+const IronCoreProModal = lazy(() => import('./components/IronCoreProModal').then((m) => ({ default: m.IronCoreProModal })));
+const LegalDocsModal = lazy(() => import('./components/LegalDocsModal').then((m) => ({ default: m.LegalDocsModal })));
 import {
   BoltIcon,
   CameraIcon,
@@ -37,7 +83,6 @@ import {
   PlayIcon,
   PlusIcon,
   RotateCcwIcon,
-  SaladIcon,
   SaveIcon,
   SettingsIcon,
   ShareIcon,
@@ -65,26 +110,27 @@ import {
 } from './services/cloudSync';
 import { enableBackgroundPush } from './services/webPush';
 import { createVoiceCoach, isVoiceSupported, VoiceCoachController, VoiceCommand } from './services/voiceCoach';
-import { TAB_THEMES } from './components/LivingAuroraBackdrop';
+import { LiveAmbientStateSync } from './components/LiveAmbientStateSync';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
+import { BetaInstallBanner } from './components/BetaInstallBanner';
 import {
   DEFAULT_EXERCISES,
   DEFAULT_MEAL_TEMPLATES,
-  DEFAULT_PROGRAMS,
+  EMPTY_PROGRAM_PLACEHOLDER,
   FRIDGE_PRODUCTS,
   QUICK_PROGRAM_PRESETS,
-} from './data/programs';
+} from './data/defaults';
 import { NativeiOSBridge } from './engine/iosBridge';
 import { calculateDOTS, calculateE1RM, calculatePlatesPerSide, roundToStep } from './engine/math';
 import { parseUniversalProgram } from './engine/parser';
-import { extractTextFromPdfArrayBuffer } from './engine/pdfImport';
 import {
   createSafetySnapshot,
   CURRENT_SCHEMA_VERSION,
   hydrateFromIndexedDB,
   listSafetySnapshots,
   mergeBuiltInPrograms,
-  saveKV,
+  scheduleLocalStorageSave,
+  scheduleSaveKV,
   saveNutritionDay,
   saveWorkoutSession,
   SnapshotRecord,
@@ -92,6 +138,7 @@ import {
 import { computeMuscleLoad, MUSCLE_LABELS_RU } from './data/exerciseCatalog';
 import {
   normalizeRoomOrSyncCode,
+  safeJsonParse,
   sanitizeBackupPayload,
   sanitizePlainText,
   sanitizeUserProfile,
@@ -134,6 +181,10 @@ import {
   NutritionDayRecord,
   NutritionLog,
   ProgramPosition,
+  BodyMeasurementEntry,
+  MorningCheckIn,
+  SeasonPhase,
+  SetTag,
   ShoppingItem,
   TabId,
   TrainingProgram,
@@ -143,9 +194,21 @@ import {
 export default function App() {
   const isNativeApp = NativeiOSBridge.isNativeCapacitor();
   const [isHydrated, setIsHydrated] = useState(false);
+  const ui80 = useAppUI80();
   const [storageBanner, setStorageBanner] = useState<string>('');
+  const [undoBanner, setUndoBanner] = useState<string>('');
+  const undoTimerRef = useRef<number | null>(null);
 
-  const [programs, setPrograms] = useState<TrainingProgram[]>(DEFAULT_PROGRAMS);
+  const showUndoBanner = useCallback((label: string, ms = 4500) => {
+    setUndoBanner(label);
+    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoBanner('');
+      undoTimerRef.current = null;
+    }, ms);
+  }, []);
+
+  const [programs, setPrograms] = useState<TrainingProgram[]>([EMPTY_PROGRAM_PLACEHOLDER]);
   const [activeProgramId, setActiveProgramId] = useState<string>('path-100kg');
   const [programPositions, setProgramPositions] = useState<Record<string, ProgramPosition>>({
     'path-100kg': { week: 1, dayIdx: 0 },
@@ -169,7 +232,82 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<TabId>('workout');
+  const [tabDir, setTabDir] = useState<'none' | 'left' | 'right'>('none');
+  const [splashExiting, setSplashExiting] = useState<boolean>(false);
+  const [isSummaryOpen, setIsSummaryOpen] = useState<boolean>(false);
+  const summaryShownKeyRef = useRef<string>('');
   const [readinessShift, setReadinessShift] = useState<number>(0);
+  const [bodyMeasurements, setBodyMeasurements] = useState<BodyMeasurementEntry[]>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_body_measurements_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [mealPrepPlan, setMealPrepPlan] = useState<Record<string, string[]>>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_mealprep_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [seasonPhase, setSeasonPhase] = useState<SeasonPhase>(() => {
+    try {
+      const v = localStorage.getItem('ironcore_season_phase_v1');
+      return v === 'bulk' || v === 'cut' ? v : 'maintain';
+    } catch {
+      return 'maintain';
+    }
+  });
+  const [morningCheckIn, setMorningCheckIn] = useState<MorningCheckIn | null>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_morning_checkin_v1');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [setTags, setSetTags] = useState<Record<string, SetTag>>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_set_tags_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [equipmentNotes, setEquipmentNotes] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_equipment_notes_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [progressionStreaks, setProgressionStreaks] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem('ironcore_progression_streaks_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ironcore_body_measurements_v1', JSON.stringify(bodyMeasurements));
+      localStorage.setItem('ironcore_mealprep_v1', JSON.stringify(mealPrepPlan));
+      localStorage.setItem('ironcore_season_phase_v1', seasonPhase);
+      if (morningCheckIn) localStorage.setItem('ironcore_morning_checkin_v1', JSON.stringify(morningCheckIn));
+      localStorage.setItem('ironcore_set_tags_v1', JSON.stringify(setTags));
+      localStorage.setItem('ironcore_equipment_notes_v1', JSON.stringify(equipmentNotes));
+      localStorage.setItem('ironcore_progression_streaks_v1', JSON.stringify(progressionStreaks));
+    } catch {
+      // ignore quota errors
+    }
+  }, [bodyMeasurements, mealPrepPlan, seasonPhase, morningCheckIn, setTags, equipmentNotes, progressionStreaks]);
   const [recipeCategory, setRecipeCategory] = useState<string>('Все');
   const [checkedIngredients, setCheckedIngredients] = useState<Record<string, boolean>>({});
   const [selectedFridgeItems, setSelectedFridgeItems] = useState<string[]>(['творог', 'яйц', 'курин']);
@@ -193,10 +331,7 @@ export default function App() {
       onboarded: false,
     };
   });
-  const [isProfileSheetOpen, setIsProfileSheetOpen] = useState<boolean>(() => {
-    const saved = loadLocalJson<UserProfile | null>('ironcore_user_profile_v1', null);
-    return !saved || !saved.onboarded;
-  });
+  const [isProfileSheetOpen, setIsProfileSheetOpen] = useState<boolean>(false);
   const [syncCode, setSyncCode] = useState<string>(() => {
     const saved = loadLocalJson<UserProfile | null>('ironcore_user_profile_v1', null);
     return normalizeRoomOrSyncCode(saved?.syncCode, 8, 64) || generateUniqueSyncCode();
@@ -206,8 +341,6 @@ export default function App() {
   );
   const [cloudStatus, setCloudStatus] = useState('');
   const [cloudAccount, setCloudAccount] = useState<CloudAccountInfo | null>(null);
-  const [cloudLinkEmail, setCloudLinkEmail] = useState('');
-  const [cloudLinkLoading, setCloudLinkLoading] = useState(false);
   const [pendingAiMeal, setPendingAiMeal] = useState<MealTemplate | null>(null);
   const [livePeers, setLivePeers] = useState<LiveGymPeerState[]>([]);
   const [isInLiveRoom, setIsInLiveRoom] = useState(false);
@@ -217,9 +350,6 @@ export default function App() {
     leave: () => void;
   } | null>(null);
   const [aiFoodLoading, setAiFoodLoading] = useState(false);
-  const [pushStatus, setPushStatus] = useState('');
-  const foodPhotoInputRef = useRef<HTMLInputElement | null>(null);
-  const progPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [activePlateTarget, setActivePlateTarget] = useState<{
     weight: number;
     barbell: number;
@@ -230,13 +360,10 @@ export default function App() {
   const [isSettingsSheetOpen, setIsSettingsSheetOpen] = useState(false);
   const [isProgramsSheetOpen, setIsProgramsSheetOpen] = useState(false);
   const [programsSheetMode, setProgramsSheetMode] = useState<'list' | 'add'>('list');
-  const [sheetDragRatio, setSheetDragRatio] = useState(1);
   const [snapshots, setSnapshots] = useState<SnapshotRecord[]>([]);
   const [workoutSessions, setWorkoutSessions] = useState<WorkoutSessionRecord[]>([]);
   const [nutritionDays, setNutritionDays] = useState<NutritionDayRecord[]>([]);
   const [selectedHistoryDate, setSelectedHistoryDate] = useState<string | null>(null);
-  const [plannerExId, setPlannerExId] = useState<ExerciseId>('bench');
-  const [plannerGoalKg, setPlannerGoalKg] = useState<number>(100);
   const [isWorkoutSummaryOpen, setIsWorkoutSummaryOpen] = useState(false);
   const [isCookMode, setIsCookMode] = useState(false);
 
@@ -251,7 +378,6 @@ export default function App() {
   const [newProgBadge, setNewProgBadge] = useState('NEW');
   const [newProgRawText, setNewProgRawText] = useState('');
   const [pdfImportStatus, setPdfImportStatus] = useState('');
-  const pdfFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Timer metadata for session persistence (ticks live in isolated restTimerStore)
   const [timerEndTime, setTimerEndTime] = useState<number | null>(null);
@@ -301,12 +427,11 @@ export default function App() {
     loadLocalJson<VisualTheme>('ironcore_visual_theme_v1', 'graphite')
   );
   const [accentPreset, setAccentPreset] = useState<AccentPreset>(() =>
-    loadLocalJson<AccentPreset>('ironcore_accent_preset_v1', 'lime')
+    loadLocalJson<AccentPreset>('ironcore_accent_preset_v2', 'mono')
   );
 
   // Kitchen & Recipes Pro States
   const [kitchenSubTab, setKitchenSubTab] = useState<KitchenSubTab>('ration');
-  const [calcSubTab, setCalcSubTab] = useState<'strength' | 'analytics'>('strength');
   const [isWorkoutToolsOpen, setIsWorkoutToolsOpen] = useState(false);
   const [recipeSearch, setRecipeSearch] = useState('');
   const [recipeSort, setRecipeSort] = useState<RecipeSortMode>('default');
@@ -365,13 +490,7 @@ export default function App() {
     setTimeout(() => setStorageBanner((prev) => (prev === msg ? '' : prev)), ms);
   }, []);
 
-  // e1RM Quick Calc
-  const [calcExId, setCalcExId] = useState<ExerciseId>('bench');
-  const [calcWeight, setCalcWeight] = useState<number>(85);
-  const [calcReps, setCalcReps] = useState<number>(5);
 
-  const importJsonRef = useRef<HTMLInputElement | null>(null);
-  const currentTheme = TAB_THEMES[activeTab] || TAB_THEMES.workout;
 
   // Hydrate everything from IndexedDB
   useEffect(() => {
@@ -398,7 +517,6 @@ export default function App() {
         if (s.activeTab) setActiveTab(s.activeTab);
         if (s.iosSettings) setIosSettings((prev) => ({ ...prev, ...s.iosSettings }));
 
-        initOfflineCloudSync();
         if (s.timerEndTime) {
           const rem = Math.max(0, Math.round((s.timerEndTime - Date.now()) / 1000));
           if (rem > 0) {
@@ -413,9 +531,24 @@ export default function App() {
           setTimeout(() => setStorageBanner(''), 4000);
         }
 
-        const snaps = await listSafetySnapshots();
-        if (alive) setSnapshots(snaps);
+        // Release UI immediately without waiting on multi-MB backup snapshots or cloud queue
         setIsHydrated(true);
+        // Trigger 15-sec onboarding only for brand-new users with zero completed sets and no sessions
+        if (
+          !hasCompletedOnboarding() &&
+          Object.keys(data.completedSets || {}).length === 0 &&
+          (!data.workoutSessions || data.workoutSessions.length === 0)
+        ) {
+          window.setTimeout(() => {
+            if (alive) openOnboardingModal();
+          }, 900);
+        }
+        window.setTimeout(() => {
+          if (alive) {
+            initOfflineCloudSync();
+            void refreshEntitlementFromServer();
+          }
+        }, 1200);
       })
       .catch(() => {
         if (alive) setIsHydrated(true);
@@ -426,37 +559,28 @@ export default function App() {
     };
   }, []);
 
-  // Sync single unified accent across the entire app (default: Volt Lime)
-  useEffect(() => {
-    const preset = ACCENT_PRESETS.find((p) => p.id === accentPreset) || ACCENT_PRESETS[2];
-    document.documentElement.style.setProperty('--accent-rgb', preset.rgb);
-    document.documentElement.style.setProperty('--accent-hex', preset.hex);
-    document.documentElement.style.setProperty('--ic-accent', preset.hex);
-    document.documentElement.style.setProperty('--ic-accent-fg', preset.fg);
-    document.documentElement.style.setProperty('--ic-accent-soft', `rgba(${preset.rgb}, 0.14)`);
-    document.documentElement.style.setProperty('--ic-accent-border', `rgba(${preset.rgb}, 0.34)`);
-  }, [accentPreset]);
+  // Sync unified accent across Dark & Light Luma themes
+  useThemeSync(visualTheme, accentPreset);
 
+  // Load IndexedDB safety snapshots lazily only when Settings opens (avoids reading multi-MB backups on startup)
   useEffect(() => {
-    try {
-      const safeTheme: VisualTheme =
-        visualTheme === 'ios-dark' || visualTheme === 'titanium' || visualTheme === 'graphite'
-          ? visualTheme
-          : 'graphite';
-      localStorage.setItem('ironcore_visual_theme_v1', JSON.stringify(safeTheme));
-      document.documentElement.setAttribute('data-theme', safeTheme);
-      const bg = safeTheme === 'ios-dark' ? '#000000' : safeTheme === 'titanium' ? '#09090b' : '#0b0b0d';
-      document.body.style.backgroundColor = bg;
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', bg);
-    } catch {}
-  }, [visualTheme]);
+    if (!isSettingsSheetOpen) return;
+    let active = true;
+    void listSafetySnapshots().then((snaps) => {
+      if (active) setSnapshots(snaps);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSettingsSheetOpen]);
 
+  // Seamless backward-compat redirect if an old session saved activeTab === 'recipes'
   useEffect(() => {
-    try {
-      localStorage.setItem('ironcore_accent_preset_v1', JSON.stringify(accentPreset));
-    } catch {}
-  }, [accentPreset]);
+    if (activeTab === 'recipes') {
+      setActiveTab('fridge');
+      setKitchenSubTab('recipes');
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     try {
@@ -489,15 +613,11 @@ export default function App() {
   }, [supplementsDone]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('ironcore_day_overrides_v1', JSON.stringify(dayOverrides));
-    } catch {}
+    scheduleLocalStorageSave('ironcore_day_overrides_v1', dayOverrides, 280);
   }, [dayOverrides]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('ironcore_weight_memory_v1', JSON.stringify(weightMemory));
-    } catch {}
+    scheduleLocalStorageSave('ironcore_weight_memory_v1', weightMemory, 280);
   }, [weightMemory]);
 
   useEffect(() => {
@@ -507,43 +627,40 @@ export default function App() {
   }, [isFreestyleMode]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('ironcore_freestyle_items_v1', JSON.stringify(freestyleItems));
-    } catch {}
+    scheduleLocalStorageSave('ironcore_freestyle_items_v1', freestyleItems, 280);
   }, [freestyleItems]);
 
-  // Persist slices asynchronously to IndexedDB
+  // Persist slices asynchronously to IndexedDB with guaranteed pagehide/visibility flush
   useEffect(() => {
     if (!isHydrated) return;
-    void saveKV('programs', programs);
+    scheduleSaveKV('programs', programs, 320);
   }, [isHydrated, programs]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => void saveKV('exercises', exercises), 300);
-    return () => window.clearTimeout(t);
+    scheduleSaveKV('exercises', exercises, 260);
   }, [isHydrated, exercises]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => void saveKV('completedSets', completedSets), 250);
-    return () => window.clearTimeout(t);
+    scheduleSaveKV('completedSets', completedSets, 200);
   }, [isHydrated, completedSets]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    void saveKV('mealTemplates', mealTemplates);
+    scheduleSaveKV('mealTemplates', mealTemplates, 320);
   }, [isHydrated, mealTemplates]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    void saveKV('nutritionLog', nutritionLog);
+    scheduleSaveKV('nutritionLog', nutritionLog, 260);
   }, [isHydrated, nutritionLog]);
 
   useEffect(() => {
     if (!isHydrated) return;
-    const t = window.setTimeout(() => {
-      void saveKV('session', {
+    scheduleSaveKV(
+      'session',
+      {
         activeTab,
         activeProgramId,
         programPositions,
@@ -555,9 +672,9 @@ export default function App() {
         timerEndTime,
         timerTotal,
         iosSettings,
-      });
-    }, 300);
-    return () => window.clearTimeout(t);
+      },
+      260
+    );
   }, [
     isHydrated,
     activeTab,
@@ -576,12 +693,11 @@ export default function App() {
   const isAnySheetOpen = isProgramsSheetOpen || Boolean(activeRecipeSheet) || isSettingsSheetOpen || isCloudSheetOpen || isBarbellSheetOpen || isDaySelectorSheetOpen || Boolean(confirmDialog) || Boolean(promptDialog) || isProfileSheetOpen || isQuickAddMealOpen || isAddRecipeSheetOpen || isWorkoutSummaryOpen || Boolean(selectedHistoryDate);
 
   useEffect(() => {
-    if (isAnySheetOpen) setSheetDragRatio(0);
-    else setSheetDragRatio(1);
+    setSheetStageOpen(isAnySheetOpen);
   }, [isAnySheetOpen]);
 
   const activeProgram = useMemo(
-    () => programs.find((p) => p.id === activeProgramId) || programs[0],
+    () => programs.find((p) => p.id === activeProgramId) || programs[0] || EMPTY_PROGRAM_PLACEHOLDER,
     [programs, activeProgramId]
   );
 
@@ -590,19 +706,25 @@ export default function App() {
   const selectedDayIdx = currentPos.dayIdx;
 
   const setSelectedWeek = (weekNum: number) => {
-    setDayTransitionDir(weekNum >= selectedWeek ? 'next' : 'prev');
-    setProgramPositions((prev) => ({
-      ...prev,
-      [activeProgram.id]: { week: weekNum, dayIdx: 0 },
-    }));
+    const dir = weekNum >= selectedWeek ? 'next' : 'prev';
+    runViewTransition(() => {
+      setDayTransitionDir(dir);
+      setProgramPositions((prev) => ({
+        ...prev,
+        [activeProgram.id]: { week: weekNum, dayIdx: 0 },
+      }));
+    }, dir === 'next' ? 'tab-right' : 'tab-left');
   };
 
   const setSelectedDayIdx = (dayIdx: number) => {
-    setDayTransitionDir(dayIdx >= selectedDayIdx ? 'next' : 'prev');
-    setProgramPositions((prev) => ({
-      ...prev,
-      [activeProgram.id]: { ...(prev[activeProgram.id] || { week: 1 }), dayIdx },
-    }));
+    const dir = dayIdx >= selectedDayIdx ? 'next' : 'prev';
+    runViewTransition(() => {
+      setDayTransitionDir(dir);
+      setProgramPositions((prev) => ({
+        ...prev,
+        [activeProgram.id]: { ...(prev[activeProgram.id] || { week: 1 }), dayIdx },
+      }));
+    }, dir === 'next' ? 'tab-right' : 'tab-left');
   };
 
   const handleSwitchProgram = (progId: string) => {
@@ -633,6 +755,7 @@ export default function App() {
     setPdfImportStatus('Читаем PDF...');
     try {
       const buf = await file.arrayBuffer();
+      const { extractTextFromPdfArrayBuffer } = await import('./engine/pdfImport');
       const txt = await extractTextFromPdfArrayBuffer(buf);
       if (!txt.trim()) {
         setPdfImportStatus('В PDF нет текстового слоя (возможно, скан-картинка). Вставь текст ниже.');
@@ -674,6 +797,13 @@ export default function App() {
       visualTheme,
       accentPreset,
       coopRoomCode,
+      bodyMeasurements,
+      mealPrepPlan,
+      seasonPhase,
+      morningCheckIn,
+      setTags,
+      equipmentNotes,
+      progressionStreaks,
     }),
     [
       programs,
@@ -1046,7 +1176,7 @@ export default function App() {
     } else if (score < 78) {
       verdict = peakEntry && peakEntry[1] >= 80
         ? `${MUSCLE_LABELS_RU[peakEntry[0]] || peakEntry[0]} загружены на ${peakEntry[1]}% · держи плановый вес`
-        : 'Оптимальный тонус · работай чётко по плану';
+        : 'Хорошее восстановление · можно работать по плану';
     }
 
     return { score, verdict };
@@ -1055,16 +1185,18 @@ export default function App() {
   const dayTonnage = useMemo(() => {
     let sum = 0;
     for (const s of flatDaySets) {
-      if (s.done && s.weightKg) sum += s.weightKg * s.reps;
+      if (s.done && s.weightKg && setTags[s.setKey] !== 'warmup') {
+        sum += s.weightKg * s.reps;
+      }
     }
     return Math.round(sum);
-  }, [flatDaySets]);
+  }, [flatDaySets, setTags]);
 
   // Post-workout AI Debrief (peak muscle, volume delta, estimated recovery hours)
   const workoutDebrief = useMemo(() => {
     const entries = Object.entries(todayMuscleLoad) as [MuscleGroupId, number][];
     const peak = entries.sort((a, b) => (b[1] || 0) - (a[1] || 0))[0];
-    const peakName = peak ? MUSCLE_LABELS_RU[peak[0]] || peak[0] : 'Общий тонус';
+    const peakName = peak ? MUSCLE_LABELS_RU[peak[0]] || peak[0] : 'Общая нагрузка';
     const recoveryHours = dayTonnage >= 6500 ? '48–72 ч' : dayTonnage >= 3000 ? '36–48 ч' : '24–36 ч';
     return { peakName, peakPct: peak ? peak[1] : 0, recoveryHours };
   }, [todayMuscleLoad, dayTonnage]);
@@ -1114,6 +1246,28 @@ export default function App() {
     restTimerStore.stop();
   }, []);
 
+  // Physical Shake-to-Start/Stop Rest Timer on iPhone accelerometer
+  useEffect(() => {
+    if (!iosSettings.shakeTimerEnabled) return;
+    return subscribeShakeGesture(() => {
+      const st = restTimerStore.getSnapshot();
+      NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+      if (st.timerRunning) {
+        stopTimer();
+        showToast('Таймер отдыха сброшен (Shake)', 2200);
+      } else {
+        startTimer(180);
+        showToast('Отдых 3:00 запущен (Shake)', 2200);
+      }
+    });
+  }, [
+    iosSettings.shakeTimerEnabled,
+    iosSettings.hapticsEnabled,
+    startTimer,
+    stopTimer,
+    showToast,
+  ]);
+
   useEffect(() => {
     if (nextPendingSet && nextPendingSet.weightKg) {
       setActivePlateTarget({
@@ -1137,17 +1291,48 @@ export default function App() {
     setActivePlateTarget(null);
   }, [nextPendingSet, computedDayItems]);
 
-  const triggerSetShockwave = (key: string, willCompleteAll: boolean) => {
+  const triggerSetShockwave = (key: string, willCompleteAll: boolean, weightKg?: number | null) => {
     setRecentBurstSetKey(key);
     setTimeout(() => setRecentBurstSetKey((prev) => (prev === key ? null : prev)), 600);
     if (willCompleteAll) {
-      NativeiOSBridge.playPrPulse(iosSettings.soundEffectsEnabled);
       spawnCelebrationBurst();
       setTimeout(() => setIsWorkoutSummaryOpen(true), 650);
-    } else {
-      NativeiOSBridge.playSetSnap(iosSettings.soundEffectsEnabled);
     }
   };
+
+  const handleUndoLastAction = useCallback(() => {
+    const ev = popLatestUndoableEvent();
+    if (!ev) {
+      setUndoBanner('');
+      return;
+    }
+    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+    setUndoBanner('');
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+
+    if (ev.type === 'SET_TOGGLED') {
+      const p = ev.payload as SetToggledPayload;
+      setCompletedSets((prev) => {
+        const next = { ...prev };
+        for (const k of p.keys) {
+          next[k] = Boolean(p.prevStates[k]);
+        }
+        return next;
+      });
+      if (p.nextDone) stopTimer();
+      showToast('Подход отменён', 2000);
+    } else if (ev.type === 'MEAL_ADDED') {
+      const p = ev.payload as MealLogPayload;
+      setNutritionLog((prev) => ({
+        ...prev,
+        entries: prev.entries.filter((e) => e.uid !== p.uid),
+      }));
+      showToast(`Удалено: ${p.name}`, 2000);
+    }
+  }, [iosSettings.hapticsEnabled, stopTimer, showToast]);
 
   const getSupersetPartnerSetKey = useCallback(
     (setKey: string): string | null => {
@@ -1166,8 +1351,7 @@ export default function App() {
 
       const currentIsSuperset =
         isSupersetText(currentItem.name) ||
-        isSupersetText(currentItem.note) ||
-        currentItem.computedBlocks.length > 1;
+        isSupersetText(currentItem.note);
 
       if (!currentIsSuperset) return null;
 
@@ -1210,8 +1394,24 @@ export default function App() {
     const newlyCompletedCount = keysToMark.filter((k) => !completedSets[k]).length;
     const willCompleteAll = completedSetsCount + newlyCompletedCount >= flatDaySets.length;
 
+    const prevStates: Record<string, boolean> = {};
+    for (const k of keysToMark) prevStates[k] = Boolean(completedSets[k]);
+    const ev = appendActionEvent<SetToggledPayload>(
+      'SET_TOGGLED',
+      targetSet.weightKg ? `${targetSet.exerciseName} · ${targetSet.weightKg} кг` : targetSet.exerciseName,
+      {
+        keys: keysToMark,
+        nextDone: true,
+        prevStates,
+        weightKg: targetSet.weightKg,
+        exerciseName: targetSet.exerciseName,
+      }
+    );
+    broadcastCrdtEvents([ev]);
+    showUndoBanner(targetSet.weightKg ? `Засчитано · ${targetSet.weightKg} кг` : 'Подход засчитан');
+
     NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
-    triggerSetShockwave(targetSet.setKey, willCompleteAll);
+    triggerSetShockwave(targetSet.setKey, willCompleteAll, targetSet.weightKg);
 
     setCompletedSets((prev) => {
       const next = { ...prev };
@@ -1236,7 +1436,37 @@ export default function App() {
 
   const handleCompleteSetWithOutcome = (outcome: 'easy' | 'solid' | 'hard') => {
     if (!nextPendingSet) return;
+    const exName = nextPendingSet.exerciseName;
+    setProgressionStreaks((prev) => {
+      const cur = prev[exName] || 0;
+      const nextVal = outcome === 'easy' ? cur + 1 : outcome === 'hard' ? -1 : 0;
+      return { ...prev, [exName]: nextVal };
+    });
     applySetCompletion(nextPendingSet, outcome);
+  };
+
+  const handleCycleSetTag = (setKey: string) => {
+    const order: SetTag[] = ['working', 'warmup', 'drop', 'failure'];
+    setSetTags((prev) => {
+      const cur = prev[setKey] || 'working';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      return { ...prev, [setKey]: next };
+    });
+  };
+
+  const handleApplyAutoProgression = (exName: string, exId: ExerciseId | null) => {
+    if (exId) {
+      const ex = exercises.find((e) => e.id === exId);
+      if (ex) {
+        handleUpdate1RM(exId, ex.oneRepMax + 2.5);
+        showToast(`${ex.name}: 1ПМ +2.5 кг`, 2500);
+      }
+    } else {
+      const curMem = weightMemory[exName] || 0;
+      setWeightMemory((prev) => ({ ...prev, [exName]: curMem + 2.5 }));
+      showToast(`${exName}: рабочий вес +2.5 кг`, 2500);
+    }
+    setProgressionStreaks((prev) => ({ ...prev, [exName]: 0 }));
   };
 
   const toggleSet = (setKey: string, isBase: boolean, effectivePct = 0) => {
@@ -1244,6 +1474,22 @@ export default function App() {
     const nextVal = !completedSets[setKey];
     const partnerKey = getSupersetPartnerSetKey(setKey);
     const keysToToggle = partnerKey ? [setKey, partnerKey] : [setKey];
+    const matchedSet = flatDaySets.find((s) => s.setKey === setKey);
+    const prevStates: Record<string, boolean> = {};
+    for (const k of keysToToggle) prevStates[k] = Boolean(completedSets[k]);
+
+    const ev = appendActionEvent<SetToggledPayload>(
+      'SET_TOGGLED',
+      matchedSet?.weightKg ? `${matchedSet.exerciseName} · ${matchedSet.weightKg} кг` : 'Подход',
+      {
+        keys: keysToToggle,
+        nextDone: nextVal,
+        prevStates,
+        weightKg: matchedSet?.weightKg ?? null,
+        exerciseName: matchedSet?.exerciseName,
+      }
+    );
+    broadcastCrdtEvents([ev]);
 
     setCompletedSets((prev) => {
       const next = { ...prev };
@@ -1254,7 +1500,8 @@ export default function App() {
     if (nextVal) {
       const newlyCompletedCount = keysToToggle.filter((k) => !completedSets[k]).length;
       const willCompleteAll = completedSetsCount + newlyCompletedCount >= flatDaySets.length;
-      triggerSetShockwave(setKey, willCompleteAll);
+      triggerSetShockwave(setKey, willCompleteAll, matchedSet?.weightKg);
+      showUndoBanner(matchedSet?.weightKg ? `Подход · ${matchedSet.weightKg} кг` : 'Подход засчитан');
       if (isBase) startTimer(effectivePct >= 88 ? 300 : 180);
       else startTimer(60);
     }
@@ -1655,6 +1902,33 @@ export default function App() {
     );
   };
 
+  // IRON CORE 8.0: CRDT cross-tab sync + background Worker ACWR fatigue model
+  useEffect(() => initCrdtEventSync(), []);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    let alive = true;
+    void computeAcwrInWorker(workoutSessions, dayTonnage).then((report) => {
+      if (alive) setAcwrReport(report);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isHydrated, workoutSessions, dayTonnage]);
+
+  const ghostPacer = useMemo(
+    () =>
+      computeGhostPacer(
+        workoutSessions,
+        activeProgram.id,
+        dayObj.title,
+        dayTonnage,
+        completedSetsCount,
+        flatDaySets.length
+      ),
+    [workoutSessions, activeProgram.id, dayObj.title, dayTonnage, completedSetsCount, flatDaySets.length]
+  );
+
   const prevSessionTonnage = useMemo(() => {
     const today = getTodayDateKey();
     const prev = workoutSessions.find((s) => s.date !== today && s.tonnageKg > 0);
@@ -1693,6 +1967,7 @@ export default function App() {
   };
 
   const filteredRecipes = useMemo(() => {
+    if (activeTab !== 'fridge' && activeTab !== 'recipes') return [];
     let list = [...mealTemplates];
     if (recipeCategory === 'Избранное') {
       list = list.filter((m) => favoriteRecipes.includes(m.id));
@@ -1724,7 +1999,7 @@ export default function App() {
       });
     }
     return list;
-  }, [mealTemplates, recipeCategory, favoriteRecipes, recipeSearch, recipeSort]);
+  }, [activeTab, mealTemplates, recipeCategory, favoriteRecipes, recipeSearch, recipeSort]);
 
   const handleAddQuickMeal = (preset?: { name: string; kcal: number; p: number; f: number; c: number; slot: MealSlot }) => {
     const name = preset ? preset.name : quickMealName.trim();
@@ -1750,6 +2025,12 @@ export default function App() {
       steps: '',
       uid: Date.now() + Math.random(),
     };
+    appendActionEvent<MealLogPayload>('MEAL_ADDED', `${name} · ${kcal} ккал`, {
+      uid: entry.uid as number,
+      name,
+      kcal,
+    });
+    showUndoBanner(`+${name} (${kcal} ккал)`);
     setNutritionLog((prev) => ({ ...prev, entries: [...prev.entries, entry] }));
     if (!preset) {
       setQuickMealName('');
@@ -1789,7 +2070,7 @@ export default function App() {
   };
 
   const fridgeMatchedRecipes = useMemo(() => {
-    if (selectedFridgeItems.length === 0) return [];
+    if ((activeTab !== 'fridge' && activeTab !== 'recipes') || selectedFridgeItems.length === 0) return [];
     const activeKeywords = FRIDGE_PRODUCTS.filter((p) => selectedFridgeItems.includes(p.id)).flatMap((p) => p.keywords);
     return mealTemplates
       .map((meal) => {
@@ -1802,7 +2083,7 @@ export default function App() {
       })
       .filter((m) => m.hits > 0)
       .sort((a, b) => b.hits - a.hits || b.p - a.p);
-  }, [mealTemplates, selectedFridgeItems]);
+  }, [activeTab, mealTemplates, selectedFridgeItems]);
 
   const toggleFridgeItem = (id: string) => {
     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
@@ -1880,7 +2161,12 @@ export default function App() {
     );
   }, [nutritionLog.entries]);
 
-  const targetKcal = nutritionLog.dayType === 'workout' ? 3000 : 2500;
+  const tonnageBonusKcal =
+    nutritionLog.dayType === 'workout' && dayTonnage > 0
+      ? Math.min(450, Math.round(dayTonnage / 25 / 10) * 10)
+      : 0;
+  const seasonDeltaKcal = seasonPhase === 'bulk' ? 250 : seasonPhase === 'cut' ? -350 : 0;
+  const targetKcal = Math.max(1500, (nutritionLog.dayType === 'workout' ? 3000 : 2500) + seasonDeltaKcal + tonnageBonusKcal);
 
   // Auto-persist daily workout session with muscle workload breakdown (IndexedDB v3 + optional Cloud)
   useEffect(() => {
@@ -1919,7 +2205,10 @@ export default function App() {
         return [sessionRecord, ...filtered].sort((a, b) => b.date.localeCompare(a.date));
       });
       if (isCloudConfigured()) {
-        void syncWorkoutSessionReliable(sessionRecord);
+        setCloudSyncStatus('syncing');
+        void syncWorkoutSessionReliable(sessionRecord)
+          .then(() => setCloudSyncStatus(navigator.onLine ? 'saved' : 'offline'))
+          .catch(() => setCloudSyncStatus('error'));
       }
     }, 1200);
     return () => window.clearTimeout(timer);
@@ -1961,7 +2250,10 @@ export default function App() {
         return [dayRecord, ...filtered].sort((a, b) => b.date.localeCompare(a.date));
       });
       if (isCloudConfigured()) {
-        void syncNutritionDayReliable(dayRecord);
+        setCloudSyncStatus('syncing');
+        void syncNutritionDayReliable(dayRecord)
+          .then(() => setCloudSyncStatus(navigator.onLine ? 'saved' : 'offline'))
+          .catch(() => setCloudSyncStatus('error'));
       }
     }, 1200);
     return () => window.clearTimeout(timer);
@@ -1987,7 +2279,7 @@ export default function App() {
   const handleFoodPhotoUpload = async (file?: File) => {
     if (!file) return;
     setAiFoodLoading(true);
-    setStorageBanner('AI анализирует фото блюда...');
+    setStorageBanner('Определяем КБЖУ по фото...');
     const res = await analyzeFoodPhotoAI(file);
     setAiFoodLoading(false);
     if (res.error || !res.meal) {
@@ -2002,10 +2294,10 @@ export default function App() {
 
   const handleProgramPhotoUpload = async (file?: File) => {
     if (!file) return;
-    setPdfImportStatus('AI распознаёт программу с фото...');
+    setPdfImportStatus('Читаем программу с фото...');
     const res = await analyzeProgramPhotoAI(file);
     if (res.error || !res.text) {
-      setPdfImportStatus(res.error || 'Ошибка AI-распознавания');
+      setPdfImportStatus(res.error || 'Не удалось распознать фото');
       return;
     }
     setNewProgRawText(res.text);
@@ -2022,7 +2314,7 @@ export default function App() {
       setCloudStatus('Отключено от Live-комнаты.');
       return;
     }
-    const roomCode = normalizeRoomOrSyncCode(coopRoomCode, 3, 32) || 'gym-bros';
+    const roomCode = normalizeRoomOrSyncCode(coopRoomCode, 6, 32) || 'gym-01-live';
     const room = joinLiveGymRoom(
       roomCode,
       {
@@ -2038,7 +2330,6 @@ export default function App() {
       (peers) => setLivePeers(peers),
       (reaction: LiveGymReaction) => {
         NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
-        NativeiOSBridge.playPrPulse(iosSettings.soundEffectsEnabled);
         showToast(`${reaction.emoji} ${reaction.from}: ${reaction.label || 'Мощно!'}`, 4000);
       }
     );
@@ -2083,6 +2374,19 @@ export default function App() {
     flatDaySets.length,
     dayTonnage,
   ]);
+
+  const prevAllSetsDoneRef = useRef<boolean>(false);
+  useEffect(() => {
+    const allDone = flatDaySets.length > 0 && completedSetsCount === flatDaySets.length;
+    const dayKey = `${currentDayStorageKey}-${flatDaySets.length}`;
+    if (isHydrated && allDone && !prevAllSetsDoneRef.current && summaryShownKeyRef.current !== dayKey) {
+      summaryShownKeyRef.current = dayKey;
+      const t = window.setTimeout(() => setIsSummaryOpen(true), 650);
+      prevAllSetsDoneRef.current = allDone;
+      return () => window.clearTimeout(t);
+    }
+    prevAllSetsDoneRef.current = allDone;
+  }, [isHydrated, completedSetsCount, flatDaySets.length, currentDayStorageKey]);
 
   const handleShareWorkout = async () => {
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
@@ -2147,10 +2451,72 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
+  const handleOpenCycleReport = useCallback(() => {
+    const tel = computeRealRestTelemetrySec();
+    openPrintableCycleReport({
+      athleteName: userProfile.name,
+      bodyweightKg: nutritionLog.bodyweight,
+      sbdTotal,
+      dotsScore,
+      exercises,
+      workoutSessions,
+      nutritionDays,
+      acwr: telemetry80Store.getSnapshot().acwr,
+      avgRestSec: tel.avgRestSec,
+    });
+  }, [userProfile.name, nutritionLog.bodyweight, sbdTotal, dotsScore, exercises, workoutSessions, nutritionDays]);
+
+  const handleExportCycleCsv = useCallback(() => {
+    void buildCycleCsvInWorker(workoutSessions, nutritionDays).then((csv) => {
+      downloadTextFile(
+        csv,
+        `ironcore_cycle_${new Date().toISOString().slice(0, 10)}.csv`,
+        'text/csv;charset=utf-8'
+      );
+      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+      showToast('CSV-архив цикла скачан ✓', 2500);
+    });
+  }, [workoutSessions, nutritionDays, iosSettings.hapticsEnabled, showToast]);
+
+  const handleExportEncryptedBackup = () => {
+    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+    setPromptDialog({
+      title: 'Зашифрованный бэкап (AES-256)',
+      placeholder: 'Придумай пароль (минимум 8 символов)',
+      value: '',
+      confirmLabel: 'Зашифровать',
+      onSubmit: (passphrase: string) => {
+        const secret = passphrase.trim();
+        if (secret.length < 8) {
+          showToast('Пароль должен быть не короче 8 символов', 3500);
+          return;
+        }
+        setPromptDialog(null);
+        void (async () => {
+          try {
+            const payload = buildCurrentPayload();
+            const envelope = await encryptBackupInWorker(payload, secret);
+            const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ironcore_encrypted_backup_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+            showToast('Зашифрованный бэкап (AES-256-GCM) сохранён ✓', 3500);
+          } catch {
+            showToast('Ошибка шифрования бэкапа', 3500);
+          }
+        })();
+      },
+    });
+  };
+
   const applyBackupPayload = async (rawIncoming: Partial<FullBackupPayload>, reason: string) => {
     const data = sanitizeBackupPayload(rawIncoming, syncCode);
     await createSafetySnapshot(reason, buildCurrentPayload());
-    if (data.programs) setPrograms(mergeBuiltInPrograms(data.programs));
+    if (data.programs) setPrograms(await mergeBuiltInPrograms(data.programs));
     if (data.activeProgramId) setActiveProgramId(data.activeProgramId);
     if (data.programPositions) setProgramPositions(data.programPositions);
     if (data.exercises) setExercises(data.exercises);
@@ -2179,7 +2545,7 @@ export default function App() {
     if (data.supplementsDone && typeof data.supplementsDone === 'object') {
       setSupplementsDone(data.supplementsDone);
     }
-    if (data.visualTheme === 'graphite' || data.visualTheme === 'ios-dark' || data.visualTheme === 'titanium') {
+    if (data.visualTheme === 'graphite' || data.visualTheme === 'luma-light' || data.visualTheme === 'ios-dark' || data.visualTheme === 'titanium') {
       setVisualTheme(data.visualTheme);
     }
     if (
@@ -2192,6 +2558,15 @@ export default function App() {
       setAccentPreset(data.accentPreset);
     }
     if (typeof data.coopRoomCode === 'string') setCoopRoomCode(data.coopRoomCode);
+    if (Array.isArray(data.bodyMeasurements)) setBodyMeasurements(data.bodyMeasurements);
+    if (data.mealPrepPlan && typeof data.mealPrepPlan === 'object') setMealPrepPlan(data.mealPrepPlan);
+    if (data.seasonPhase === 'bulk' || data.seasonPhase === 'maintain' || data.seasonPhase === 'cut') {
+      setSeasonPhase(data.seasonPhase);
+    }
+    if (data.morningCheckIn) setMorningCheckIn(data.morningCheckIn);
+    if (data.setTags && typeof data.setTags === 'object') setSetTags(data.setTags);
+    if (data.equipmentNotes && typeof data.equipmentNotes === 'object') setEquipmentNotes(data.equipmentNotes);
+    if (data.progressionStreaks && typeof data.progressionStreaks === 'object') setProgressionStreaks(data.progressionStreaks);
     setSnapshots(await listSafetySnapshots());
   };
 
@@ -2203,9 +2578,43 @@ export default function App() {
     }
     try {
       const text = await file.text();
-      const raw = JSON.parse(text) as unknown;
+      const raw = safeJsonParse<unknown>(text, 2 * 1024 * 1024);
+      const safeFileName = sanitizePlainText(file.name, 40);
+
+      if (isEncryptedBackupEnvelope(raw)) {
+        setPromptDialog({
+          title: 'Расшифровка бэкапа',
+          placeholder: 'Введи пароль от файла бэкапа',
+          value: '',
+          confirmLabel: 'Расшифровать',
+          onSubmit: (passphrase: string) => {
+            const secret = passphrase.trim();
+            if (secret.length < 6) {
+              showToast('Введи корректный пароль', 3000);
+              return;
+            }
+            setPromptDialog(null);
+            void (async () => {
+              try {
+                const decrypted = await decryptBackupInWorker(raw, secret);
+                const sanitized = sanitizeBackupPayload(decrypted, syncCode);
+                await applyBackupPayload(sanitized, `Перед импортом ${safeFileName}`);
+                NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
+                showToast('Зашифрованный бэкап расшифрован и восстановлен ✓', 4000);
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? err.message : 'Неверный пароль или повреждённый файл',
+                  4000
+                );
+              }
+            })();
+          },
+        });
+        return;
+      }
+
       const sanitized = sanitizeBackupPayload(raw, syncCode);
-      await applyBackupPayload(sanitized, `Перед импортом ${sanitizePlainText(file.name, 40)}`);
+      await applyBackupPayload(sanitized, `Перед импортом ${safeFileName}`);
       NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
       showToast('Бэкап и все программы восстановлены ✓', 4000);
     } catch {
@@ -2213,18 +2622,12 @@ export default function App() {
     }
   };
 
-  const stageScale = isAnySheetOpen ? 0.952 + 0.048 * sheetDragRatio : 1;
-  const stageTranslateY = isAnySheetOpen ? 8 * (1 - sheetDragRatio) : 0;
-  const stageBrightness = isAnySheetOpen ? 0.65 + 0.35 * sheetDragRatio : 1;
-  const stageRadius = isAnySheetOpen ? Math.round(28 * (1 - sheetDragRatio)) : 0;
 
   const tabsList: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'workout', label: 'Тренировка', icon: <DumbbellIcon className="w-[18px] h-[18px]" /> },
-    { id: 'recipes', label: 'Рецепты', icon: <SaladIcon className="w-[18px] h-[18px]" /> },
     { id: 'fridge', label: 'Кухня', icon: <FridgeIcon className="w-[18px] h-[18px]" /> },
     { id: 'calc', label: '1ПМ', icon: <BoltIcon className="w-[18px] h-[18px]" /> },
   ];
-  const activeTabIdx = Math.max(0, tabsList.findIndex((t) => t.id === activeTab));
 
   const readinessOptions = [
     { label: '-5%', val: -5 },
@@ -2235,7 +2638,8 @@ export default function App() {
   const activeReadinessIdx = Math.max(0, readinessOptions.findIndex((o) => o.val === readinessShift));
 
   return (
-    <div className="ic-app-shell min-h-screen relative transition-colors duration-300">
+    <div className="ic-app-shell min-h-[100dvh] relative transition-colors duration-300">
+      <LiveAmbientStateSync />
 
 
       {/* ================= PWA SMART UPDATE PROMPT ================= */}
@@ -2261,6 +2665,7 @@ export default function App() {
               readinessShift={readinessShift}
               hapticsEnabled={iosSettings.hapticsEnabled}
               soundEnabled={iosSettings.soundEffectsEnabled}
+              onOpenSummary={() => setIsSummaryOpen(true)}
             />
           </Suspense>
         </ErrorBoundary>
@@ -2302,6 +2707,91 @@ export default function App() {
         </ErrorBoundary>
       )}
 
+      {/* ================= CINEMATIC POST-WORKOUT SUMMARY MODAL ================= */}
+      {isSummaryOpen && (
+        <ErrorBoundary moduleName="Итоги тренировки" compact>
+          <Suspense fallback={null}>
+            <WorkoutSummaryModal
+              isOpen={isSummaryOpen}
+              onClose={() => setIsSummaryOpen(false)}
+              programTitle={isFreestyleMode ? 'Свободная тренировка' : activeProgram.title}
+              dayTitle={isFreestyleMode ? 'Свободная сессия' : `Нед. ${weekObj.week} · ${dayObj.title}`}
+              dayTonnage={dayTonnage}
+              tonnageDelta={tonnageDelta}
+              completedSetsCount={completedSetsCount}
+              totalSetsCount={flatDaySets.length}
+              recoveryScore={recoveryIndex.score}
+              todayMuscleLoad={todayMuscleLoad}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              onShareWorkout={() => {
+                void handleShareWorkout();
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ================= IRON CORE 8.0: PRIVATE OPFS LAB (VIDEO A/B + PHOTO TIMELINE) ================= */}
+      {ui80.isLabOpen && (
+        <ErrorBoundary moduleName="Лаборатория">
+          <Suspense fallback={null}>
+            <LabVaultModal
+              isOpen={ui80.isLabOpen}
+              initialTab={ui80.labInitialTab}
+              onClose={closeLabModal}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              showToast={showToast}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {/* ================= IRON CORE 8.0: 15-SECOND ENGINEERING ONBOARDING ================= */}
+      {ui80.isOnboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingModal
+            isOpen={ui80.isOnboardingOpen}
+            programs={programs}
+            initialName={userProfile.name}
+            initialBodyweight={nutritionLog.bodyweight}
+            initialBench={exercises.find((e) => e.id === 'bench')?.oneRepMax || 100}
+            initialSquat={exercises.find((e) => e.id === 'squat')?.oneRepMax || 130}
+            initialDeadlift={exercises.find((e) => e.id === 'deadlift')?.oneRepMax || 150}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+            onSkip={() => {
+              setUserProfile((p) => ({ ...p, onboarded: true }));
+              markOnboardingCompleted();
+            }}
+            onComplete={(res) => {
+              setUserProfile((p) => ({ ...p, name: res.name, gender: res.gender, onboarded: true }));
+              setNutritionLog((n) => ({ ...n, bodyweight: res.bodyweightKg }));
+              setSeasonPhase(res.seasonPhase);
+              handleUpdate1RM('bench', res.bench1RM);
+              handleUpdate1RM('squat', res.squat1RM);
+              handleUpdate1RM('deadlift', res.deadlift1RM);
+              if (res.recommendedProgramId) setActiveProgramId(res.recommendedProgramId);
+              markOnboardingCompleted();
+              showToast('Калибровка IRON CORE 8.0 применена ✓', 3000);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* ================= IRON CORE 8.1: SOFT PAYWALL & LEGAL DOCS ================= */}
+      <Suspense fallback={null}>
+        <IronCoreProModal hapticsEnabled={iosSettings.hapticsEnabled} showToast={showToast} />
+        <LegalDocsModal hapticsEnabled={iosSettings.hapticsEnabled} />
+      </Suspense>
+
+      {/* ================= HARDWARE MINIMALIST SPLASH SCREEN ================= */}
+      <SplashScreen
+        isReady={isHydrated}
+        hapticsEnabled={iosSettings.hapticsEnabled}
+        soundEnabled={iosSettings.soundEffectsEnabled}
+        calibrationKg={sbdTotal}
+        onExitStart={() => setSplashExiting(true)}
+      />
+
       {/* ================= DYNAMIC ISLAND BAR ================= */}
       <DynamicIslandBar
         expanded={islandExpanded}
@@ -2321,85 +2811,60 @@ export default function App() {
         isNativeApp={isNativeApp}
         shortcutsEnabled={iosSettings.shortcutsIslandEnabled}
         hapticsEnabled={iosSettings.hapticsEnabled}
+        toastMessage={storageBanner}
+        undoLabel={undoBanner}
+        onUndo={handleUndoLastAction}
+        ghostBadge={ghostPacer.compactBadge}
       />
 
       {/* ================= MAIN APP STAGE ================= */}
       <div
-        style={{
-          transform: `scale(${stageScale}) translateY(${stageTranslateY}px)`,
-          filter: `brightness(${stageBrightness})`,
-          borderRadius: `${stageRadius}px`,
-          transition:
-            sheetDragRatio === 0 || sheetDragRatio === 1
-              ? 'transform 0.38s var(--spring-ios), filter 0.38s var(--spring-ios), border-radius 0.38s var(--spring-ios)'
-              : 'none',
-        }}
-        className="app-stage max-w-3xl mx-auto px-4 pt-[calc(4.4rem+env(safe-area-inset-top))] sm:pt-20 pb-48"
+        ref={registerAppStageElement}
+        className={`app-stage max-w-xl mx-auto px-4 pt-[calc(4.6rem+env(safe-area-inset-top))] sm:pt-[4.75rem] pb-32 ${splashExiting ? 'ic-stage-reveal' : ''}`}
       >
-        {storageBanner && (
-          <div className="mb-3 px-3 py-1.5 rounded-xl slate-pill text-[11px] font-mono text-emerald-300 text-center animate-cascade">
-            {storageBanner}
-          </div>
-        )}
 
-        {/* ================= HEADER (ULTRA-CLEAN iOS ERGONOMICS) ================= */}
-        <header
-          className="animate-cascade space-y-2.5 pb-3"
-          style={{ animationDelay: '0ms' }}
-        >
-          {/* Row 1: Brand + Cloud & Settings (SVG Icons) */}
+
+        {/* ================= BETA iOS INSTALL GUIDE (SAFARI / TELEGRAM WEBVIEW) ================= */}
+        <BetaInstallBanner hapticsEnabled={iosSettings.hapticsEnabled} />
+
+        {/* ================= LUMA-STYLE CLEAN TOP BAR ================= */}
+        <header className="animate-cascade pb-2" style={{ animationDelay: '0ms' }}>
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl slate-card flex items-center justify-center shrink-0">
-                <span className={`font-mono font-extrabold text-[10px] tracking-tight ${currentTheme.accentText}`}>
-                  {isFreestyleMode ? 'FREE' : activeProgram.badge}
-                </span>
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-sm font-extrabold tracking-tight text-slate-50 whitespace-nowrap">
-                    IRON CORE
-                  </h1>
-                  {!isFreestyleMode && activeTab === 'workout' && readinessShift !== 0 && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-sky-400/15 border border-sky-400/30 font-mono text-[10px] font-bold text-sky-300">
-                      {readinessShift > 0 ? `+${readinessShift}%` : `${readinessShift}%`}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-slate-400 truncate">
-                  {activeTab === 'workout'
-                    ? isFreestyleMode
-                      ? 'Свободный режим'
-                      : `${activeProgram.title} · Нед ${weekObj.week}/${activeProgram.weeks.length}`
-                    : activeTab === 'recipes'
-                    ? 'Рецепты и КБЖУ'
-                    : activeTab === 'fridge'
-                    ? 'Холодильник, рацион и покупки'
-                    : 'Силовые показатели и бэкап'}
-                </p>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                if (activeTab === 'workout') {
+                  setIsProgramsSheetOpen(true);
+                } else {
+                  setActiveTab('workout');
+                }
+              }}
+              className="luma-surface-pill inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium active:scale-95 transition-all min-w-0"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#4ade80] shrink-0" />
+              <span className="truncate">
+                {activeTab === 'workout'
+                  ? isFreestyleMode
+                    ? 'Свободная'
+                    : activeProgram.title
+                  : activeTab === 'recipes'
+                  ? 'Рецепты'
+                  : activeTab === 'fridge'
+                  ? 'Кухня'
+                  : 'Сила и 1ПМ'}
+              </span>
+              {activeTab === 'workout' && <ChevronDownIcon className="w-3.5 h-3.5 text-[#8b9490] shrink-0" />}
+            </button>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                onClick={() => {
-                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  setIsProfileSheetOpen(true);
-                }}
-                className={`w-9 h-9 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center active:scale-90 transition-transform shadow-sm ${
-                  (AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).bg
-                } ${(AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).text}`}
-                title={`Профиль: ${userProfile.name}`}
-              >
-                {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
-              </button>
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                   setIsCloudSheetOpen(true);
                 }}
-                className={`w-9 h-9 rounded-xl slate-pill flex items-center justify-center active:scale-90 transition-transform ${
-                  isInLiveRoom ? 'text-emerald-300 border border-emerald-400/40' : 'text-sky-300'
+                className={`luma-surface-pill w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+                  isInLiveRoom ? 'text-emerald-400 border-emerald-400/40' : ''
                 }`}
                 title="Облако и Co-op зал"
               >
@@ -2410,121 +2875,23 @@ export default function App() {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                   setIsSettingsSheetOpen(true);
                 }}
-                className="w-9 h-9 rounded-xl slate-pill text-slate-200 flex items-center justify-center active:scale-90 transition-transform"
-                title="Настройки iOS и уведомлений"
+                className="luma-surface-pill w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all"
+                title="Настройки"
               >
                 <SettingsIcon className="w-4 h-4" />
               </button>
+              <button
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  setIsProfileSheetOpen(true);
+                }}
+                className="luma-primary-btn w-9 h-9 rounded-full font-semibold text-xs flex items-center justify-center active:scale-90 transition-transform"
+                title={`Профиль: ${userProfile.name}`}
+              >
+                {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
+              </button>
             </div>
           </div>
-
-          {/* Row 2 (Workout tab only): Compact Navigator Pill + Freestyle Toggle */}
-          {activeTab === 'workout' && (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  if (isFreestyleMode) {
-                    setIsFreestyleBuilderOpen((v) => !v);
-                  } else {
-                    setIsDaySelectorSheetOpen(true);
-                  }
-                }}
-                className="flex-1 min-w-0 slate-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 active:scale-[0.985] transition-transform"
-              >
-                <div className="min-w-0 text-left">
-                  <div className="text-xs font-bold text-slate-50 truncate">
-                    {isFreestyleMode
-                      ? 'Свободная тренировка'
-                      : `${activeProgram.title} · Нед ${weekObj.week} · ${dayObj.day}`}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 text-[11px] font-mono text-sky-300 shrink-0">
-                  <span>{isFreestyleMode ? (isFreestyleBuilderOpen ? 'Скрыть' : '+ Упр.') : 'План'}</span>
-                  <ChevronDownIcon
-                    className={`w-3.5 h-3.5 transition-transform ${
-                      isFreestyleMode && isFreestyleBuilderOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </div>
-              </button>
-
-              <button
-                onClick={() => {
-                  NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                  setIsFreestyleMode((f) => {
-                    const next = !f;
-                    setIsFreestyleBuilderOpen(next && freestyleItems.length === 0);
-                    return next;
-                  });
-                  setEditingItemIdx(null);
-                  setOpenMenuIdx(null);
-                }}
-                className={`shrink-0 px-3 py-2.5 rounded-2xl border text-xs font-bold flex items-center gap-1.5 active:scale-95 transition-all ${
-                  isFreestyleMode
-                    ? 'bg-sky-400 text-slate-950 border-transparent'
-                    : 'slate-pill text-slate-200 border-white/10'
-                }`}
-                title="Свободная тренировка"
-              >
-                <FlameIcon className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Свободная</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
-                  setIsWorkoutToolsOpen((v) => !v);
-                }}
-                className={`shrink-0 w-10 h-10 rounded-2xl border flex items-center justify-center active:scale-95 transition-all ${
-                  isWorkoutToolsOpen
-                    ? 'bg-sky-400 text-slate-950 border-transparent'
-                    : 'slate-pill text-slate-300 border-white/10'
-                }`}
-                title="Инструменты (HUD-видео, Техника, Итоги)"
-              >
-                <MoreHorizontalIcon className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {/* Expandable 3-Tool Strip (hidden by default for maximum vertical breathing room on iPhone) */}
-          {activeTab === 'workout' && isWorkoutToolsOpen && (
-            <div className="grid grid-cols-3 gap-1.5 animate-cascade">
-              <button
-                onClick={() => {
-                  setIsWorkoutToolsOpen(false);
-                  openHudRecorder();
-                }}
-                className="py-2 px-2 rounded-xl slate-pill text-slate-200 hover:text-white text-[11px] font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
-              >
-                <VideoIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>HUD-видео</span>
-              </button>
-              <button
-                onClick={() => {
-                  setIsWorkoutToolsOpen(false);
-                  NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                  setIsFormCheckOpen(true);
-                }}
-                className="py-2 px-2 rounded-xl slate-pill text-slate-200 hover:text-white text-[11px] font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
-              >
-                <CameraIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>Техника</span>
-              </button>
-              <button
-                onClick={() => {
-                  setIsWorkoutToolsOpen(false);
-                  void handleShareWorkout();
-                }}
-                className="py-2 px-2 rounded-xl slate-pill text-slate-200 hover:text-white text-[11px] font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
-              >
-                <ShareIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>Итоги</span>
-              </button>
-            </div>
-          )}
         </header>
 
         {/* ================= LIVE CO-OP PEER BANNER ON MAIN SCREEN ================= */}
@@ -2566,2204 +2933,264 @@ export default function App() {
           </div>
         )}
 
+        <div
+          key={activeTab}
+          className={
+            tabDir === 'right'
+              ? 'ic-tab-from-right'
+              : tabDir === 'left'
+              ? 'ic-tab-from-left'
+              : ''
+          }
+        >
         {/* ================= TAB 1: АКТИВНАЯ ПРОГРАММА (ZERO-SCROLL FOCUS) ================= */}
         {activeTab === 'workout' && (
-          <div className="max-w-3xl mx-auto space-y-3 mt-1">
-            {/* Collapsible Freestyle Builder */}
-            {isFreestyleMode && isFreestyleBuilderOpen && (
-              <div className="animate-cascade slate-card rounded-[24px] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-300">Добавить в свободную тренировку</span>
-                  <button
-                    onClick={() => setIsFreestyleBuilderOpen(false)}
-                    className="text-[11px] text-slate-400 hover:text-slate-200"
-                  >
-                    Готово
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  <input
-                    type="text"
-                    placeholder="Название упражнения (напр. Жим гантелей)"
-                    value={fsName}
-                    onChange={(e) => setFsName(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleAddFreestyleExercise()}
-                    className="w-full slate-well rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
-                  />
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="slate-well rounded-xl px-2.5 py-1.5">
-                      <span className="text-[10px] text-slate-400 block">Вес (кг)</span>
-                      <input
-                        type="number"
-                        step="2.5"
-                        placeholder="0"
-                        value={fsWeight}
-                        onChange={(e) => setFsWeight(e.target.value)}
-                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
-                      />
-                    </div>
-                    <div className="slate-well rounded-xl px-2.5 py-1.5">
-                      <span className="text-[10px] text-slate-400 block">Повторы</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={fsReps}
-                        onChange={(e) => setFsReps(parseInt(e.target.value, 10) || 1)}
-                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
-                      />
-                    </div>
-                    <div className="slate-well rounded-xl px-2.5 py-1.5">
-                      <span className="text-[10px] text-slate-400 block">Подходы</span>
-                      <input
-                        type="number"
-                        min="1"
-                        max="12"
-                        value={fsSets}
-                        onChange={(e) => setFsSets(parseInt(e.target.value, 10) || 1)}
-                        className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleAddFreestyleExercise()}
-                    className="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
-                  >
-                    <PlusIcon className="w-3.5 h-3.5" />
-                    <span>Добавить упражнение</span>
-                  </button>
-                </div>
-
-                <div className="pt-2 border-t border-slate-400/10">
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">
-                    Быстро в 1 тап:
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {FREESTYLE_QUICK_EXERCISES.map((exTitle) => (
-                      <button
-                        key={exTitle}
-                        onClick={() => handleAddFreestyleExercise(exTitle)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-400/10 text-[11px] text-slate-200 active:scale-95"
-                      >
-                        + {exTitle}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-400/10">
-                  <button
-                    disabled={freestyleItems.length === 0}
-                    onClick={handleSaveFreestyleAsProgram}
-                    className="py-2 rounded-xl bg-sky-400/15 border border-sky-400/30 text-sky-200 text-[11px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95"
-                  >
-                    <SaveIcon className="w-3.5 h-3.5" />
-                    <span>В программы</span>
-                  </button>
-                  <button
-                    disabled={freestyleItems.length === 0}
-                    onClick={() => {
-                      setConfirmDialog({
-                        title: 'Очистить тренировку?',
-                        message: 'Все упражнения текущей свободной тренировки будут удалены.',
-                        confirmLabel: 'Очистить',
-                        danger: true,
-                        onConfirm: () => {
-                          setConfirmDialog(null);
-                          setFreestyleItems([]);
-                          showToast('Свободная тренировка очищена');
-                        },
-                      });
-                    }}
-                    className="py-2 rounded-xl bg-slate-900 text-slate-400 hover:text-rose-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95"
-                  >
-                    <TrashIcon className="w-3.5 h-3.5" />
-                    <span>Очистить</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Compact Unified Recovery + Readiness Bar (auto-hides once workout starts) */}
-            {completedSetsCount === 0 && (
-            <div className="animate-cascade slate-card rounded-2xl px-3.5 py-2.5 space-y-2" style={{ animationDelay: '25ms' }}>
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 flex items-center gap-2">
-                  <span className="font-mono tabular text-sm font-extrabold text-sky-300 shrink-0">
-                    {recoveryIndex.score}%
-                  </span>
-                  <span className="text-[11px] text-slate-300 truncate">{recoveryIndex.verdict}</span>
-                </div>
-                {!isFreestyleMode && (
-                  <div className="flex items-center gap-1 shrink-0">
-                    {(
-                      [
-                        { label: '-2.5%', val: -2.5, title: 'Разбит (-2.5%)' },
-                        { label: '0%', val: 0, title: 'Норм (0%)' },
-                        { label: '+2.5%', val: 2.5, title: 'Заряжен (+2.5%)' },
-                      ] as const
-                    ).map((opt) => {
-                      const active = readinessShift === opt.val;
-                      return (
-                        <button
-                          key={opt.val}
-                          title={opt.title}
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
-                            setReadinessShift(opt.val);
-                          }}
-                          className={`px-2 py-1 rounded-lg font-mono text-[10px] font-bold transition-all active:scale-90 ${
-                            active
-                              ? 'bg-sky-400 text-slate-950'
-                              : 'bg-white/[0.04] text-slate-400 hover:text-slate-100'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-            )}
-
-            {/* Main Workout Card */}
-            <div
-              className="animate-cascade"
-              style={{ animationDelay: '60ms' }}
-              onTouchStart={handleWorkoutTouchStart}
-              onTouchEnd={handleWorkoutTouchEnd}
-            >
-              <div
-                key={`${isFreestyleMode ? 'free' : activeProgram.id}-${weekObj.week}-${selectedDayIdx}`}
-                className={`slate-card rounded-[26px] overflow-hidden ${
-                  dayTransitionDir === 'next' ? 'animate-day-next' : 'animate-day-prev'
-                }`}
-              >
-                {/* Minimalist Day Header + Razor-thin 2px Progress Bar */}
-                <div className="relative px-4 pt-4 pb-3.5 border-b border-slate-400/10">
-                  <div className="flex items-end justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-[15px] font-bold tracking-tight text-slate-50 truncate">
-                          {isFreestyleMode ? 'Свободная тренировка' : dayObj.title}
-                        </h2>
-                        {!isFreestyleMode && currentDayOverride && (
-                          <button
-                            onClick={handleResetDayOverrides}
-                            className="px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300 font-mono text-[10px] inline-flex items-center gap-1 hover:underline"
-                            title="Вернуть исходный план дня"
-                          >
-                            <RotateCcwIcon className="w-3 h-3" />
-                            <span>Сброс</span>
-                          </button>
-                        )}
-                      </div>
-                      <div className="font-mono tabular text-[11px] text-slate-400 mt-1">
-                        <span className="text-sky-300 font-semibold">{completedSetsCount}</span>
-                        <span>/{flatDaySets.length} подходов</span>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <span className="text-[10px] uppercase tracking-widest text-slate-500">Тоннаж</span>
-                        {tonnageDelta && (
-                          <span
-                            className={`font-mono tabular text-[10px] font-bold ${
-                              tonnageDelta.diff >= 0 ? 'text-sky-300' : 'text-slate-400'
-                            }`}
-                          >
-                            {tonnageDelta.diff >= 0 ? `+${tonnageDelta.diff}` : tonnageDelta.diff}
-                          </span>
-                        )}
-                      </div>
-                      <div className="font-mono tabular text-base font-extrabold text-slate-50 leading-tight mt-0.5">
-                        <AnimatedNumber value={dayTonnage} /> <span className="text-[11px] font-semibold text-slate-400">кг</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Flush 2px Progress Bar */}
-                  <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/[0.04] overflow-hidden">
-                    <div
-                      style={{
-                        width: `${flatDaySets.length > 0 ? Math.round((completedSetsCount / flatDaySets.length) * 100) : 0}%`,
-                      }}
-                      className="h-full bg-sky-400 transition-all duration-300"
-                    />
-                  </div>
-                </div>
-
-                {!isFreestyleMode && dayObj.warmup && dayObj.warmup.length > 0 && (
-                  <div className="px-4 py-2.5 bg-slate-950/55 border-b border-slate-400/10">
-                    <div className="text-[10px] font-mono uppercase tracking-wider text-sky-300 font-semibold mb-1.5">
-                      Разминка
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {dayObj.warmup.map((wLine, wIdx) => (
-                        <span
-                          key={wIdx}
-                          className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-400/10 text-[11px] text-slate-200"
-                        >
-                          {wLine}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="divide-y divide-slate-400/10">
-                  {computedDayItems.length === 0 && (
-                    <div className="py-10 px-6 text-center flex flex-col items-center">
-                      <div className="w-11 h-11 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-3">
-                        <DumbbellIcon className="w-5 h-5" />
-                      </div>
-                      <div className="text-sm font-semibold text-slate-100">Тренировка пока пуста</div>
-                      <p className="text-xs text-slate-400 mt-1 max-w-[240px]">
-                        Добавь первое упражнение, чтобы начать считать подходы и тоннаж.
-                      </p>
-                      {isFreestyleMode && (
-                        <button
-                          onClick={() => setIsFreestyleBuilderOpen(true)}
-                          className="mt-4 px-4 py-2.5 rounded-xl bg-emerald-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 active:scale-95 transition-transform"
-                        >
-                          <PlusIcon className="w-3.5 h-3.5" />
-                          <span>Добавить упражнение</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {computedDayItems.map((item, idx) => {
-                    const isCurrentItem = nextPendingSet?.itemIdx === idx;
-                    const isEditingThis = editingItemIdx === idx;
-                    const isMenuOpen = openMenuIdx === idx;
-                    const itemCollapseKey = `${currentDayStorageKey}-${item.extraId || idx}`;
-                    const allBlocksDone =
-                      item.computedBlocks.length > 0 &&
-                      item.computedBlocks.every((b) =>
-                        Array.from({ length: b.sets }).every((_, sIdx) => Boolean(completedSets[`${b.blockKey}-s${sIdx}`]))
-                      );
-
-                    const totalItemSets = item.computedBlocks.reduce((acc, b) => acc + b.sets, 0);
-                    const itemTonnage = Math.round(
-                      item.computedBlocks.reduce(
-                        (acc, b) => acc + (b.weightKg ? b.weightKg * b.reps * b.sets : 0),
-                        0
-                      )
-                    );
-
-                    // Auto-collapse completed exercise into 1 sleek line
-                    if (allBlocksDone && !expandedDoneItems[itemCollapseKey] && !isEditingThis) {
-                      return (
-                        <button
-                          key={item.extraId || idx}
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: true }));
-                          }}
-                          className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-900/40 transition-colors"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-5 h-5 rounded-full bg-emerald-400/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
-                              <CheckIcon className="w-3 h-3" />
-                            </span>
-                            <span className="text-xs font-medium text-slate-400 line-through truncate">
-                              {idx + 1}. {item.name}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] text-slate-500">
-                            <span>
-                              {totalItemSets} подх.{itemTonnage > 0 ? ` · ${itemTonnage} кг` : ''}
-                            </span>
-                            <ChevronDownIcon className="w-3.5 h-3.5" />
-                          </div>
-                        </button>
-                      );
-                    }
-
-                    return (
-                      <div
-                        key={item.extraId || idx}
-                        className={`p-4 transition-all duration-300 ${
-                          isCurrentItem
-                            ? 'ic-active-exercise'
-                            : !allBlocksDone && nextPendingSet
-                            ? 'opacity-75 hover:opacity-100'
-                            : 'opacity-100'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            {isEditingThis ? (
-                              <input
-                                type="text"
-                                value={item.name}
-                                onChange={(e) =>
-                                  handleUpdateItemOverride(idx, item.isExtra, item.extraId, {
-                                    name: e.target.value,
-                                  })
-                                }
-                                className="w-full slate-well rounded-xl px-2.5 py-1.5 text-sm font-semibold text-sky-200 focus:outline-none"
-                              />
-                            ) : (
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-mono text-xs text-slate-500">{idx + 1}.</span>
-                                <span className="text-sm font-semibold text-slate-50">{item.name}</span>
-
-                                {!item.isBase && item.rememberedWeight && (
-                                  <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-emerald-400/10 text-emerald-300">
-                                    прошл. {item.rememberedWeight} кг
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            {item.note && !isEditingThis && (
-                              <p className="text-[11px] text-slate-400 mt-0.5">{item.note}</p>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-1 shrink-0">
-                            {allBlocksDone && (
-                              <button
-                                onClick={() => {
-                                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                  setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: false }));
-                                }}
-                                className="px-2 h-8 rounded-lg bg-slate-900/80 text-[10px] font-mono text-emerald-300"
-                              >
-                                Свернуть
-                              </button>
-                            )}
-                            {isEditingThis ? (
-                              <button
-                                onClick={() => {
-                                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                  setEditingItemIdx(null);
-                                }}
-                                className="px-2.5 h-8 rounded-lg bg-sky-400 text-slate-950 text-xs font-bold flex items-center gap-1 active:scale-90"
-                              >
-                                <CheckIcon className="w-3.5 h-3.5" />
-                                <span>Готово</span>
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => {
-                                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                  setOpenMenuIdx(isMenuOpen ? null : idx);
-                                }}
-                                className={`w-8 h-8 rounded-lg border flex items-center justify-center active:scale-90 transition-colors ${
-                                  isMenuOpen
-                                    ? 'bg-slate-800 border-sky-400/40 text-sky-300'
-                                    : 'bg-slate-900/70 border-slate-400/10 text-slate-400 hover:text-slate-100'
-                                }`}
-                                title="Действия"
-                              >
-                                <MoreHorizontalIcon className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Compact ••• Action Strip */}
-                        {isMenuOpen && !isEditingThis && (
-                          <div className="mt-2.5 p-1.5 rounded-xl bg-slate-950/85 border border-slate-400/15 flex items-center flex-wrap gap-1.5 animate-cascade">
-                            <button
-                              onClick={() => {
-                                setOpenMenuIdx(null);
-                                setEditingItemIdx(idx);
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-100 text-[11px] font-semibold inline-flex items-center gap-1.5"
-                            >
-                              <PencilIcon className="w-3.5 h-3.5 text-sky-300" />
-                              <span>Изменить</span>
-                            </button>
-                            <button
-                              onClick={() => {
-                                setOpenMenuIdx(null);
-                                const firstB = item.computedBlocks[0];
-                                openHudRecorder({
-                                  exerciseName: item.name,
-                                  weightKg: firstB?.weightKg ?? null,
-                                  reps: firstB?.reps || 1,
-                                  setNumber: 1,
-                                  effectivePct: firstB?.effectivePct || 0,
-                                });
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-rose-200 text-[11px] font-semibold inline-flex items-center gap-1.5"
-                            >
-                              <VideoIcon className="w-3.5 h-3.5" />
-                              <span>HUD-видео</span>
-                            </button>
-                            {item.computedBlocks.some((b) => b.weightKg && b.weightKg >= 20) && (
-                              <button
-                                onClick={() => {
-                                  setOpenMenuIdx(null);
-                                  const wBlock = item.computedBlocks.find((b) => b.weightKg && b.weightKg >= 20);
-                                  if (wBlock && wBlock.weightKg) {
-                                    setActivePlateTarget({
-                                      weight: wBlock.weightKg,
-                                      barbell: wBlock.barbellWeight || 20,
-                                      title: `${item.name} · ${wBlock.effectivePct > 0 ? `${wBlock.effectivePct}% × ` : ''}${wBlock.reps} повт.`,
-                                    });
-                                    setIsBarbellSheetOpen(true);
-                                  }
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-sky-300 text-[11px] font-semibold inline-flex items-center gap-1.5"
-                              >
-                                <Cube3DIcon className="w-3.5 h-3.5" />
-                                <span>3D гриф</span>
-                              </button>
-                            )}
-                            {item.isExtra && item.extraId && (
-                              <button
-                                onClick={() => {
-                                  setOpenMenuIdx(null);
-                                  handleRemoveExtraExercise(item.extraId!);
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[11px] font-semibold inline-flex items-center gap-1.5 ml-auto"
-                              >
-                                <TrashIcon className="w-3.5 h-3.5" />
-                                <span>Удалить</span>
-                              </button>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="mt-3 space-y-2.5">
-                          {item.computedBlocks.map((b, bIdx) => (
-                            <div
-                              key={bIdx}
-                              onClick={() => {
-                                if (b.weightKg && b.weightKg >= 20) {
-                                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                  setActivePlateTarget({
-                                    weight: b.weightKg,
-                                    barbell: b.barbellWeight || 20,
-                                    title: `${item.name} · ${b.effectivePct > 0 ? `${b.effectivePct}% × ` : ''}${b.reps} повт.`,
-                                  });
-                                  setIsBarbellSheetOpen(true);
-                                }
-                              }}
-                              className={`p-3 rounded-2xl slate-well ${
-                                b.weightKg && b.weightKg >= 20
-                                  ? 'cursor-pointer active:scale-[0.995] transition-transform'
-                                  : ''
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2 mb-2.5">
-                                <div className="min-w-0">
-                                  <div className="flex items-baseline gap-2 flex-wrap">
-                                    {b.weightKg ? (
-                                      <>
-                                        <span
-                                          className={`font-mono tabular text-2xl font-black tracking-tight leading-none ${
-                                            isCurrentItem ? 'text-sky-300' : 'text-slate-50'
-                                          }`}
-                                        >
-                                          <AnimatedNumber value={b.weightKg} />{' '}
-                                          <span className="text-xs font-bold opacity-75">кг</span>
-                                        </span>
-                                        <span className="font-mono tabular text-[11px] text-slate-400">
-                                          {b.effectivePct > 0
-                                            ? `${b.effectivePct}%${item.oneRepMax ? ` (от ${item.oneRepMax})` : ''} · `
-                                            : ''}
-                                          {b.reps} повт. × {b.sets}
-                                        </span>
-                                      </>
-                                    ) : (
-                                      <span className="font-mono tabular text-sm font-bold text-slate-200">
-                                        {b.reps} повт. × {b.sets} подх.
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  {b.weightKg && b.weightKg > (b.barbellWeight || 20) && (() => {
-                                    const { plates } = calculatePlatesPerSide(b.weightKg, b.barbellWeight || 20);
-                                    if (plates.length === 0) return null;
-                                    return (
-                                      <div className="flex items-center gap-1 flex-wrap mt-2">
-
-                                        {plates.map((p, pIdx) => (
-                                          <span
-                                            key={`${p.weight}-${pIdx}`}
-                                            style={{
-                                              borderColor: p.color,
-                                              backgroundColor: `${p.color}1F`,
-                                            }}
-                                            className="px-1.5 py-0.5 rounded border font-mono tabular text-[10px] font-bold text-slate-100 leading-none"
-                                          >
-                                            {p.label}
-                                          </span>
-                                        ))}
-                                      </div>
-                                    );
-                                  })()}
-                                </div>
-
-                                {b.weightKg && b.weightKg >= 20 && (
-                                  <span className="px-2 py-1 rounded-lg bg-white/[0.05] border border-white/10 text-[10px] font-mono text-slate-300 inline-flex items-center gap-1 shrink-0 self-start">
-                                    <Cube3DIcon className="w-3 h-3 text-sky-300" />
-                                    <span>3D</span>
-                                  </span>
-                                )}
-                              </div>
-
-                              {isEditingThis && (
-                                <div
-                                  className="grid grid-cols-3 gap-2 mb-2.5 p-2 rounded-xl bg-slate-950/75 border border-sky-400/20"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <div>
-                                    <span className="text-[10px] text-slate-400 block">Вес (кг)</span>
-                                    <input
-                                      type="number"
-                                      step="2.5"
-                                      value={b.weightKg ?? ''}
-                                      placeholder="0"
-                                      onChange={(e) => {
-                                        const v = parseFloat(e.target.value);
-                                        handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
-                                          weightKg: Number.isNaN(v) || v <= 0 ? null : v,
-                                        });
-                                      }}
-                                      className="w-full bg-transparent font-mono text-xs font-bold text-sky-300 focus:outline-none"
-                                    />
-                                  </div>
-                                  <div>
-                                    <span className="text-[10px] text-slate-400 block">Повторы</span>
-                                    <input
-                                      type="number"
-                                      min="1"
-                                      value={b.reps}
-                                      onChange={(e) =>
-                                        handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
-                                          reps: parseInt(e.target.value, 10) || 1,
-                                        })
-                                      }
-                                      className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
-                                    />
-                                  </div>
-                                  <div>
-                                    <span className="text-[10px] text-slate-400 block">Подходы</span>
-                                    <div className="flex items-center gap-1.5 mt-0.5">
-                                      <button
-                                        onClick={() =>
-                                          handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
-                                            sets: b.sets - 1,
-                                          })
-                                        }
-                                        className="w-6 h-6 rounded bg-slate-800 text-slate-200 font-mono text-xs font-bold"
-                                      >
-                                        -
-                                      </button>
-                                      <span className="font-mono text-xs font-bold text-slate-50">{b.sets}</span>
-                                      <button
-                                        onClick={() =>
-                                          handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
-                                            sets: b.sets + 1,
-                                          })
-                                        }
-                                        className="w-6 h-6 rounded bg-slate-800 text-slate-200 font-mono text-xs font-bold"
-                                      >
-                                        +
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-
-                              <div className="flex flex-wrap gap-1.5 items-center" onClick={(e) => e.stopPropagation()}>
-                                {Array.from({ length: b.sets }).map((_, sIdx) => {
-                                  const setKey = `${b.blockKey}-s${sIdx}`;
-                                  const done = Boolean(completedSets[setKey]);
-                                  const isNextFocus = nextPendingSet?.setKey === setKey;
-                                  const showBurst = recentBurstSetKey === setKey;
-                                  return (
-                                    <button
-                                      key={sIdx}
-                                      onClick={() => toggleSet(setKey, item.isBase, b.effectivePct)}
-                                      className={`liquid-set-btn h-11 min-w-[72px] px-3 rounded-xl font-mono tabular text-xs font-bold flex items-center justify-center gap-1 active:scale-90 ${
-                                        done
-                                          ? 'is-done text-emerald-200 border border-emerald-400/35'
-                                          : isNextFocus
-                                          ? 'bg-slate-900 text-slate-50 next-set-beacon'
-                                          : 'bg-slate-950/90 border border-slate-400/10 text-slate-300 hover:text-white'
-                                      }`}
-                                    >
-                                      {showBurst && <span className="set-shockwave" />}
-                                      <span className="relative z-10">{done ? '✓' : `#${sIdx + 1}`}</span>
-                                      <span className="relative z-10 opacity-50">·</span>
-                                      <span className="relative z-10">{b.reps}</span>
-                                    </button>
-                                  );
-                                })}
-                                <button
-                                  onClick={() => {
-                                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                    handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
-                                      sets: b.sets + 1,
-                                    });
-                                  }}
-                                  className="h-11 w-9 rounded-xl bg-slate-900/70 hover:bg-slate-800 border border-dashed border-slate-400/20 text-slate-400 hover:text-sky-300 flex items-center justify-center active:scale-90"
-                                  title="Добавить подход"
-                                >
-                                  <PlusIcon className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {!isFreestyleMode && (
-                    <div className="p-4">
-                      {isAddingExtraEx ? (
-                        <div className="p-3 rounded-2xl slate-well space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-sky-300">+ Упражнение на сегодня</span>
-                            <button
-                              onClick={() => setIsAddingExtraEx(false)}
-                              className="text-[11px] text-slate-400"
-                            >
-                              Отмена
-                            </button>
-                          </div>
-                          <input
-                            type="text"
-                            placeholder="Напр. Разгибания на трицепс"
-                            value={extraExName}
-                            onChange={(e) => setExtraExName(e.target.value)}
-                            className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
-                          />
-                          <div className="grid grid-cols-3 gap-2">
-                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
-                              <span className="text-[10px] text-slate-400 block">Вес (кг)</span>
-                              <input
-                                type="number"
-                                step="2.5"
-                                placeholder="0"
-                                value={extraExWeight}
-                                onChange={(e) => setExtraExWeight(e.target.value)}
-                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
-                              />
-                            </div>
-                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
-                              <span className="text-[10px] text-slate-400 block">Повторы</span>
-                              <input
-                                type="number"
-                                min="1"
-                                value={extraExReps}
-                                onChange={(e) => setExtraExReps(parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
-                              />
-                            </div>
-                            <div className="bg-slate-950/80 rounded-xl px-2.5 py-1.5">
-                              <span className="text-[10px] text-slate-400 block">Подходы</span>
-                              <input
-                                type="number"
-                                min="1"
-                                max="12"
-                                value={extraExSets}
-                                onChange={(e) => setExtraExSets(parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
-                              />
-                            </div>
-                          </div>
-                          <button
-                            onClick={handleAddExtraExerciseToday}
-                            className="w-full py-2.5 rounded-xl bg-sky-400 text-slate-950 text-xs font-extrabold active:scale-95"
-                          >
-                            Добавить в сегодняшний день
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setIsAddingExtraEx(true);
-                          }}
-                          className="w-full py-2.5 rounded-xl border border-dashed border-slate-400/20 hover:border-sky-400/40 text-xs font-semibold text-slate-400 hover:text-sky-300 flex items-center justify-center gap-1.5 transition-colors active:scale-95"
-                        >
-                          <PlusIcon className="w-3.5 h-3.5" />
-                          <span>Добавить упражнение на сегодня</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+          <ErrorBoundary moduleName="Тренировка" compact>
+            <WorkoutTab
+              isFreestyleMode={isFreestyleMode}
+              isFreestyleBuilderOpen={isFreestyleBuilderOpen}
+              setIsFreestyleBuilderOpen={setIsFreestyleBuilderOpen}
+              freestyleItems={freestyleItems}
+              setFreestyleItems={setFreestyleItems}
+              fsName={fsName}
+              setFsName={setFsName}
+              fsWeight={fsWeight}
+              setFsWeight={setFsWeight}
+              fsReps={fsReps}
+              setFsReps={setFsReps}
+              fsSets={fsSets}
+              setFsSets={setFsSets}
+              handleAddFreestyleExercise={handleAddFreestyleExercise}
+              handleSaveFreestyleAsProgram={handleSaveFreestyleAsProgram}
+              activeProgram={activeProgram}
+              weekObj={weekObj}
+              dayObj={dayObj}
+              selectedDayIdx={selectedDayIdx}
+              dayTransitionDir={dayTransitionDir}
+              currentDayStorageKey={currentDayStorageKey}
+              currentDayOverride={currentDayOverride}
+              readinessShift={readinessShift}
+              setReadinessShift={setReadinessShift}
+              recoveryIndex={recoveryIndex}
+              computedDayItems={computedDayItems}
+              flatDaySets={flatDaySets}
+              nextPendingSet={nextPendingSet}
+              completedSets={completedSets}
+              completedSetsCount={completedSetsCount}
+              dayTonnage={dayTonnage}
+              tonnageDelta={tonnageDelta}
+              recentBurstSetKey={recentBurstSetKey}
+              editingItemIdx={editingItemIdx}
+              setEditingItemIdx={setEditingItemIdx}
+              openMenuIdx={openMenuIdx}
+              setOpenMenuIdx={setOpenMenuIdx}
+              expandedDoneItems={expandedDoneItems}
+              setExpandedDoneItems={setExpandedDoneItems}
+              isAddingExtraEx={isAddingExtraEx}
+              setIsAddingExtraEx={setIsAddingExtraEx}
+              extraExName={extraExName}
+              setExtraExName={setExtraExName}
+              extraExWeight={extraExWeight}
+              setExtraExWeight={setExtraExWeight}
+              extraExReps={extraExReps}
+              setExtraExReps={setExtraExReps}
+              extraExSets={extraExSets}
+              setExtraExSets={setExtraExSets}
+              handleAddExtraExerciseToday={handleAddExtraExerciseToday}
+              handleRemoveExtraExercise={handleRemoveExtraExercise}
+              handleResetDayOverrides={handleResetDayOverrides}
+              handleUpdateItemOverride={handleUpdateItemOverride}
+              handleUpdateBlockOverride={handleUpdateBlockOverride}
+              handleWorkoutTouchStart={handleWorkoutTouchStart}
+              handleWorkoutTouchEnd={handleWorkoutTouchEnd}
+              toggleSet={toggleSet}
+              openHudRecorder={openHudRecorder}
+              setActivePlateTarget={setActivePlateTarget}
+              setIsBarbellSheetOpen={setIsBarbellSheetOpen}
+              setConfirmDialog={setConfirmDialog}
+              iosSettings={iosSettings}
+              showToast={showToast}
+              onOpenFocus={() => setIsGymFocusOpen(true)}
+              onOpenDaySelector={() => setIsDaySelectorSheetOpen(true)}
+              onToggleFreestyle={() => {
+                NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                setIsFreestyleMode((f) => {
+                  const next = !f;
+                  setIsFreestyleBuilderOpen(next && freestyleItems.length === 0);
+                  return next;
+                });
+                setEditingItemIdx(null);
+                setOpenMenuIdx(null);
+              }}
+              onOpenFormCheck={() => setIsFormCheckOpen(true)}
+              onShareWorkout={() => void handleShareWorkout()}
+              onOpenSummary={() => setIsSummaryOpen(true)}
+              voiceActive={voiceActive}
+              onToggleVoiceCoach={handleToggleVoiceCoach}
+              seasonPhase={seasonPhase}
+              morningCheckIn={morningCheckIn}
+              onSaveCheckIn={setMorningCheckIn}
+              setTags={setTags}
+              onCycleSetTag={handleCycleSetTag}
+              equipmentNotes={equipmentNotes}
+              onUpdateEquipmentNote={(exName, note) =>
+                setEquipmentNotes((prev) => ({ ...prev, [exName]: note.trim() }))
+              }
+              progressionStreaks={progressionStreaks}
+              onApplyAutoProgression={handleApplyAutoProgression}
+              workoutSessions={workoutSessions}
+            />
+          </ErrorBoundary>
         )}
 
-        {/* ================= TAB 2: РЕЦЕПТЫ (ПОИСК + ИЗБРАННОЕ + БЖУ-БАЛАНС) ================= */}
-        {activeTab === 'recipes' && (
-          <div className="mt-1 space-y-3.5">
-            {/* Search & Action Header */}
-            <div
-              className="animate-cascade slate-card rounded-[24px] p-3.5 space-y-3"
-              style={{ animationDelay: '35ms' }}
-            >
-              <div className="flex items-center gap-2">
-                <div className="flex-1 relative flex items-center slate-well rounded-xl px-3 py-2">
-                  <SearchIcon className="w-4 h-4 text-slate-400 shrink-0 mr-2" />
-                  <input
-                    type="text"
-                    placeholder="Поиск рецепта или ингредиента..."
-                    value={recipeSearch}
-                    onChange={(e) => setRecipeSearch(e.target.value)}
-                    className="w-full bg-transparent text-xs text-slate-50 placeholder:text-slate-500 focus:outline-none"
-                  />
-                  {recipeSearch && (
-                    <button
-                      onClick={() => setRecipeSearch('')}
-                      className="text-slate-400 hover:text-white font-mono text-xs px-1"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-
-                <input
-                  ref={foodPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => void handleFoodPhotoUpload(e.target.files?.[0])}
-                />
-                <button
-                  disabled={aiFoodLoading}
-                  onClick={() => foodPhotoInputRef.current?.click()}
-                  className="h-9 px-3 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
-                  title="Распознать еду по фото (AI)"
-                >
-                  <CameraIcon className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{aiFoodLoading ? 'AI...' : 'Фото'}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setIsAddRecipeSheetOpen(true);
-                  }}
-                  className="h-9 px-3 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 shrink-0 active:scale-95 transition-transform"
-                >
-                  <PlusIcon className="w-3.5 h-3.5" />
-                  <span>Свой</span>
-                </button>
-              </div>
-
-              {/* Live Horizontal Category Strip */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                {RECIPE_CATEGORIES.map((cat) => {
-                  const active = recipeCategory === cat;
-                  return (
-                    <button
-                      key={cat}
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setRecipeCategory(cat);
-                      }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all active:scale-95 inline-flex items-center gap-1 ${
-                        active
-                          ? 'bg-amber-400 text-slate-950 font-bold shadow-md shadow-amber-400/20'
-                          : 'bg-slate-950/75 text-slate-400 hover:text-slate-100'
-                      }`}
-                    >
-                      {cat === 'Избранное' && <HeartIcon className="w-3 h-3" filled={active} />}
-                      <span>{cat}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Quick Sort Pills */}
-              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-400/10">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {(
-                    [
-                      { id: 'default', label: 'Все' },
-                      { id: 'protein', label: 'Топ белок' },
-                      { id: 'light', label: 'До 420 ккал' },
-                      { id: 'video', label: 'С видео' },
-                    ] as { id: RecipeSortMode; label: string }[]
-                  ).map((s) => (
-                    <button
-                      key={s.id}
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setRecipeSort(s.id);
-                      }}
-                      className={`px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold shrink-0 transition-colors ${
-                        recipeSort === s.id
-                          ? 'bg-slate-800 text-amber-300 border border-amber-400/30'
-                          : 'bg-slate-950/60 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-                <span className="font-mono text-[10px] text-slate-500 shrink-0">{filteredRecipes.length} шт</span>
-              </div>
-            </div>
-
-            {filteredRecipes.length === 0 ? (
-              <div className="slate-card rounded-[24px] py-10 px-6 text-center flex flex-col items-center">
-                <div className="w-11 h-11 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-3">
-                  <SearchIcon className="w-5 h-5" />
-                </div>
-                <div className="text-sm font-semibold text-slate-100">Ничего не найдено</div>
-                <p className="text-xs text-slate-400 mt-1 max-w-[260px]">
-                  Попробуй сбросить фильтры или добавь свой рецепт в базу.
-                </p>
-                <div className="flex items-center gap-2 mt-4">
-                  <button
-                    onClick={() => {
-                      setRecipeCategory('Все');
-                      setRecipeSearch('');
-                      setRecipeSort('default');
-                    }}
-                    className="px-3.5 py-2 rounded-xl slate-well text-xs font-semibold text-slate-200 active:scale-95 transition-transform"
-                  >
-                    Сбросить фильтр
-                  </button>
-                  <button
-                    onClick={() => setIsAddRecipeSheetOpen(true)}
-                    className="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 active:scale-95 transition-transform"
-                  >
-                    <PlusIcon className="w-3.5 h-3.5" />
-                    <span>Свой рецепт</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {filteredRecipes.map((meal, idx) => {
-                  const isFav = favoriteRecipes.includes(meal.id);
-                  const totalMacros = Math.max(1, meal.p + meal.f + meal.c);
-                  const pW = Math.round((meal.p / totalMacros) * 100);
-                  const fW = Math.round((meal.f / totalMacros) * 100);
-                  const cW = Math.max(0, 100 - pW - fW);
-
-                  return (
-                    <div
-                      key={meal.id}
-                      style={{ animationDelay: `${60 + Math.min(idx, 8) * 30}ms` }}
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setRecipePortionScale(1);
-                        setActiveRecipeSheet(meal);
-                      }}
-                      className="animate-cascade slate-card rounded-[26px] p-4 cursor-pointer transition-transform active:scale-[0.985] flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="px-2.5 py-0.5 text-[10px] font-mono uppercase rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/25">
-                              {meal.category}
-                            </span>
-                            {meal.video && (
-                              <span className="px-2 py-0.5 text-[10px] font-mono rounded-full bg-slate-900/90 text-slate-300 inline-flex items-center gap-1">
-                                <PlayIcon className="w-2.5 h-2.5" />
-                                <span>Видео</span>
-                              </span>
-                            )}
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleFavoriteRecipe(meal.id);
-                            }}
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center active:scale-90 transition-colors ${
-                              isFav ? 'text-rose-400 bg-rose-500/15' : 'text-slate-500 hover:text-slate-200 bg-slate-900/70'
-                            }`}
-                            title="В избранное"
-                          >
-                            <HeartIcon className="w-4 h-4" filled={isFav} />
-                          </button>
-                        </div>
-                        <h3 className="text-sm font-semibold text-slate-50 leading-snug">{meal.name}</h3>
-                        <p className="text-[11px] text-slate-400 mt-1.5 line-clamp-2">{meal.ingredients}</p>
-                      </div>
-
-                      <div className="mt-3.5 space-y-2.5">
-                        {/* Unified Carbon & Volt Lime Macro Balance Strip */}
-                        <div className="w-full h-1 rounded-full overflow-hidden flex gap-0.5 bg-white/[0.04]">
-                          <div style={{ width: `${pW}%`, backgroundColor: '#c8f550' }} title={`Белки ${meal.p}г`} />
-                          <div style={{ width: `${fW}%`, backgroundColor: '#e4e4e7' }} title={`Жиры ${meal.f}г`} />
-                          <div style={{ width: `${cW}%`, backgroundColor: '#52525b' }} title={`Углеводы ${meal.c}г`} />
-                        </div>
-
-                        <div className="pt-2 border-t border-slate-400/10 flex items-center justify-between gap-2">
-                          <div className="font-mono tabular text-xs">
-                            <span className="font-bold text-amber-300">{meal.kcal} ккал</span>
-                            <span className="text-slate-400 ml-2">
-                              Б {meal.p} · Ж {meal.f} · У {meal.c}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addRecipeIngredientsToShoppingList(meal);
-                              }}
-                              className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 flex items-center justify-center active:scale-90 transition-transform"
-                              title="В список покупок"
-                            >
-                              <CartIcon className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addMealToLog(meal, 1);
-                                showToast(`+ ${meal.name} в рацион ✓`, 2200);
-                              }}
-                              className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono text-xs font-extrabold active:scale-90 transition-transform"
-                            >
-                              + В рацион
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+        {/* ================= TAB 2: КУХНЯ И РЕЦЕПТЫ (LAZY FEATURE) ================= */}
+        {activeTab === 'fridge' && (
+          <ErrorBoundary moduleName="Кухня" compact>
+            <Suspense fallback={<div className="ic-arch-skeleton h-64 mt-1" />}>
+              <KitchenTab
+                recipesContent={
+                  <ErrorBoundary moduleName="Рецепты" compact>
+                    <Suspense fallback={<div className="ic-arch-skeleton h-56" />}>
+                      <RecipesTab
+                        recipeSearch={recipeSearch}
+                        setRecipeSearch={setRecipeSearch}
+                        recipeCategory={recipeCategory}
+                        setRecipeCategory={setRecipeCategory}
+                        recipeSort={recipeSort}
+                        setRecipeSort={setRecipeSort}
+                        filteredRecipes={filteredRecipes}
+                        favoriteRecipes={favoriteRecipes}
+                        aiFoodLoading={aiFoodLoading}
+                        iosSettings={iosSettings}
+                        handleFoodPhotoUpload={handleFoodPhotoUpload}
+                        setIsAddRecipeSheetOpen={setIsAddRecipeSheetOpen}
+                        setRecipePortionScale={setRecipePortionScale}
+                        setActiveRecipeSheet={setActiveRecipeSheet}
+                        toggleFavoriteRecipe={toggleFavoriteRecipe}
+                        addRecipeIngredientsToShoppingList={addRecipeIngredientsToShoppingList}
+                        addMealToLog={addMealToLog}
+                        showToast={showToast}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+                }
+                kitchenSubTab={kitchenSubTab}
+                setKitchenSubTab={setKitchenSubTab}
+                targetKcal={targetKcal}
+                targetProtein={targetProtein}
+                dayTonnage={dayTonnage}
+                tonnageBonusKcal={tonnageBonusKcal}
+                seasonPhase={seasonPhase}
+                setSeasonPhase={setSeasonPhase}
+                mealPrepPlan={mealPrepPlan}
+                setMealPrepPlan={setMealPrepPlan}
+                nutritionLog={nutritionLog}
+                setNutritionLog={setNutritionLog}
+                nutritionTotals={nutritionTotals}
+                waterMl={waterMl}
+                setWaterMl={setWaterMl}
+                supplementsDone={supplementsDone}
+                setSupplementsDone={setSupplementsDone}
+                mealTemplates={mealTemplates}
+                setMealTemplates={setMealTemplates}
+                fridgeMatchedRecipes={fridgeMatchedRecipes}
+                selectedFridgeItems={selectedFridgeItems}
+                setSelectedFridgeItems={setSelectedFridgeItems}
+                toggleFridgeItem={toggleFridgeItem}
+                chefRecipe={chefRecipe}
+                setChefRecipe={setChefRecipe}
+                shoppingList={shoppingList}
+                setShoppingList={setShoppingList}
+                newShoppingInput={newShoppingInput}
+                setNewShoppingInput={setNewShoppingInput}
+                handleAddManualShoppingItem={handleAddManualShoppingItem}
+                prevNutritionDay={prevNutritionDay}
+                handleRepeatYesterdayMeals={handleRepeatYesterdayMeals}
+                addMealToLog={addMealToLog}
+                setIsQuickAddMealOpen={setIsQuickAddMealOpen}
+                setRecipePortionScale={setRecipePortionScale}
+                setActiveRecipeSheet={setActiveRecipeSheet}
+                iosSettings={iosSettings}
+                showToast={showToast}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
-        {/* ================= TAB 3: КУХНЯ (СЕГМЕНТЫ: РАЦИОН / ХОЛОДИЛЬНИК / ПОКУПКИ) ================= */}
-        {activeTab === 'fridge' && (() => {
-          const remainKcal = Math.max(0, targetKcal - Math.round(nutritionTotals.kcal));
-          const remainProt = Math.max(0, targetProtein - Math.round(nutritionTotals.p));
-          const waterTargetMl = Math.max(2000, Math.round((nutritionLog.bodyweight || 78) * 35 / 50) * 50);
-          const waterPct = Math.min(100, Math.round((waterMl / waterTargetMl) * 100));
-
-          const sniperPicks =
-            remainKcal >= 80
-              ? [...mealTemplates]
-                  .filter((m) => m.kcal <= remainKcal + 120)
-                  .sort((a, b) => {
-                    const aScore = Math.abs(remainKcal - a.kcal) - (remainProt > 15 ? a.p * 4 : 0);
-                    const bScore = Math.abs(remainKcal - b.kcal) - (remainProt > 15 ? b.p * 4 : 0);
-                    return aScore - bScore;
-                  })
-                  .slice(0, 2)
-              : [];
-
-          const kitchenSubTabs: { id: KitchenSubTab; label: string; badge?: number }[] = [
-            { id: 'ration', label: 'Рацион' },
-            { id: 'fridge', label: 'Холодильник', badge: fridgeMatchedRecipes.length },
-            { id: 'shopping', label: 'Покупки', badge: shoppingList.filter((i) => !i.done).length },
-          ];
-          const activeSubIdx = Math.max(0, kitchenSubTabs.findIndex((t) => t.id === kitchenSubTab));
-
-          const groupedEntries: Record<MealSlot, { item: MealTemplate; origIdx: number }[]> = {
-            Завтрак: [],
-            Обед: [],
-            Ужин: [],
-            Перекус: [],
-          };
-          nutritionLog.entries.forEach((item, origIdx) => {
-            groupedEntries[getMealSlot(item.category)].push({ item, origIdx });
-          });
-
-          return (
-            <div className="max-w-3xl mx-auto space-y-4 mt-1">
-              {/* iOS Segmented Control */}
-              <div className="animate-cascade slate-card rounded-2xl p-1.5" style={{ animationDelay: '30ms' }}>
-                <div className="relative grid grid-cols-3">
-                  <div
-                    style={{
-                      width: '33.3333%',
-                      transform: `translateX(${activeSubIdx * 100}%)`,
-                    }}
-                    className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
-                  >
-                    <div className="w-full h-full rounded-xl bg-teal-400 shadow-lg shadow-teal-400/25" />
-                  </div>
-                  {kitchenSubTabs.map((st) => {
-                    const active = kitchenSubTab === st.id;
-                    return (
-                      <button
-                        key={st.id}
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setKitchenSubTab(st.id);
-                        }}
-                        className={`relative z-10 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${
-                          active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
-                        }`}
-                      >
-                        <span>{st.label}</span>
-                        {st.badge !== undefined && st.badge > 0 && (
-                          <span
-                            className={`px-1.5 py-0.2 rounded-full font-mono text-[10px] ${
-                              active ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-teal-300'
-                            }`}
-                          >
-                            {st.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* SUB-TAB 1: РАЦИОН (КОЛЬЦА КБЖУ + СНАЙПЕР + ВОДА/БАДЫ + ПРИЁМЫ ПИЩИ) */}
-              {kitchenSubTab === 'ration' && (
-                <div className="space-y-4 animate-cascade" style={{ animationDelay: '50ms' }}>
-                  <div className="slate-card rounded-[26px] p-4 sm:p-5 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs text-slate-400">Рацион за сегодня</div>
-                        <div className="font-mono tabular text-2xl font-bold text-slate-50 mt-0.5">
-                          <AnimatedNumber value={nutritionTotals.kcal} />{' '}
-                          <span className="text-sm font-normal text-slate-400">/ {targetKcal} ккал</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {prevNutritionDay && (
-                          <button
-                            onClick={handleRepeatYesterdayMeals}
-                            className="px-2.5 py-2 rounded-xl slate-well text-[11px] font-semibold text-slate-200 hover:text-white inline-flex items-center gap-1 active:scale-95 transition-transform"
-                            title={`Скопировать рацион за ${prevNutritionDay.date}`}
-                          >
-                            <RotateCcwIcon className="w-3.5 h-3.5 text-sky-300" />
-                            <span>Вчера</span>
-                          </button>
-                        )}
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setIsQuickAddMealOpen(true);
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 shadow-md shadow-teal-400/20 active:scale-95 transition-transform"
-                        >
-                          <PlusIcon className="w-3.5 h-3.5" />
-                          <span>Быстро</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setNutritionLog((p) => ({ ...p, dayType: 'workout' }));
-                        }}
-                        className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all ${
-                          nutritionLog.dayType === 'workout'
-                            ? 'bg-teal-400/20 border border-teal-400/40 text-teal-200 font-bold'
-                            : 'slate-well text-slate-400'
-                        }`}
-                      >
-                        Тренировочный (3000)
-                      </button>
-                      <button
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setNutritionLog((p) => ({ ...p, dayType: 'rest' }));
-                        }}
-                        className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all ${
-                          nutritionLog.dayType === 'rest'
-                            ? 'bg-teal-400/20 border border-teal-400/40 text-teal-200 font-bold'
-                            : 'slate-well text-slate-400'
-                        }`}
-                      >
-                        День отдыха (2500)
-                      </button>
-                    </div>
-
-                    {/* Apple Activity Rings: Калории / Белки / Углеводы */}
-                    {(() => {
-                      const targetCarbs = Math.round((targetKcal * 0.45) / 4);
-                      const kcalPct = Math.min(1, nutritionTotals.kcal / Math.max(1, targetKcal));
-                      const protPct = Math.min(1, nutritionTotals.p / Math.max(1, targetProtein));
-                      const carbPct = Math.min(1, nutritionTotals.c / Math.max(1, targetCarbs));
-                      const r1 = 50;
-                      const r2 = 38;
-                      const r3 = 26;
-                      const c1 = 2 * Math.PI * r1;
-                      const c2 = 2 * Math.PI * r2;
-                      const c3 = 2 * Math.PI * r3;
-                      return (
-                        <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl slate-well">
-                          <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
-                            <svg className="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
-                              <circle cx="60" cy="60" r={r1} fill="none" stroke="rgba(200,245,80,0.12)" strokeWidth="8" />
-                              <circle
-                                cx="60"
-                                cy="60"
-                                r={r1}
-                                fill="none"
-                                stroke="#C8F550"
-                                strokeWidth="8"
-                                strokeLinecap="round"
-                                strokeDasharray={c1}
-                                strokeDashoffset={c1 * (1 - kcalPct)}
-                                className="transition-all duration-700"
-                              />
-                              <circle cx="60" cy="60" r={r2} fill="none" stroke="rgba(244,244,245,0.12)" strokeWidth="8" />
-                              <circle
-                                cx="60"
-                                cy="60"
-                                r={r2}
-                                fill="none"
-                                stroke="#F4F4F5"
-                                strokeWidth="8"
-                                strokeLinecap="round"
-                                strokeDasharray={c2}
-                                strokeDashoffset={c2 * (1 - protPct)}
-                                className="transition-all duration-700"
-                              />
-                              <circle cx="60" cy="60" r={r3} fill="none" stroke="rgba(161,161,170,0.14)" strokeWidth="8" />
-                              <circle
-                                cx="60"
-                                cy="60"
-                                r={r3}
-                                fill="none"
-                                stroke="#71717A"
-                                strokeWidth="8"
-                                strokeLinecap="round"
-                                strokeDasharray={c3}
-                                strokeDashoffset={c3 * (1 - carbPct)}
-                                className="transition-all duration-700"
-                              />
-                            </svg>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center">
-                              <span className="font-mono tabular text-sm font-extrabold text-slate-50">
-                                {Math.round(kcalPct * 100)}%
-                              </span>
-                              <span className="text-[9px] uppercase tracking-wider text-slate-400">цель</span>
-                            </div>
-                          </div>
-
-                          <div className="flex-1 space-y-2 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: '#C8F550' }} />
-                                Калории
-                              </span>
-                              <span className="font-mono tabular font-bold text-sky-300">
-                                {Math.round(nutritionTotals.kcal)} / {targetKcal}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                                <span className="w-2 h-2 rounded-full bg-zinc-100" />
-                                Белки
-                              </span>
-                              <span className="font-mono tabular font-bold text-slate-100">
-                                {Math.round(nutritionTotals.p)} / {targetProtein} г
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                                <span className="w-2 h-2 rounded-full bg-zinc-500" />
-                                Углеводы
-                              </span>
-                              <span className="font-mono tabular font-bold text-slate-300">
-                                {Math.round(nutritionTotals.c)} / {targetCarbs} г
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-400/10">
-                              <span className="text-slate-400 text-[11px]">Жиры</span>
-                              <span className="font-mono tabular text-[11px] font-bold text-slate-300">
-                                {Math.round(nutritionTotals.f)} г
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Снайпер КБЖУ */}
-                    {sniperPicks.length > 0 && (
-                      <div className="p-3.5 rounded-2xl bg-sky-400/[0.06] border border-sky-400/20 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold text-sky-300 inline-flex items-center gap-1.5">
-                            <SparklesIcon className="w-3.5 h-3.5" />
-                            <span>Снайпер КБЖУ · Добить норму</span>
-                          </span>
-                          <span className="font-mono text-[10px] text-slate-400">
-                            ост. {remainKcal} ккал · Б {remainProt}г
-                          </span>
-                        </div>
-                        <div className="space-y-1.5">
-                          {sniperPicks.map((pick) => (
-                            <div
-                              key={pick.id}
-                              onClick={() => {
-                                setRecipePortionScale(1);
-                                setActiveRecipeSheet(pick);
-                              }}
-                              className="p-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-900 flex items-center justify-between gap-2 cursor-pointer"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-slate-100 truncate">{pick.name}</div>
-                                <div className="font-mono text-[10px] text-sky-300">
-                                  {pick.kcal} ккал · Б {pick.p}г · У {pick.c}г
-                                </div>
-                              </div>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  addMealToLog(pick, 1);
-                                  showToast(`+ ${pick.name} ✓`, 2000);
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-sky-400/20 text-sky-200 font-mono text-xs font-bold shrink-0 active:scale-90"
-                              >
-                                +
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Вода и БАДы (Креатин / Витамины) */}
-                  <div className="slate-card rounded-[26px] p-4 space-y-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-8 h-8 rounded-xl bg-sky-400/15 text-sky-300 flex items-center justify-center">
-                          <DropletIcon className="w-4 h-4" />
-                        </span>
-                        <div>
-                          <div className="text-xs font-bold text-slate-50">Вода за сегодня</div>
-                          <div className="font-mono text-[11px] text-sky-300">
-                            {(waterMl / 1000).toFixed(2)} / {(waterTargetMl / 1000).toFixed(2)} л ({waterPct}%)
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setWaterMl((w) => Math.max(0, w - 250));
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-slate-900 text-slate-400 font-mono text-xs font-bold active:scale-90"
-                        >
-                          -250
-                        </button>
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                            setWaterMl((w) => w + 250);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-sky-400/20 border border-sky-400/35 text-sky-200 font-mono text-xs font-bold active:scale-90"
-                        >
-                          +250
-                        </button>
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                            setWaterMl((w) => w + 500);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-sky-400 text-slate-950 font-mono text-xs font-extrabold active:scale-90"
-                        >
-                          +500
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="w-full h-1.5 rounded-full bg-slate-950/90 overflow-hidden">
-                      <div
-                        style={{ width: `${waterPct}%` }}
-                        className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-500"
-                      />
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-400/10">
-                      <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-2">
-                        Ежедневные БАДы:
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {DAILY_SUPPLEMENTS.map((sup) => {
-                          const done = Boolean(supplementsDone[sup.id]);
-                          return (
-                            <button
-                              key={sup.id}
-                              onClick={() => {
-                                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                setSupplementsDone((prev) => ({ ...prev, [sup.id]: !prev[sup.id] }));
-                              }}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all active:scale-95 inline-flex items-center gap-1.5 ${
-                                done
-                                  ? 'bg-emerald-400/20 border border-emerald-400/40 text-emerald-200'
-                                  : 'slate-well text-slate-400 hover:text-slate-100'
-                              }`}
-                            >
-                              {done && <CheckIcon className="w-3 h-3" />}
-                              <span>{sup.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Съедено сегодня (сгруппировано по приёмам пищи) */}
-                  <div className="slate-card rounded-[26px] p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-slate-50">Приёмы пищи</h3>
-                      {nutritionLog.entries.length > 0 && (
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setNutritionLog((p) => ({ ...p, entries: [] }));
-                          }}
-                          className="text-[11px] text-slate-400 hover:text-slate-200 underline"
-                        >
-                          Очистить день
-                        </button>
-                      )}
-                    </div>
-
-                    {nutritionLog.entries.length === 0 ? (
-                      <div className="py-8 px-4 text-center flex flex-col items-center">
-                        <div className="w-10 h-10 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-2.5">
-                          <SaladIcon className="w-5 h-5" />
-                        </div>
-                        <div className="text-xs font-semibold text-slate-200">Рацион на сегодня пуст</div>
-                        <p className="text-[11px] text-slate-400 mt-1">
-                          Запиши перекус или добавь блюдо из базы рецептов.
-                        </p>
-                        <button
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setIsQuickAddMealOpen(true);
-                          }}
-                          className="mt-3.5 px-3.5 py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 active:scale-95 transition-transform"
-                        >
-                          <PlusIcon className="w-3.5 h-3.5" />
-                          <span>Быстрая запись</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {(['Завтрак', 'Обед', 'Ужин', 'Перекус'] as MealSlot[]).map((slot) => {
-                          const slotItems = groupedEntries[slot];
-                          if (slotItems.length === 0) return null;
-                          const slotKcal = slotItems.reduce((s, x) => s + (Number(x.item.kcal) || 0), 0);
-                          return (
-                            <div key={slot} className="space-y-1.5">
-                              <div className="flex items-center justify-between px-1">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-teal-300">
-                                  {slot}
-                                </span>
-                                <span className="font-mono text-[11px] text-slate-400">{slotKcal} ккал</span>
-                              </div>
-                              {slotItems.map(({ item, origIdx }) => (
-                                <div
-                                  key={item.uid || origIdx}
-                                  className="flex items-center justify-between px-3 py-2.5 rounded-xl slate-well text-xs"
-                                >
-                                  <div className="min-w-0 pr-2">
-                                    <div className="text-slate-100 truncate font-medium">{item.name}</div>
-                                    <div className="font-mono text-[10px] text-slate-400">
-                                      Б {item.p} · Ж {item.f} · У {item.c}
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-3 shrink-0">
-                                    <span className="font-mono tabular text-slate-200 font-bold">{item.kcal} ккал</span>
-                                    <button
-                                      onClick={() => {
-                                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                                        setNutritionLog((p) => ({
-                                          ...p,
-                                          entries: p.entries.filter((_, i) => i !== origIdx),
-                                        }));
-                                      }}
-                                      className="text-slate-400 hover:text-rose-300 font-mono text-sm px-1"
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-TAB 2: ХОЛОДИЛЬНИК + AI-ШЕФ */}
-              {kitchenSubTab === 'fridge' && (
-                <div className="space-y-4 animate-cascade" style={{ animationDelay: '50ms' }}>
-                  <div className="slate-card rounded-[26px] p-4 space-y-3.5">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-semibold text-slate-50">Что есть в холодильнике?</h2>
-                      <button
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setSelectedFridgeItems([]);
-                          setChefRecipe(null);
-                        }}
-                        className="text-[11px] text-slate-400 hover:text-slate-200 underline"
-                      >
-                        Сбросить
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {FRIDGE_PRODUCTS.map((prod) => {
-                        const active = selectedFridgeItems.includes(prod.id);
-                        return (
-                          <button
-                            key={prod.id}
-                            onClick={() => toggleFridgeItem(prod.id)}
-                            className={`px-3 py-2 rounded-xl text-xs font-medium transition-all active:scale-90 ${
-                              active
-                                ? 'bg-teal-400 text-slate-950 font-bold shadow-md shadow-teal-400/20'
-                                : 'slate-well text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {active ? '✓ ' : '+ '}
-                            {prod.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* AI-Chef Generator Button */}
-                    <button
-                      onClick={() => {
-                        NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                        const generated = generateChefRecipe(selectedFridgeItems, remainKcal, remainProt);
-                        setChefRecipe(generated);
-                      }}
-                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-teal-400 to-sky-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-teal-400/20 active:scale-95 transition-transform"
-                    >
-                      <SparklesIcon className="w-4 h-4" />
-                      <span>AI-Шеф: придумать блюдо из выбранного</span>
-                    </button>
-
-                    {chefRecipe && (
-                      <div className="p-3.5 rounded-2xl bg-teal-400/10 border border-teal-400/35 space-y-2.5 animate-cascade">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="text-[10px] font-mono uppercase text-teal-300 font-bold">
-                              AI-Шеф · {chefRecipe.kcal} ккал (Б {chefRecipe.p} · Ж {chefRecipe.f} · У {chefRecipe.c})
-                            </div>
-                            <div className="text-sm font-bold text-slate-50 mt-0.5">{chefRecipe.name}</div>
-                          </div>
-                          <button
-                            onClick={() => setChefRecipe(null)}
-                            className="text-slate-400 hover:text-white font-mono px-1"
-                          >
-                            ×
-                          </button>
-                        </div>
-                        <p className="text-[11px] text-slate-300">{chefRecipe.ingredients}</p>
-                        <p className="text-[11px] text-slate-400 leading-relaxed">{chefRecipe.steps}</p>
-                        <div className="grid grid-cols-2 gap-2 pt-1">
-                          <button
-                            onClick={() => {
-                              setMealTemplates((prev) => [chefRecipe, ...prev]);
-                              showToast('Рецепт от AI-Шефа сохранён в базу ✓');
-                            }}
-                            className="py-2 rounded-xl bg-slate-900 text-teal-200 text-xs font-bold active:scale-95"
-                          >
-                            Сохранить в рецепты
-                          </button>
-                          <button
-                            onClick={() => {
-                              addMealToLog(chefRecipe, 1);
-                              showToast(`+ ${chefRecipe.name} в рацион ✓`);
-                            }}
-                            className="py-2 rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold active:scale-95"
-                          >
-                            + В рацион
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="pt-3 border-t border-slate-400/10 space-y-2">
-                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
-                        Подходящие рецепты из базы ({fridgeMatchedRecipes.length}):
-                      </div>
-                      {fridgeMatchedRecipes.map((m) => (
-                        <div
-                          key={m.id}
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setRecipePortionScale(1);
-                            setActiveRecipeSheet(m);
-                          }}
-                          className="p-3 rounded-2xl slate-well cursor-pointer flex items-center justify-between gap-2 active:scale-[0.99] transition-transform"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-50 truncate">{m.name}</div>
-                            <div className="font-mono text-[10px] text-teal-300 mt-0.5">
-                              Совпадений: {m.hits} · {m.kcal} ккал (Б {m.p}г)
-                            </div>
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              addMealToLog(m, 1);
-                              showToast(`+ ${m.name} ✓`, 2000);
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-teal-400/20 text-teal-200 font-mono text-xs font-bold shrink-0 active:scale-90"
-                          >
-                            +
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-TAB 3: СПИСОК ПОКУПОК */}
-              {kitchenSubTab === 'shopping' && (
-                <div className="slate-card rounded-[26px] p-4 space-y-3 animate-cascade" style={{ animationDelay: '50ms' }}>
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-slate-50">
-                      Список покупок ({shoppingList.filter((i) => !i.done).length})
-                    </h3>
-                    {shoppingList.length > 0 && (
-                      <button
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setShoppingList((prev) => prev.filter((i) => !i.done));
-                        }}
-                        className="text-[11px] text-slate-400 hover:text-slate-200 underline"
-                      >
-                        Убрать купленное
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Добавить продукт (напр. Творог 500 г)..."
-                      value={newShoppingInput}
-                      onChange={(e) => setNewShoppingInput(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && handleAddManualShoppingItem()}
-                      className="flex-1 slate-well rounded-xl px-3 py-2.5 text-xs text-slate-50 focus:outline-none"
-                    />
-                    <button
-                      onClick={handleAddManualShoppingItem}
-                      className="px-4 py-2.5 rounded-xl bg-teal-400 text-slate-950 font-mono text-xs font-extrabold active:scale-90"
-                    >
-                      +
-                    </button>
-                  </div>
-
-                  {shoppingList.length === 0 ? (
-                    <div className="py-9 px-4 text-center flex flex-col items-center">
-                      <div className="w-10 h-10 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center text-slate-400 mb-2.5">
-                        <CartIcon className="w-5 h-5" />
-                      </div>
-                      <div className="text-xs font-semibold text-slate-200">Список покупок пуст</div>
-                      <p className="text-[11px] text-slate-400 mt-1 max-w-[250px]">
-                        Введи продукт выше или нажми на иконку корзины в любом рецепте.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {shoppingList.map((item) => (
-                        <div
-                          key={item.id}
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setShoppingList((prev) =>
-                              prev.map((it) => (it.id === item.id ? { ...it, done: !it.done } : it))
-                            );
-                          }}
-                          className={`px-3 py-2.5 rounded-xl slate-well text-xs flex items-center justify-between gap-2 cursor-pointer transition-opacity ${
-                            item.done ? 'opacity-45 line-through' : 'opacity-100'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className={`w-4 h-4 rounded flex items-center justify-center font-mono text-[10px] shrink-0 ${
-                                item.done ? 'bg-teal-400 text-slate-950 font-bold' : 'bg-slate-800'
-                              }`}
-                            >
-                              {item.done ? '✓' : ''}
-                            </span>
-                            <span className="text-slate-100 truncate">{item.text}</span>
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShoppingList((prev) => prev.filter((it) => it.id !== item.id));
-                            }}
-                            className="text-slate-500 hover:text-white font-mono px-1"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })()}
-
-        {/* ================= TAB 4: СИЛА & АНАЛИТИКА (2 КОМПАКТНЫХ СЕГМЕНТА) ================= */}
+        {/* ================= TAB 4: СИЛА & АНАЛИТИКА (LAZY FEATURE) ================= */}
         {activeTab === 'calc' && (
-          <div className="max-w-3xl mx-auto space-y-4 mt-1">
-            {/* iOS Segmented Control: Сила / Аналитика */}
-            <div className="animate-cascade slate-card rounded-2xl p-1.5" style={{ animationDelay: '20ms' }}>
-              <div className="relative grid grid-cols-2">
-                <div
-                  style={{
-                    width: '50%',
-                    transform: `translateX(${calcSubTab === 'strength' ? 0 : 100}%)`,
-                  }}
-                  className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
-                >
-                  <div className="w-full h-full rounded-xl bg-sky-400 shadow-lg shadow-sky-400/20" />
-                </div>
-                {(
-                  [
-                    { id: 'strength', label: 'Сила и 1ПМ' },
-                    { id: 'analytics', label: 'Аналитика и 3D' },
-                  ] as const
-                ).map((st) => {
-                  const active = calcSubTab === st.id;
-                  return (
-                    <button
-                      key={st.id}
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
-                        setCalcSubTab(st.id);
-                      }}
-                      className={`relative z-10 py-2 rounded-xl text-xs font-bold transition-colors ${
-                        active ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {calcSubTab === 'strength' ? (
-              <div className="space-y-4 animate-cascade" style={{ animationDelay: '40ms' }}>
-                <div className="slate-card rounded-[26px] p-5">
-                  <h2 className="text-sm font-semibold text-slate-50">Твои 1ПМ: Жим, Присед, Становая</h2>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Любое изменение мгновенно пересчитывает веса во всех программах.
-                  </p>
-                  <div className="mt-4 space-y-3">
-                    {exercises.map((ex) => (
-                      <div key={ex.id} className="p-3.5 rounded-2xl slate-well">
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="text-sm font-medium text-slate-50">{ex.name}</div>
-                            <div className="text-[11px] font-mono text-slate-400">
-                              Гриф {ex.barbellWeight} кг · Шаг 2.5 кг
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => handleUpdate1RM(ex.id, ex.oneRepMax - 2.5)}
-                              className="w-9 h-9 rounded-xl bg-slate-900 font-mono text-xs text-slate-200 active:scale-90 transition-transform"
-                            >
-                              -2.5
-                            </button>
-                            <div className="flex items-baseline bg-slate-950/90 border border-slate-400/15 rounded-xl px-3 py-1.5">
-                              <input
-                                type="number"
-                                step="2.5"
-                                value={ex.oneRepMax || ''}
-                                onChange={(e) => handleUpdate1RM(ex.id, e.target.value)}
-                                className="w-16 text-center bg-transparent font-mono tabular text-base font-bold text-violet-300 focus:outline-none"
-                              />
-                              <span className="text-xs text-slate-400 font-mono">кг</span>
-                            </div>
-                            <button
-                              onClick={() => handleUpdate1RM(ex.id, ex.oneRepMax + 2.5)}
-                              className="w-9 h-9 rounded-xl bg-slate-900 font-mono text-xs text-slate-200 active:scale-90 transition-transform"
-                            >
-                              +2.5
-                            </button>
-                          </div>
-                        </div>
-                        <Sparkline1RM history={ex.history} currentWeight={ex.oneRepMax} id={ex.id} />
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-400/10">
-                    <div className="p-3.5 rounded-2xl slate-well">
-                      <div className="text-[10px] uppercase text-slate-400">Сумма троеборья (SBD)</div>
-                      <div className="font-mono tabular text-xl font-bold text-slate-50 mt-1">
-                        <AnimatedNumber value={sbdTotal} /> кг
-                      </div>
-                    </div>
-                    <div className="p-3.5 rounded-2xl slate-well">
-                      <div className="text-[10px] uppercase text-slate-400">Коэффициент DOTS</div>
-                      <div className="font-mono tabular text-xl font-bold text-violet-300 mt-1">
-                        <AnimatedNumber value={dotsScore} decimals={1} />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* PR Forecast & 3-Attempt Meet Planner */}
-                {(() => {
-                  const targetEx = exercises.find((e) => e.id === plannerExId) || exercises[0];
-                  const cur1RM = targetEx?.oneRepMax || 0;
-                  const hist = targetEx?.history || [];
-                  let weeklyRate = 1.25;
-                  if (hist.length >= 2) {
-                    const first = hist[0];
-                    const last = hist[hist.length - 1];
-                    const daysDiff = Math.max(
-                      7,
-                      (new Date(last.date).getTime() - new Date(first.date).getTime()) / (1000 * 60 * 60 * 24)
-                    );
-                    const gain = last.weight - first.weight;
-                    if (gain > 0) {
-                      weeklyRate = Math.max(0.5, Math.min(5, (gain / daysDiff) * 7));
-                    }
-                  }
-                  const kgLeft = Math.max(0, plannerGoalKg - cur1RM);
-                  const weeksEst = kgLeft > 0 ? Math.ceil(kgLeft / weeklyRate) : 0;
-                  const attempts = [
-                    { label: '1-я · Уверенная', pct: 92, kg: roundToStep(cur1RM * 0.92, 2.5, 20) },
-                    { label: '2-я · Рабочий макс', pct: 97, kg: roundToStep(cur1RM * 0.97, 2.5, 20) },
-                    { label: '3-я · Новый PR', pct: 102, kg: roundToStep(Math.max(cur1RM * 1.02, cur1RM + 2.5), 2.5, 20) },
-                  ];
-                  return (
-                    <div className="slate-card rounded-[26px] p-5 space-y-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-[10px] font-mono uppercase tracking-widest text-sky-300 font-bold">
-                            Прогноз и проходка
-                          </div>
-                          <h3 className="text-sm font-semibold text-slate-50 mt-0.5">План на рекорд</h3>
-                        </div>
-                        <select
-                          value={plannerExId}
-                          onChange={(e) => {
-                            const nextId = e.target.value as ExerciseId;
-                            setPlannerExId(nextId);
-                            const found = exercises.find((x) => x.id === nextId);
-                            if (found) setPlannerGoalKg(Math.ceil((found.oneRepMax + 10) / 5) * 5);
-                          }}
-                          className="slate-well rounded-xl px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none"
-                        >
-                          {exercises.map((ex) => (
-                            <option key={ex.id} value={ex.id} className="bg-slate-950">
-                              {ex.shortName}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-[10px] uppercase tracking-wider text-slate-400">Цель (кг)</div>
-                          <div className="flex items-center gap-1.5 mt-1">
-                            <input
-                              type="number"
-                              step="2.5"
-                              value={plannerGoalKg || ''}
-                              onChange={(e) => setPlannerGoalKg(parseFloat(e.target.value) || 0)}
-                              className="w-16 bg-slate-950/80 border border-slate-400/15 rounded-lg px-2 py-1 font-mono text-sm font-bold text-sky-300 focus:outline-none"
-                            />
-                            <span className="font-mono text-xs text-slate-400">кг</span>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-[10px] uppercase tracking-wider text-slate-400">Ориентир</div>
-                          <div className="font-mono text-sm font-extrabold text-slate-50 mt-1">
-                            {kgLeft <= 0 ? 'Цель достигнута ✓' : `~${weeksEst} нед.`}
-                          </div>
-                          {kgLeft > 0 && (
-                            <div className="font-mono text-[10px] text-slate-400">
-                              +{kgLeft.toFixed(1)} кг · ~{weeklyRate.toFixed(1)} кг/нед
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                          Раскладка 3 попыток проходки:
-                        </div>
-                        {attempts.map((att, idx) => {
-                          const { plates } = calculatePlatesPerSide(att.kg, targetEx?.barbellWeight || 20);
-                          return (
-                            <div
-                              key={att.pct}
-                              className="px-3 py-2 rounded-xl slate-well flex items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-slate-100">{att.label}</div>
-                                <div className="font-mono text-[10px] text-slate-400">
-                                  {att.pct}% · блины: {plates.map((p) => p.label).join('+') || 'гриф'}
-                                </div>
-                              </div>
-                              <span
-                                className={`font-mono tabular text-sm font-extrabold shrink-0 ${
-                                  idx === 2 ? 'text-sky-300' : 'text-slate-100'
-                                }`}
-                              >
-                                {att.kg} кг
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                <div className="slate-card rounded-[26px] p-5">
-                  <h3 className="text-sm font-semibold text-slate-50">Калькулятор e1RM (Эпли / Бжицки)</h3>
-                  <div className="mt-3">
-                    <select
-                      value={calcExId}
-                      onChange={(e) => setCalcExId(e.target.value as ExerciseId)}
-                      className="w-full slate-well rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-none"
-                    >
-                      {exercises.map((ex) => (
-                        <option key={ex.id} value={ex.id} className="bg-slate-950">
-                          {ex.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 mt-3">
-                    <div className="slate-well rounded-xl p-3">
-                      <label className="text-[11px] text-slate-400 block">Вес (кг)</label>
-                      <input
-                        type="number"
-                        step="2.5"
-                        value={calcWeight}
-                        onChange={(e) => setCalcWeight(parseFloat(e.target.value) || 0)}
-                        className="w-full mt-1 bg-transparent font-mono tabular text-lg font-bold text-slate-50 focus:outline-none"
-                      />
-                    </div>
-                    <div className="slate-well rounded-xl p-3">
-                      <label className="text-[11px] text-slate-400 block">Повторения</label>
-                      <input
-                        type="number"
-                        min="1"
-                        max="20"
-                        value={calcReps}
-                        onChange={(e) => setCalcReps(parseInt(e.target.value, 10) || 1)}
-                        className="w-full mt-1 bg-transparent font-mono tabular text-lg font-bold text-slate-50 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div className="mt-4 p-4 rounded-2xl slate-well flex items-center justify-between">
-                    <div>
-                      <div className="text-[11px] text-slate-400">Расчетный 1ПМ:</div>
-                      <div className="font-mono tabular text-2xl font-bold text-violet-300">
-                        <AnimatedNumber value={calculateE1RM(calcWeight, calcReps)} decimals={1} /> кг
-                      </div>
-                    </div>
-                    <button
-                      onClick={() =>
-                        handleUpdate1RM(calcExId, roundToStep(calculateE1RM(calcWeight, calcReps), 2.5, 20))
-                      }
-                      className="px-3.5 py-2.5 rounded-xl bg-violet-400 hover:bg-violet-300 text-slate-950 text-xs font-extrabold active:scale-90 transition-transform"
-                    >
-                      В базу 1ПМ
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4 animate-cascade" style={{ animationDelay: '40ms' }}>
-                {/* Holographic Athlete Pass with iPhone Gyroscope (Lazy) */}
-                <ErrorBoundary moduleName="Карта атлета" compact>
-                  <Suspense fallback={<div className="slate-card rounded-[26px] h-44 animate-pulse" />}>
-                    <AthleteRankCard
-                      athleteName={userProfile.name}
-                      gender={userProfile.gender}
-                      bodyweight={nutritionLog.bodyweight}
-                      sbdTotal={sbdTotal}
-                      dotsScore={dotsScore}
-                      exercises={exercises}
-                      sessions={workoutSessions}
-                      hapticsEnabled={iosSettings.hapticsEnabled}
-                      soundEnabled={iosSettings.soundEffectsEnabled}
-                      onToast={(msg) => showToast(msg, 3000)}
-                    />
-                  </Suspense>
-                </ErrorBoundary>
-
-                {/* Interactive 3D Muscle Workload Breakdown */}
-                <ErrorBoundary moduleName="3D-мышцы" compact>
-                  <Suspense
-                    fallback={
-                      <div className="slate-card rounded-[26px] p-8 text-center text-xs font-mono text-slate-400">
-                        Загрузка 3D-модели мышц...
-                      </div>
-                    }
-                  >
-                    <MuscleLoad3D
-                      todayLoad={todayMuscleLoad}
-                      weekLoad={weekMuscleLoad}
-                      hapticsEnabled={iosSettings.hapticsEnabled}
-                    />
-                  </Suspense>
-                </ErrorBoundary>
-
-                {/* Clickable 12-Week Activity Heatmap */}
-                <div className="slate-card rounded-[26px] p-4 sm:p-5">
-                  <StreakHeatmap
-                    sessions={workoutSessions}
-                    onSelectDate={(dateKey) => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setSelectedHistoryDate(dateKey);
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
+          <ErrorBoundary moduleName="Аналитика" compact>
+            <Suspense fallback={<div className="ic-arch-skeleton h-64 mt-1" />}>
+              <AnalyticsTab
+                exercises={exercises}
+                handleUpdate1RM={handleUpdate1RM}
+                sbdTotal={sbdTotal}
+                dotsScore={dotsScore}
+                userProfile={userProfile}
+                nutritionLog={nutritionLog}
+                workoutSessions={workoutSessions}
+                bodyMeasurements={bodyMeasurements}
+                setBodyMeasurements={setBodyMeasurements}
+                todayMuscleLoad={todayMuscleLoad}
+                weekMuscleLoad={weekMuscleLoad}
+                iosSettings={iosSettings}
+                setSelectedHistoryDate={setSelectedHistoryDate}
+                showToast={showToast}
+                onApplyDeload={() => {
+                  setReadinessShift(-15);
+                  showToast('Deload −15% активирован на рабочие веса ✓', 3000);
+                }}
+                onOpenCycleReport={handleOpenCycleReport}
+                onExportCycleCsv={handleExportCycleCsv}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
+        </div>
       </div>
 
       {/* ================= BOTTOM SHEET: МЕНЕДЖЕР ПРОГРАММ ================= */}
-      <BottomSheet
-        isOpen={isProgramsSheetOpen}
-        onClose={() => setIsProgramsSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
-        title={programsSheetMode === 'list' ? 'Мои программы тренировок' : 'Добавить новую программу'}
-        subtitle="Мульти-цикл · Автопересчет от 1ПМ"
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        <div className="relative grid grid-cols-2 p-1 slate-well rounded-xl my-3">
-          <div
-            style={{
-              width: '50%',
-              transform: `translateX(${programsSheetMode === 'list' ? 0 : 100}%)`,
-            }}
-            className="magnetic-pill absolute top-1 bottom-1 left-0 px-1 pointer-events-none"
-          >
-            <div className="w-full h-full rounded-lg bg-slate-800 shadow" />
-          </div>
-          <button
-            onClick={() => {
-              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-              setProgramsSheetMode('list');
-            }}
-            className={`relative z-10 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              programsSheetMode === 'list' ? 'text-slate-50' : 'text-slate-400'
-            }`}
-          >
-            Список ({programs.length})
-          </button>
-          <button
-            onClick={() => {
-              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-              setProgramsSheetMode('add');
-            }}
-            className={`relative z-10 py-2 rounded-lg text-xs font-semibold transition-colors ${
-              programsSheetMode === 'add' ? 'text-slate-50' : 'text-slate-400'
-            }`}
-          >
-            + Добавить новую
-          </button>
-        </div>
-
-        {programsSheetMode === 'list' ? (
-          <div className="space-y-2.5 mt-2">
-            {programs.map((prog) => {
-              const isActive = prog.id === activeProgram.id;
-              const pos = programPositions[prog.id] || { week: 1, dayIdx: 0 };
-              return (
-                <div
-                  key={prog.id}
-                  onClick={() => handleSwitchProgram(prog.id)}
-                  className={`p-3.5 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 active:scale-[0.985] ${
-                    isActive ? 'bg-sky-400/15 border border-sky-400/40 shadow-lg' : 'slate-well hover:bg-slate-900/80'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-[11px] font-bold shrink-0 ${
-                        isActive ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-200'
-                      }`}
-                    >
-                      {prog.badge}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-slate-50 truncate">{prog.title}</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {prog.description} · сейчас Нед {pos.week}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {isActive && (
-                      <span className="px-2 py-0.5 rounded-full bg-sky-400 text-slate-950 font-mono text-[10px] font-extrabold">
-                        АКТИВНА
-                      </span>
-                    )}
-                    {!prog.isBuiltIn && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleDeleteProgram(prog.id);
-                        }}
-                        className="w-8 h-8 rounded-lg bg-slate-900 text-slate-300 hover:text-white font-mono text-xs flex items-center justify-center"
-                        title="Удалить программу"
-                      >
-                        <TrashIcon className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
+      {isProgramsSheetOpen && (
+        <Suspense fallback={null}>
+          <ProgramsSheet
+            isProgramsSheetOpen={isProgramsSheetOpen}
+            setIsProgramsSheetOpen={setIsProgramsSheetOpen}
+            programs={programs}
+            activeProgram={activeProgram}
+            programPositions={programPositions}
+            programsSheetMode={programsSheetMode}
+            setProgramsSheetMode={setProgramsSheetMode}
+            newProgTitle={newProgTitle}
+            setNewProgTitle={setNewProgTitle}
+            newProgBadge={newProgBadge}
+            setNewProgBadge={setNewProgBadge}
+            newProgRawText={newProgRawText}
+            setNewProgRawText={setNewProgRawText}
+            pdfImportStatus={pdfImportStatus}
+            setPdfImportStatus={setPdfImportStatus}
+            parsedNewStats={parsedNewStats}
+            handleSwitchProgram={handleSwitchProgram}
+            handleDeleteProgram={handleDeleteProgram}
+            handlePdfProgramUpload={handlePdfProgramUpload}
+            handleProgramPhotoUpload={handleProgramPhotoUpload}
+            handleSaveNewProgram={handleSaveNewProgram}
+            exercises={exercises}
+            onCreateStructuredProgram={(newProg) => {
+              const exists = programs.some((p) => p.id === newProg.id);
+              setPrograms((prev) =>
+                exists ? prev.map((p) => (p.id === newProg.id ? newProg : p)) : [...prev, newProg]
               );
-            })}
-          </div>
-        ) : (
-          <div className="space-y-3 mt-2 text-xs">
-            <div>
-              <div className="text-[11px] text-slate-400 mb-1.5">Быстрые шаблоны (нажми для примера):</div>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_PROGRAM_PRESETS.map((pr, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setNewProgTitle(pr.title);
-                      setNewProgBadge(pr.badge);
-                      setNewProgRawText(pr.text);
-                      setPdfImportStatus('');
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg slate-well hover:bg-slate-900 text-[11px] text-sky-300 font-medium active:scale-95"
-                  >
-                    {pr.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-2">
-                <label className="text-[11px] text-slate-400 block mb-1">Название программы:</label>
-                <input
-                  type="text"
-                  placeholder="Напр. Русский цикл 6 нед"
-                  value={newProgTitle}
-                  onChange={(e) => setNewProgTitle(e.target.value)}
-                  className="w-full slate-well rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block mb-1">Бейдж:</label>
-                <input
-                  type="text"
-                  maxLength={6}
-                  placeholder="5×5"
-                  value={newProgBadge}
-                  onChange={(e) => setNewProgBadge(e.target.value)}
-                  className="w-full slate-well rounded-xl px-3 py-2 font-mono text-xs text-sky-300 uppercase focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div
-              onClick={() => pdfFileInputRef.current?.click()}
-              className="slate-well rounded-xl p-3 text-center cursor-pointer hover:bg-slate-900/80 transition-colors"
-            >
-              <input
-                ref={pdfFileInputRef}
-                type="file"
-                accept="application/pdf"
-                className="hidden"
-                onChange={(e) => void handlePdfProgramUpload(e.target.files?.[0])}
-              />
-              <div className="flex items-center justify-center gap-3">
-                <span className="text-xs font-medium text-slate-100 inline-flex items-center gap-1.5"><FileTextIcon className="w-3.5 h-3.5 text-sky-300" /><span>Загрузить PDF</span></span>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    progPhotoInputRef.current?.click();
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-sky-400/20 border border-sky-400/35 text-sky-200 text-[11px] font-bold"
-                >
-                  <span className="inline-flex items-center gap-1"><CameraIcon className="w-3.5 h-3.5" /><span>Фото (AI)</span></span>
-                </button>
-                <input
-                  ref={progPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => void handleProgramPhotoUpload(e.target.files?.[0])}
-                />
-              </div>
-              <div className="text-[10px] text-slate-400 mt-0.5">
-                Или вставь текст в любом формате: «Жим 5х5 @ 80%» или «Жим 75х3х5»
-              </div>
-              {pdfImportStatus && <div className="mt-1.5 text-[11px] font-mono text-sky-300">{pdfImportStatus}</div>}
-            </div>
-
-            <div>
-              <textarea
-                rows={7}
-                value={newProgRawText}
-                onChange={(e) => setNewProgRawText(e.target.value)}
-                placeholder={`Неделя 1
-Пн
-Присед 4х6 @ 77.5%
-Жим лежа 5х5 @ 80%
-Подтягивания 4х10
-Ср
-Становая тяга 4х4 @ 82.5%`}
-                className="w-full slate-well rounded-xl p-3 font-mono text-[11px] text-slate-100 leading-relaxed focus:outline-none"
-              />
-            </div>
-
-            <div className="p-3 rounded-xl slate-well flex items-center justify-between">
-              <span className="text-[11px] text-slate-400">Распознано парсером:</span>
-              {parsedNewStats.wCount > 0 ? (
-                <span className="font-mono text-[11px] font-bold text-sky-300">
-                  {parsedNewStats.wCount} нед · {parsedNewStats.dCount} дн · {parsedNewStats.exCount} упр
-                </span>
-              ) : (
-                <span className="font-mono text-[11px] text-slate-500">Жду текст программы...</span>
-              )}
-            </div>
-
-            <button
-              disabled={parsedNewStats.wCount === 0}
-              onClick={() => void handleSaveNewProgram()}
-              className={`w-full py-3.5 rounded-xl text-xs font-extrabold transition-all active:scale-95 ${
-                parsedNewStats.wCount > 0
-                  ? 'bg-sky-400 hover:bg-sky-300 text-slate-950 shadow-lg shadow-sky-400/25'
-                  : 'bg-slate-900 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              Сохранить и переключиться на программу ✓
-            </button>
-          </div>
-        )}
-      </BottomSheet>
-
+              setActiveProgramId(newProg.id);
+              if (!exists) {
+                setProgramPositions((prev) => ({ ...prev, [newProg.id]: { week: 1, dayIdx: 0 } }));
+              }
+              showToast(exists ? `Программа «${newProg.title}» обновлена` : `Программа «${newProg.title}» создана`, 3000);
+            }}
+            showToast={showToast}
+            iosSettings={iosSettings}
+          />
+        </Suspense>
+      )}
       {/* ================= BOTTOM SHEET: КАРТОЧКА РЕЦЕПТА ================= */}
       <BottomSheet
         isOpen={Boolean(activeRecipeSheet)}
@@ -4771,89 +3198,88 @@ export default function App() {
           setIsCookMode(false);
           setActiveRecipeSheet(null);
         }}
-        onDragProgress={setSheetDragRatio}
         title={activeRecipeSheet?.name || ''}
         subtitle={
           activeRecipeSheet
             ? isCookMode
-              ? 'Режим «Готовлю» · Экран не гаснет'
+              ? 'Режим «Готовлю» · Экран активен'
               : `${activeRecipeSheet.category} · ${activeRecipeSheet.portionNote}`
             : ''
         }
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         {activeRecipeSheet && (
-          <div>
-            {/* Cook Mode Toggle */}
-            <div className="flex items-center justify-between slate-well rounded-xl p-2 mb-3">
-              <span className="text-[11px] font-semibold text-slate-200 pl-2 inline-flex items-center gap-1.5">
-                <FlameIcon className="w-3.5 h-3.5 text-sky-300" />
-                <span>Режим «Готовлю»</span>
-              </span>
-              <button
-                onClick={() => {
-                  NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                  setIsCookMode((v) => !v);
-                }}
-                className={`px-3 py-1 rounded-lg font-mono text-[11px] font-bold transition-all active:scale-95 ${
-                  isCookMode ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-300'
-                }`}
-              >
-                {isCookMode ? 'Вкл · Экран активен' : 'Включить'}
-              </button>
+          <div className="space-y-3.5 mt-1">
+            {/* Cook Mode Native iOS Switch */}
+            <div className="ic-grouped-section">
+              <div className="ic-grouped-row flex items-center justify-between gap-3">
+                <span className="text-xs font-medium luma-title inline-flex items-center gap-2">
+                  <FlameIcon className="w-3.5 h-3.5 luma-muted" />
+                  <span>Режим «Готовлю» (не гасить экран)</span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isCookMode}
+                  onClick={() => {
+                    NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                    setIsCookMode((v) => !v);
+                  }}
+                  className={`ic-ios-switch ${isCookMode ? 'is-on' : ''}`}
+                >
+                  <div className="ic-ios-switch-thumb" />
+                </button>
+              </div>
             </div>
 
             {!isCookMode && (
               <>
-                <div className="flex items-center justify-between slate-well rounded-xl p-2 mb-3">
-                  <span className="text-[11px] text-slate-400 pl-2">Размер порции:</span>
-                  <div className="flex gap-1">
-                    {[0.5, 1, 1.5, 2].map((sc) => (
-                      <button
-                        key={sc}
-                        onClick={() => {
-                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                          setRecipePortionScale(sc);
-                        }}
-                        className={`px-2.5 py-1 rounded-lg font-mono text-xs font-semibold transition-all ${
-                          recipePortionScale === sc ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-900 text-slate-300'
-                        }`}
-                      >
-                        {sc}×
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {/* Tactile Precision Dial for Portion Scaling (0.5x — 3.0x) */}
+                <PrecisionDial
+                  label="Масштаб порции"
+                  value={recipePortionScale}
+                  min={0.5}
+                  max={3}
+                  step={0.25}
+                  unit="×"
+                  onChange={setRecipePortionScale}
+                  hapticsEnabled={iosSettings.hapticsEnabled}
+                  soundEnabled={iosSettings.soundEffectsEnabled}
+                />
 
-                <div className="grid grid-cols-4 gap-2 my-3">
-                  <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] text-slate-400">Калории</div>
-                    <div className="font-mono tabular text-sm font-bold text-amber-300">
+                {/* Rolling Odometer Macro Telemetry */}
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                  <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
+                    <div className="text-[10px] luma-muted truncate">Ккал</div>
+                    <div className="font-mono tabular text-sm font-bold ic-signal-text mt-0.5">
                       <AnimatedNumber value={Math.round(activeRecipeSheet.kcal * recipePortionScale)} />
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] text-slate-400">Белки</div>
-                    <div className="font-mono tabular text-sm font-bold text-slate-50">
-                      <AnimatedNumber value={Math.round(activeRecipeSheet.p * recipePortionScale)} /> г
+                  <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
+                    <div className="text-[10px] luma-muted truncate">Белки</div>
+                    <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
+                      <AnimatedNumber value={Math.round(activeRecipeSheet.p * recipePortionScale)} />
+                      <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] text-slate-400">Жиры</div>
-                    <div className="font-mono tabular text-sm font-bold text-slate-50">
-                      <AnimatedNumber value={Math.round(activeRecipeSheet.f * recipePortionScale)} /> г
+                  <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
+                    <div className="text-[10px] luma-muted truncate">Жиры</div>
+                    <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
+                      <AnimatedNumber value={Math.round(activeRecipeSheet.f * recipePortionScale)} />
+                      <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-xl slate-well text-center">
-                    <div className="text-[10px] text-slate-400">Углеводы</div>
-                    <div className="font-mono tabular text-sm font-bold text-slate-50">
-                      <AnimatedNumber value={Math.round(activeRecipeSheet.c * recipePortionScale)} /> г
+                  <div className="min-w-0 overflow-hidden p-2 sm:p-2.5 rounded-xl slate-well text-center">
+                    <div className="text-[10px] luma-muted truncate">Углеводы</div>
+                    <div className="font-mono tabular text-sm font-bold luma-title mt-0.5">
+                      <AnimatedNumber value={Math.round(activeRecipeSheet.c * recipePortionScale)} />
+                      <span className="font-sans text-[10px] font-normal luma-muted ml-0.5">г</span>
                     </div>
                   </div>
                 </div>
 
                 {activeRecipeSheet.video && (
-                  <div className="my-3 rounded-2xl overflow-hidden bg-slate-950">
+                  <div className="rounded-2xl overflow-hidden bg-black">
                     <video
                       src={activeRecipeSheet.video}
                       controls
@@ -4866,17 +3292,20 @@ export default function App() {
               </>
             )}
 
-            <div className="mt-3 p-3.5 rounded-2xl slate-well">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-semibold text-slate-200">Ингредиенты (отмечай тапом):</span>
+            {/* Interactive InsetGrouped Ingredient Checklist */}
+            <div>
+              <div className="flex items-center justify-between px-1 pb-1.5">
+                <span className="ic-grouped-label !p-0">Ингредиенты</span>
                 <button
+                  type="button"
                   onClick={() => addRecipeIngredientsToShoppingList(activeRecipeSheet)}
-                  className="text-[11px] font-mono text-amber-300 hover:underline"
+                  className="text-[11px] font-medium luma-title hover:underline inline-flex items-center gap-1"
                 >
-                  + В список покупок
+                  <CartIcon className="w-3 h-3" />
+                  <span>В покупки</span>
                 </button>
               </div>
-              <div className="space-y-1.5">
+              <div className="ic-grouped-section">
                 {activeRecipeSheet.ingredients.split(',').map((ing, i) => {
                   const cleanIng = ing.trim().replace(/\.$/, '');
                   if (!cleanIng) return null;
@@ -4884,28 +3313,42 @@ export default function App() {
                   return (
                     <button
                       key={i}
+                      type="button"
                       onClick={() => toggleIngredientCheck(activeRecipeSheet.id, i)}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-                        isChecked ? 'bg-slate-950/60 text-slate-500 line-through' : 'bg-slate-900/90 text-slate-100'
+                      className={`ic-grouped-row w-full text-left text-xs flex items-center gap-2.5 transition-opacity ${
+                        isChecked ? 'opacity-45' : 'opacity-100'
                       }`}
                     >
                       <span
-                        className={`w-4 h-4 rounded flex items-center justify-center font-mono text-[10px] ${
-                          isChecked ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-800'
+                        className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition-colors ${
+                          isChecked ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'border border-[var(--ic-card-active-border)]'
                         }`}
                       >
-                        {isChecked ? '✓' : ''}
+                        {isChecked && <CheckIcon className="w-2.5 h-2.5" />}
                       </span>
-                      <span>{scaleIngredientText(cleanIng, recipePortionScale)}</span>
+                      <span className={`ic-strike-text luma-title ${isChecked ? 'is-done' : ''}`}>
+                        {scaleIngredientText(cleanIng, recipePortionScale)}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="mt-3 p-3.5 rounded-2xl slate-well text-xs space-y-2.5">
-              <div className="text-[11px] font-semibold text-slate-200">Приготовление:</div>
-              <p className={isCookMode ? "text-base text-slate-100 leading-relaxed font-medium" : "text-slate-300 leading-relaxed"}>{activeRecipeSheet.steps}</p>
+            {/* Steps & Extracted Kitchen Timers */}
+            <div className="ic-grouped-section p-3.5 text-xs space-y-2.5">
+              <div className="text-[11px] font-medium uppercase tracking-wider luma-muted">
+                Приготовление
+              </div>
+              <p
+                className={
+                  isCookMode
+                    ? 'text-base luma-title leading-relaxed font-medium'
+                    : 'luma-title opacity-85 leading-relaxed'
+                }
+              >
+                {activeRecipeSheet.steps}
+              </p>
               {(() => {
                 const mins = extractCookMinutes(activeRecipeSheet.steps);
                 if (mins.length === 0) return null;
@@ -4914,11 +3357,12 @@ export default function App() {
                     {mins.map((m) => (
                       <button
                         key={m}
+                        type="button"
                         onClick={() => {
                           startTimer(m * 60);
                           showToast(`Кухонный таймер на ${m} мин запущен ✓`);
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-400/35 text-amber-200 font-mono text-[11px] font-bold inline-flex items-center gap-1.5 active:scale-95"
+                        className="luma-surface-tile px-3 py-1.5 rounded-xl font-mono text-[11px] font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-transform"
                       >
                         <ClockIcon className="w-3.5 h-3.5" />
                         <span>Таймер {m} мин</span>
@@ -4930,284 +3374,54 @@ export default function App() {
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 addMealToLog(activeRecipeSheet, recipePortionScale);
                 setActiveRecipeSheet(null);
               }}
-              className="w-full mt-4 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-lg shadow-amber-400/20 active:scale-95 transition-transform"
+              className="luma-primary-btn w-full h-12 rounded-2xl text-xs font-semibold active:scale-[0.98] transition-transform"
             >
-              + В рацион ({Math.round(activeRecipeSheet.kcal * recipePortionScale)} ккал)
+              Съел · +{Math.round(activeRecipeSheet.kcal * recipePortionScale)} ккал в дневник
             </button>
           </div>
         )}
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: НАСТРОЙКИ iOS & DYNAMIC ISLAND ================= */}
-      <BottomSheet
-        isOpen={isSettingsSheetOpen}
-        onClose={() => setIsSettingsSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
-        title="Настройки"
-        subtitle={isNativeApp ? 'Режим: Native Capacitor + ActivityKit' : 'Режим: iOS PWA + Three.js WebGL'}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        <div className="space-y-3 mt-2 text-xs">
-          {/* Theme & OLED Mode */}
-          <div className="p-3.5 rounded-2xl slate-well space-y-2.5">
-            <div>
-              <div className="font-semibold text-slate-50">Тема оформления</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Матовые палитры без свечения и лишних градиентов</div>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { id: 'graphite', label: 'Графит' },
-                  { id: 'ios-dark', label: 'iOS Dark' },
-                  { id: 'titanium', label: 'Титан' },
-                ] as { id: VisualTheme; label: string }[]
-              ).map((th) => (
-                <button
-                  key={th.id}
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setVisualTheme(th.id);
-                  }}
-                  className={`py-2 rounded-xl font-mono text-[11px] font-bold transition-all active:scale-95 ${
-                    visualTheme === th.id
-                      ? 'bg-sky-400 text-slate-950'
-                      : 'bg-slate-900 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {th.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="pt-2 border-t border-slate-400/10 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-400">Акцент:</span>
-              <div className="flex items-center gap-1.5">
-                {ACCENT_PRESETS.map((ap) => (
-                  <button
-                    key={ap.id}
-                    onClick={() => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setAccentPreset(ap.id);
-                    }}
-                    title={ap.label}
-                    style={{ backgroundColor: ap.hex }}
-                    className={`w-6 h-6 rounded-full transition-transform active:scale-90 ${
-                      accentPreset === ap.id ? 'ring-2 ring-white ring-offset-2 ring-offset-[#161619] scale-110' : 'opacity-70'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="p-3.5 rounded-2xl slate-well flex items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold text-slate-50">Тактильный отклик (Taptic Engine)</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Микровибрация iOS 18+ при кликах и подходах</div>
-            </div>
-            <button
-              onClick={() => {
-                const next = !iosSettings.hapticsEnabled;
-                setIosSettings((s) => ({ ...s, hapticsEnabled: next }));
-                NativeiOSBridge.haptic('medium', next);
-              }}
-              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                iosSettings.hapticsEnabled ? 'bg-sky-400' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                  iosSettings.hapticsEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-2xl slate-well flex items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold text-slate-50">Звук железа и таймера (Web Audio)</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Лёгкий лязг блинов в 3D-сцене и сигнал отдыха</div>
-            </div>
-            <button
-              onClick={() => {
-                const next = !iosSettings.soundEffectsEnabled;
-                setIosSettings((s) => ({ ...s, soundEffectsEnabled: next }));
-                if (next) NativeiOSBridge.playPlateClank(true, 1.0);
-              }}
-              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                iosSettings.soundEffectsEnabled ? 'bg-sky-400' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                  iosSettings.soundEffectsEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-2xl slate-well flex items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold text-slate-50">Не гасить экран (Wake Lock)</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">Держит экран активным между подходами и на кухне</div>
-            </div>
-            <button
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                setIosSettings((s) => ({ ...s, wakeLockEnabled: !s.wakeLockEnabled }));
-              }}
-              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                iosSettings.wakeLockEnabled ? 'bg-sky-400' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                  iosSettings.wakeLockEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-2xl slate-well space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="font-semibold text-slate-50">Фоновые Push-уведомления (Web Push)</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Сигнал об окончании отдыха на экране блокировки</div>
-              </div>
-              <button
-                onClick={async () => {
-                  const res = await enableBackgroundPush();
-                  setPushStatus(res.message);
-                }}
-                className="px-3 py-1.5 rounded-xl bg-sky-400 text-slate-950 font-bold shrink-0 active:scale-90"
-              >
-                Включить
-              </button>
-            </div>
-            {pushStatus && <div className="font-mono text-[10px] text-sky-300">{pushStatus}</div>}
-          </div>
-
-          <div className="p-3.5 rounded-2xl slate-well space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="font-semibold text-slate-50">Системный Dynamic Island (Команды)</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Запускает родной таймер iPhone прямо в вырезе и на экране блокировки
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  setIosSettings((s) => ({ ...s, shortcutsIslandEnabled: !s.shortcutsIslandEnabled }));
-                }}
-                className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
-                  iosSettings.shortcutsIslandEnabled ? 'bg-sky-400' : 'bg-slate-800'
-                }`}
-              >
-                <div
-                  className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                    iosSettings.shortcutsIslandEnabled ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {iosSettings.shortcutsIslandEnabled && (
-              <div className="pt-2.5 border-t border-slate-400/10 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-400">Имя команды в iOS:</span>
-                  <input
-                    type="text"
-                    value={iosSettings.shortcutName}
-                    onChange={(e) => setIosSettings((s) => ({ ...s, shortcutName: e.target.value }))}
-                    className="w-36 bg-slate-900 rounded-lg px-2 py-1 font-mono text-xs text-slate-50"
-                  />
-                </div>
-                <button
-                  onClick={() => NativeiOSBridge.triggerShortcutsDynamicIslandTimer(60, iosSettings.shortcutName)}
-                  className="w-full py-2 rounded-lg bg-slate-900 text-sky-300 font-semibold"
-                >
-                  Проверить таймер 60с в Dynamic Island ↗
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* IndexedDB JSON Backup & Safety Snapshots */}
-          <div className="p-3.5 rounded-2xl slate-well space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="font-semibold text-slate-50">Бэкап данных (JSON)</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Локальный экспорт и восстановление базы</div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={handleExportBackup}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-950 text-xs font-semibold active:scale-95"
-                >
-                  Экспорт
-                </button>
-                <button
-                  onClick={() => importJsonRef.current?.click()}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-slate-200 text-xs active:scale-95"
-                >
-                  Импорт
-                </button>
-                <input
-                  ref={importJsonRef}
-                  type="file"
-                  accept="application/json"
-                  className="hidden"
-                  onChange={(e) => void handleImportBackup(e.target.files?.[0])}
-                />
-              </div>
-            </div>
-
-            {snapshots.length > 0 && (
-              <div className="pt-2.5 border-t border-slate-400/10">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                  Автоснимки базы ({snapshots.length}):
-                </div>
-                <div className="space-y-1.5 max-h-28 overflow-y-auto">
-                  {snapshots.slice(0, 3).map((snap) => (
-                    <div
-                      key={snap.id}
-                      className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-950/70 text-[11px]"
-                    >
-                      <span className="text-slate-300 truncate pr-2">{snap.reason}</span>
-                      <button
-                        onClick={() => void applyBackupPayload(snap.payload, 'Откат к снимку')}
-                        className="text-sky-300 hover:underline font-mono shrink-0"
-                      >
-                        Откатить
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </BottomSheet>
-
-      
+      {isSettingsSheetOpen && (
+        <Suspense fallback={null}>
+          <SettingsSheet
+            isSettingsSheetOpen={isSettingsSheetOpen}
+            setIsSettingsSheetOpen={setIsSettingsSheetOpen}
+            isNativeApp={isNativeApp}
+            visualTheme={visualTheme}
+            setVisualTheme={setVisualTheme}
+            accentPreset={accentPreset}
+            setAccentPreset={setAccentPreset}
+            iosSettings={iosSettings}
+            setIosSettings={setIosSettings}
+            snapshots={snapshots}
+            handleExportBackup={handleExportBackup}
+            handleExportEncryptedBackup={handleExportEncryptedBackup}
+            onOpenCycleReport={handleOpenCycleReport}
+            onExportCycleCsv={handleExportCycleCsv}
+            handleImportBackup={handleImportBackup}
+            applyBackupPayload={applyBackupPayload}
+          />
+        </Suspense>
+      )}
       {/* ================= BOTTOM SHEET: ПРОВЕРКА КБЖУ ПО ФОТО (AI) ================= */}
       <BottomSheet
         isOpen={Boolean(pendingAiMeal)}
         onClose={() => setPendingAiMeal(null)}
-        onDragProgress={setSheetDragRatio}
-        title="Проверка блюда (AI Vision)"
+        title="Проверка блюда по фото"
         subtitle="При необходимости подправь граммовку или КБЖУ перед записью"
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         {pendingAiMeal && (
           <div className="space-y-3 mt-2 text-xs">
             <div>
-              <label className="text-[10px] uppercase tracking-wider text-slate-400 block mb-1">Название блюда</label>
+              <label className="text-[10px] uppercase tracking-wider luma-muted block mb-1">Название блюда</label>
               <input
                 type="text"
                 value={pendingAiMeal.name}
@@ -5216,7 +3430,7 @@ export default function App() {
                     prev ? { ...prev, name: sanitizePlainText(e.target.value, 80) } : null
                   )
                 }
-                className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none"
+                className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
               />
             </div>
 
@@ -5230,7 +3444,7 @@ export default function App() {
                 ] as const
               ).map((field) => (
                 <div key={field.key} className="p-2 rounded-xl slate-well">
-                  <div className="text-[10px] text-slate-400">{field.label}</div>
+                  <div className="text-[10px] luma-muted">{field.label}</div>
                   <input
                     type="number"
                     min={0}
@@ -5241,15 +3455,15 @@ export default function App() {
                       const safeVal = Number.isFinite(raw) ? Math.max(0, Math.min(field.max, Math.round(raw))) : 0;
                       setPendingAiMeal((prev) => (prev ? { ...prev, [field.key]: safeVal } : null));
                     }}
-                    className="w-full mt-1 bg-transparent font-mono font-bold text-sm text-sky-300 focus:outline-none"
+                    className="w-full mt-1 bg-transparent font-mono font-bold text-sm ic-signal-text focus:outline-none"
                   />
                 </div>
               ))}
             </div>
 
             {pendingAiMeal.ingredients && (
-              <div className="p-2.5 rounded-xl slate-well text-[11px] text-slate-300">
-                <span className="text-slate-400">Состав: </span>
+              <div className="p-2.5 rounded-xl slate-well text-[11px] luma-muted">
+                <span className="luma-muted">Состав: </span>
                 {pendingAiMeal.ingredients}
               </div>
             )}
@@ -5257,20 +3471,20 @@ export default function App() {
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 onClick={() => setPendingAiMeal(null)}
-                className="py-3 rounded-xl bg-slate-900 text-slate-200 font-bold active:scale-95"
+                className="py-3 rounded-xl luma-surface-tile luma-title font-bold active:scale-95"
               >
                 Отмена
               </button>
               <button
                 onClick={() => {
-                  const cleanName = sanitizePlainText(pendingAiMeal.name, 80) || 'Блюдо по фото (AI)';
+                  const cleanName = sanitizePlainText(pendingAiMeal.name, 80) || 'Блюдо по фото';
                   const finalMeal: MealTemplate = { ...pendingAiMeal, name: cleanName };
                   addMealToLog(finalMeal, 1);
                   setPendingAiMeal(null);
                   NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
                   showToast(`Добавлено: ${finalMeal.name} (${finalMeal.kcal} ккал) ✓`);
                 }}
-                className="py-3 rounded-xl bg-sky-400 text-slate-950 font-extrabold active:scale-95"
+                className="py-3 rounded-xl luma-primary-btn font-extrabold active:scale-95"
               >
                 Добавить в дневник ✓
               </button>
@@ -5280,379 +3494,70 @@ export default function App() {
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: ОБЛАКО & CO-OP REALTIME ================= */}
-      <BottomSheet
-        isOpen={isCloudSheetOpen}
-        onClose={() => setIsCloudSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
-        title="Облако Supabase & Co-op Зал"
-        subtitle={isCloudConfigured() ? `Профиль: ${userProfile.name} · Realtime` : 'Требуются ключи Supabase в Vercel'}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        <div className="space-y-3.5 mt-2 text-xs">
-          {/* Cross-device account linking (Email Magic Link) */}
-          <div className="p-3 rounded-2xl slate-well space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-300">Аккаунт между устройствами</span>
-              <span className="text-[10px] font-mono text-slate-400">
-                {cloudAccount?.email
-                  ? cloudAccount.email
-                  : cloudAccount?.userId
-                    ? `Гость · ${cloudAccount.userId.slice(0, 6)}`
-                    : 'Локально'}
-              </span>
-            </div>
-            {cloudAccount?.email ? (
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] text-emerald-300">Привязан к почте ✓</span>
-                <button
-                  onClick={async () => {
-                    await signOutCloudAccount();
-                    setCloudAccount(null);
-                    setCloudStatus('Вышли из облачного аккаунта.');
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 text-[11px] font-semibold active:scale-95"
-                >
-                  Выйти
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  value={cloudLinkEmail}
-                  onChange={(e) => setCloudLinkEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="flex-1 bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none"
-                />
-                <button
-                  disabled={cloudLinkLoading}
-                  onClick={async () => {
-                    setCloudLinkLoading(true);
-                    const res = await sendCloudEmailLink(cloudLinkEmail);
-                    setCloudLinkLoading(false);
-                    setCloudStatus(res.message);
-                    if (res.ok) setCloudLinkEmail('');
-                  }}
-                  className="px-3 py-2 rounded-xl bg-sky-400 text-slate-950 font-extrabold text-[11px] active:scale-95 disabled:opacity-50"
-                >
-                  {cloudLinkLoading ? '...' : 'Привязать'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="p-3 rounded-2xl slate-well space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] text-slate-400">Личный код облака (для бэкапа):</label>
-              <button
-                onClick={() => {
-                  const nextCode = generateUniqueSyncCode();
-                  setSyncCode(nextCode);
-                  setUserProfile((p) => ({ ...p, syncCode: nextCode }));
-                  setCloudStatus(`Новый личный код: ${nextCode}`);
-                }}
-                className="text-[10px] font-mono text-sky-300 hover:underline"
-              >
-                Сгенерировать
-              </button>
-            </div>
-            <input
-              type="text"
-              value={syncCode}
-              onChange={(e) => {
-                setSyncCode(e.target.value);
-                setUserProfile((p) => ({ ...p, syncCode: e.target.value }));
-              }}
-              placeholder="iron-xxxxxx"
-              className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 font-mono text-xs text-sky-300 focus:outline-none"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={async () => {
-                  setCloudStatus('Отправка в облако...');
-                  const res = await pushBackupToCloud(syncCode, buildCurrentPayload());
-                  setCloudStatus(res.ok ? 'Сохранено в Supabase ✓' : res.error || 'Ошибка');
-                }}
-                className="py-2.5 rounded-xl bg-sky-400 text-slate-950 font-extrabold active:scale-95"
-              >
-                <span className="inline-flex items-center justify-center gap-1.5"><UploadIcon className="w-3.5 h-3.5" /><span>Выгрузить</span></span>
-              </button>
-              <button
-                onClick={async () => {
-                  setCloudStatus('Загрузка из облака...');
-                  const res = await pullBackupFromCloud(syncCode);
-                  if (res.ok && res.payload) {
-                    await applyBackupPayload(res.payload, 'Загрузка из Supabase');
-                    setCloudStatus('Данные загружены с облака ✓');
-                  } else {
-                    setCloudStatus(res.error || 'Ошибка');
-                  }
-                }}
-                className="py-2.5 rounded-xl bg-slate-900 text-slate-100 font-bold active:scale-95"
-              >
-                <span className="inline-flex items-center justify-center gap-1.5"><DownloadIcon className="w-3.5 h-3.5" /><span>Загрузить</span></span>
-              </button>
-            </div>
-          </div>
-
-          <div className="p-3 rounded-2xl slate-well space-y-2.5">
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Код общей Co-op комнаты (с друзьями):</label>
-              <input
-                type="text"
-                disabled={isInLiveRoom}
-                value={coopRoomCode}
-                onChange={(e) => setCoopRoomCode(e.target.value)}
-                placeholder="gym-bros"
-                className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 font-mono text-xs text-emerald-300 focus:outline-none disabled:opacity-50"
-              />
-            </div>
-
-            <button
-              onClick={handleToggleLiveRoom}
-              className={`w-full py-3 rounded-xl font-extrabold active:scale-95 transition-all ${
-                isInLiveRoom ? 'bg-emerald-400 text-slate-950' : 'bg-slate-900 border border-emerald-400/35 text-emerald-300'
-              }`}
-            >
-              <span className="inline-flex items-center justify-center gap-2">
-                <UsersIcon className="w-4 h-4" />
-                <span>{isInLiveRoom ? 'В Live-зале (Отключиться)' : 'Войти в Co-op зал с другом'}</span>
-              </span>
-            </button>
-
-            {isInLiveRoom && (
-              <div className="space-y-2.5 pt-1">
-                {/* Live Tonnage Tug-of-War Duel */}
-                {(() => {
-                  const rival = livePeers.find((p) => p.name !== (userProfile.name.trim() || 'Атлет')) || livePeers[0];
-                  if (!rival) return null;
-                  const myT = Math.max(0, dayTonnage);
-                  const rivalT = Math.max(0, rival.tonnageKg || 0);
-                  const sumT = Math.max(1, myT + rivalT);
-                  const myPct = Math.max(12, Math.min(88, Math.round((myT / sumT) * 100)));
-                  return (
-                    <div className="p-2.5 rounded-xl bg-slate-950/80 border border-white/[0.06] space-y-1.5">
-                      <div className="flex items-center justify-between font-mono text-[10px]">
-                        <span className="text-sky-300 font-bold">Ты · {myT} кг</span>
-                        <span className="text-slate-500 uppercase tracking-wider">Дуэль тоннажа</span>
-                        <span className="text-slate-200 font-bold">{rival.name.slice(0, 10)} · {rivalT} кг</span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden flex">
-                        <div
-                          style={{ width: `${myPct}%`, backgroundColor: '#c8f550' }}
-                          className="h-full transition-all duration-500"
-                        />
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* 3 Quick Reactions */}
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { emoji: '🔥', label: 'Огонь!' },
-                    { emoji: '⚡', label: 'Лёгкий вес' },
-                    { emoji: '🦾', label: 'Машина' },
-                  ].map((r) => (
-                    <button
-                      key={r.label}
-                      onClick={() => {
-                        NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                        NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
-                        liveRoomRef.current?.sendReaction(r.emoji, r.label);
-                        showToast(`Отправлено в зал: ${r.emoji} ${r.label}`, 2200);
-                      }}
-                      className="py-2 px-2 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-white/[0.07] text-[11px] font-semibold text-slate-200 active:scale-95 transition-transform"
-                    >
-                      {r.emoji} {r.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {livePeers.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                {livePeers.map((p, i) => {
-                  const av = getPeerAvatarStyle(p.name);
-                  return (
-                    <div key={i} className="p-2.5 rounded-xl bg-slate-950/75 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`w-7 h-7 rounded-lg ${av.bg} ${av.text} font-mono text-xs font-extrabold flex items-center justify-center shrink-0`}>
-                          {av.initial}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="font-bold text-slate-100 truncate">{p.name}</div>
-                          <div className="text-[10px] text-slate-400 truncate">{p.exercise}</div>
-                        </div>
-                      </div>
-                      <div className="font-mono text-xs text-emerald-300 shrink-0">
-                        {p.weightKg ? `${p.weightKg} кг × ${p.reps}` : `${p.completedSets}/${p.totalSets}`}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {cloudStatus && (
-            <div className="p-2.5 rounded-xl slate-well font-mono text-[11px] text-sky-300">{cloudStatus}</div>
-          )}
-        </div>
-      </BottomSheet>
-
-      {/* ================= BOTTOM SHEET: НАВИГАТОР ТРЕНИРОВКИ (НЕДЕЛИ / ДНИ / РЕГУЛЯЦИЯ) ================= */}
-      <BottomSheet
+      {isCloudSheetOpen && (
+        <Suspense fallback={null}>
+          <CloudCoopSheet
+            isCloudSheetOpen={isCloudSheetOpen}
+            setIsCloudSheetOpen={setIsCloudSheetOpen}
+            cloudAccount={cloudAccount}
+            setCloudAccount={setCloudAccount}
+            cloudStatus={cloudStatus}
+            setCloudStatus={setCloudStatus}
+            syncCode={syncCode}
+            setSyncCode={setSyncCode}
+            userProfile={userProfile}
+            setUserProfile={setUserProfile}
+            coopRoomCode={coopRoomCode}
+            setCoopRoomCode={setCoopRoomCode}
+            isInLiveRoom={isInLiveRoom}
+            livePeers={livePeers}
+            liveRoomRef={liveRoomRef}
+            handleToggleLiveRoom={handleToggleLiveRoom}
+            buildCurrentPayload={buildCurrentPayload}
+            applyBackupPayload={applyBackupPayload}
+            workoutSessions={workoutSessions}
+            sbdTotal={sbdTotal}
+            dayTonnage={dayTonnage}
+            iosSettings={iosSettings}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
+      {/* ================= BOTTOM SHEET: НАВИГАТОР ТРЕНИРОВКИ ================= */}
+      <WorkoutNavigatorSheet
         isOpen={isDaySelectorSheetOpen}
         onClose={() => setIsDaySelectorSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
-        title={activeProgram.title}
-        subtitle={`Неделя ${weekObj.week} из ${activeProgram.weeks.length} · ${weekObj.title}`}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        <div className="space-y-4 mt-2">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                setIsDaySelectorSheetOpen(false);
-                setProgramsSheetMode('list');
-                setIsProgramsSheetOpen(true);
-              }}
-              className="flex-1 py-2.5 px-3 rounded-xl slate-well text-xs font-bold text-slate-100 active:scale-95 transition-transform"
-            >
-              Сменить программу ({programs.length})
-            </button>
-            <button
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                setIsDaySelectorSheetOpen(false);
-                setProgramsSheetMode('add');
-                setIsProgramsSheetOpen(true);
-              }}
-              className="py-2.5 px-3.5 rounded-xl bg-sky-400/15 border border-sky-400/30 text-sky-200 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition-transform"
-            >
-              <PlusIcon className="w-3.5 h-3.5" />
-              <span>Новая</span>
-            </button>
-          </div>
-
-          <div>
-            <div className="text-[11px] text-slate-400 mb-2">Неделя цикла:</div>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              {activeProgram.weeks.map((w) => {
-                const active = weekObj.week === w.week;
-                return (
-                  <button
-                    key={w.week}
-                    onClick={() => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setSelectedWeek(w.week);
-                    }}
-                    className={`px-3.5 py-2 rounded-xl font-mono tabular text-xs font-semibold shrink-0 transition-all active:scale-95 ${
-                      active
-                        ? 'bg-sky-400 text-slate-950 font-bold shadow-lg shadow-sky-400/25'
-                        : 'bg-slate-950/75 text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Нед {w.week}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[11px] text-slate-400 mb-2">Тренировочный день:</div>
-            <div
-              className="relative slate-well rounded-2xl p-1 grid"
-              style={{ gridTemplateColumns: `repeat(${weekObj.days.length}, minmax(0, 1fr))` }}
-            >
-              <div
-                style={{
-                  width: `${100 / weekObj.days.length}%`,
-                  transform: `translateX(${selectedDayIdx * 100}%)`,
-                }}
-                className="magnetic-pill absolute top-1 bottom-1 left-0 px-1 pointer-events-none"
-              >
-                <div className="w-full h-full rounded-xl bg-slate-100 shadow-lg" />
-              </div>
-              {weekObj.days.map((d, idx) => (
-                <button
-                  key={`${d.day}-${idx}`}
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setSelectedDayIdx(idx);
-                  }}
-                  className={`relative z-10 py-2.5 px-2 rounded-xl text-xs font-bold transition-colors truncate ${
-                    selectedDayIdx === idx ? 'text-slate-950' : 'text-slate-400 hover:text-slate-100'
-                  }`}
-                >
-                  {d.day}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-400/10">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] text-slate-400">Авто-регуляция дня (сдвиг %):</span>
-              <span className="font-mono tabular text-xs font-bold text-sky-300">
-                {readinessShift > 0 ? `+${readinessShift}%` : `${readinessShift}%`}
-              </span>
-            </div>
-            <div className="relative slate-well rounded-xl p-1 grid grid-cols-4">
-              <div
-                style={{
-                  width: '25%',
-                  transform: `translateX(${activeReadinessIdx * 100}%)`,
-                }}
-                className="magnetic-pill absolute top-1 bottom-1 left-0 px-1 pointer-events-none"
-              >
-                <div className="w-full h-full rounded-lg bg-slate-800 shadow" />
-              </div>
-              {readinessOptions.map((opt) => (
-                <button
-                  key={opt.val}
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setReadinessShift(opt.val);
-                  }}
-                  className={`relative z-10 py-2 rounded-lg font-mono text-[11px] font-medium transition-colors ${
-                    readinessShift === opt.val ? 'text-slate-50 font-semibold' : 'text-slate-400'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            onClick={() => setIsDaySelectorSheetOpen(false)}
-            className="w-full py-3 rounded-xl bg-sky-400 text-slate-950 text-xs font-extrabold active:scale-95 transition-transform"
-          >
-            Готово
-          </button>
-        </div>
-      </BottomSheet>
+        activeProgram={activeProgram}
+        programsCount={programs.length}
+        weekObj={weekObj}
+        selectedDayIdx={selectedDayIdx}
+        setSelectedWeek={setSelectedWeek}
+        setSelectedDayIdx={setSelectedDayIdx}
+        readinessShift={readinessShift}
+        setReadinessShift={setReadinessShift}
+        readinessOptions={readinessOptions}
+        activeReadinessIdx={activeReadinessIdx}
+        onOpenPrograms={(mode) => {
+          setProgramsSheetMode(mode);
+          setIsProgramsSheetOpen(true);
+        }}
+        iosSettings={iosSettings}
+      />
 
       {/* ================= BOTTOM SHEET: 3D WEBGL ШТАНГА ================= */}
       <BottomSheet
         isOpen={isBarbellSheetOpen}
         onClose={() => setIsBarbellSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
         title="3D-сборка штанги"
         subtitle={activePlateTarget ? activePlateTarget.title : 'Выбери рабочий вес'}
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         <div className="mt-2">
-          {activePlateTarget ? (
+          {isBarbellSheetOpen && activePlateTarget ? (
             <ErrorBoundary moduleName="3D-штанга" compact>
               <Suspense
                 fallback={
-                  <div className="p-8 text-center text-xs font-mono text-slate-400 slate-well rounded-2xl">
+                  <div className="p-8 text-center text-xs font-mono luma-muted slate-well rounded-2xl">
                     Загрузка 3D WebGL-сцены...
                   </div>
                 }
@@ -5663,92 +3568,26 @@ export default function App() {
                   title={activePlateTarget.title}
                   hapticsEnabled={iosSettings.hapticsEnabled}
                   soundEnabled={iosSettings.soundEffectsEnabled}
+                  embedded
                 />
               </Suspense>
             </ErrorBoundary>
           ) : (
-            <div className="p-6 text-center text-xs text-slate-400 slate-well rounded-2xl">
+            <div className="p-6 text-center text-xs luma-muted slate-well rounded-2xl">
               В сегодняшнем дне нет упражнений со штангой от 20 кг.
             </div>
           )}
         </div>
       </BottomSheet>
 
-      {/* ================= NATIVE iOS CONFIRMATION SHEET ================= */}
-      <BottomSheet
-        isOpen={Boolean(confirmDialog)}
-        onClose={() => setConfirmDialog(null)}
-        onDragProgress={setSheetDragRatio}
-        title={confirmDialog?.title || ''}
-        subtitle="Подтверждение действия"
+      {/* ================= NATIVE iOS CONFIRMATION & PROMPT SHEETS ================= */}
+      <SystemDialogs
+        confirmDialog={confirmDialog}
+        setConfirmDialog={setConfirmDialog}
+        promptDialog={promptDialog}
+        setPromptDialog={setPromptDialog}
         hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        {confirmDialog && (
-          <div className="space-y-4 mt-2">
-            <p className="text-xs text-slate-300 leading-relaxed">{confirmDialog.message}</p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                onClick={() => setConfirmDialog(null)}
-                className="py-3 rounded-xl slate-well text-xs font-bold text-slate-200 active:scale-95"
-              >
-                Отмена
-              </button>
-              <button
-                onClick={confirmDialog.onConfirm}
-                className={`py-3 rounded-xl text-xs font-extrabold active:scale-95 ${
-                  confirmDialog.danger
-                    ? 'bg-rose-500 text-white shadow-lg shadow-rose-500/25'
-                    : 'bg-sky-400 text-slate-950'
-                }`}
-              >
-                {confirmDialog.confirmLabel}
-              </button>
-            </div>
-          </div>
-        )}
-      </BottomSheet>
-
-      {/* ================= NATIVE iOS PROMPT SHEET ================= */}
-      <BottomSheet
-        isOpen={Boolean(promptDialog)}
-        onClose={() => setPromptDialog(null)}
-        onDragProgress={setSheetDragRatio}
-        title={promptDialog?.title || ''}
-        subtitle="Введи название"
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        {promptDialog && (
-          <div className="space-y-3 mt-2">
-            <input
-              type="text"
-              autoFocus
-              placeholder={promptDialog.placeholder}
-              value={promptDialog.value}
-              onChange={(e) =>
-                setPromptDialog((prev) => (prev ? { ...prev, value: e.target.value } : null))
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') promptDialog.onSubmit(promptDialog.value);
-              }}
-              className="w-full slate-well rounded-xl px-3.5 py-3 text-sm text-slate-50 focus:outline-none"
-            />
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                onClick={() => setPromptDialog(null)}
-                className="py-3 rounded-xl slate-well text-xs font-bold text-slate-200 active:scale-95"
-              >
-                Отмена
-              </button>
-              <button
-                onClick={() => promptDialog.onSubmit(promptDialog.value)}
-                className="py-3 rounded-xl bg-sky-400 text-slate-950 text-xs font-extrabold active:scale-95"
-              >
-                {promptDialog.confirmLabel}
-              </button>
-            </div>
-          </div>
-        )}
-      </BottomSheet>
+      />
 
       {/* ================= BOTTOM SHEET: БЫСТРЫЙ ПРОФИЛЬ АТЛЕТА ================= */}
       <BottomSheet
@@ -5757,7 +3596,6 @@ export default function App() {
           setUserProfile((p) => ({ ...p, onboarded: true }));
           setIsProfileSheetOpen(false);
         }}
-        onDragProgress={setSheetDragRatio}
         title={userProfile.onboarded ? 'Профиль атлета' : 'Добро пожаловать в IRON CORE'}
         subtitle="Без регистрации · данные хранятся на твоём устройстве"
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -5773,7 +3611,7 @@ export default function App() {
               {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
-              <label className="text-[10px] uppercase tracking-wider text-slate-400 block mb-1">
+              <label className="text-[10px] uppercase tracking-wider luma-muted block mb-1">
                 Имя или ник (для Co-op зала)
               </label>
               <input
@@ -5781,7 +3619,7 @@ export default function App() {
                 value={userProfile.name}
                 onChange={(e) => setUserProfile((p) => ({ ...p, name: e.target.value }))}
                 placeholder="Например: Максим"
-                className="w-full bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-2 text-sm font-bold text-slate-50 focus:outline-none"
+                className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-sm font-bold luma-title focus:outline-none"
               />
             </div>
           </div>
@@ -5789,7 +3627,7 @@ export default function App() {
           {/* Gender (for DOTS) & Bodyweight */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="p-3 rounded-2xl slate-well space-y-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Пол (для DOTS)</span>
+              <span className="text-[10px] uppercase tracking-wider luma-muted block">Пол (для DOTS)</span>
               <div className="grid grid-cols-2 gap-1">
                 <button
                   onClick={() => {
@@ -5797,7 +3635,7 @@ export default function App() {
                     setUserProfile((p) => ({ ...p, gender: 'male' }));
                   }}
                   className={`py-2 rounded-xl font-bold text-[11px] transition-all ${
-                    userProfile.gender === 'male' ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-300'
+                    userProfile.gender === 'male' ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
                   }`}
                 >
                   Муж
@@ -5808,7 +3646,7 @@ export default function App() {
                     setUserProfile((p) => ({ ...p, gender: 'female' }));
                   }}
                   className={`py-2 rounded-xl font-bold text-[11px] transition-all ${
-                    userProfile.gender === 'female' ? 'bg-rose-400 text-slate-950' : 'bg-slate-900 text-slate-300'
+                    userProfile.gender === 'female' ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-surface-tile luma-muted'
                   }`}
                 >
                   Жен
@@ -5817,8 +3655,8 @@ export default function App() {
             </div>
 
             <div className="p-3 rounded-2xl slate-well space-y-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Вес тела (кг)</span>
-              <div className="flex items-baseline gap-1 bg-slate-950/80 border border-slate-400/15 rounded-xl px-3 py-1.5">
+              <span className="text-[10px] uppercase tracking-wider luma-muted block">Вес тела (кг)</span>
+              <div className="flex items-baseline gap-1 slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-1.5">
                 <input
                   type="number"
                   step="0.1"
@@ -5829,16 +3667,16 @@ export default function App() {
                       bodyweight: parseFloat(e.target.value) || 0,
                     }))
                   }
-                  className="w-full bg-transparent font-mono tabular text-sm font-bold text-slate-50 focus:outline-none"
+                  className="w-full bg-transparent font-mono tabular text-sm font-bold luma-title focus:outline-none"
                 />
-                <span className="font-mono text-[11px] text-slate-400">кг</span>
+                <span className="font-mono text-[11px] luma-muted">кг</span>
               </div>
             </div>
           </div>
 
           {/* Avatar Color Picker */}
           <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-400">Цвет аватара:</span>
+            <span className="text-[11px] luma-muted">Цвет аватара:</span>
             <div className="flex items-center gap-2">
               {AVATAR_COLORS.map((col) => (
                 <button
@@ -5861,17 +3699,17 @@ export default function App() {
           {/* Personal Cloud Code */}
           <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-400">Твой личный код облака</div>
-              <div className="font-mono text-xs font-bold text-sky-300 mt-0.5">{syncCode}</div>
+              <div className="text-[10px] uppercase tracking-wider luma-muted">Твой личный код облака</div>
+              <div className="font-mono text-xs font-bold ic-signal-text mt-0.5">{syncCode}</div>
             </div>
             <button
               onClick={() => {
                 if (navigator.clipboard) {
-                  void navigator.clipboard.writeText(syncCode);
+                  void navigator.clipboard.writeText(syncCode).catch(() => {});
                   showToast(`Код ${syncCode} скопирован ✓`);
                 }
               }}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 text-slate-200 font-mono text-[11px] font-bold active:scale-90"
+              className="px-3 py-1.5 rounded-xl luma-surface-tile luma-title font-mono text-[11px] font-bold active:scale-90"
             >
               Копировать
             </button>
@@ -5887,7 +3725,7 @@ export default function App() {
               setIsProfileSheetOpen(false);
               showToast(`Профиль «${cleanName}» сохранён ✓`);
             }}
-            className="w-full py-3.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold shadow-lg shadow-sky-400/25 active:scale-95 transition-transform"
+            className="w-full py-3.5 rounded-xl luma-primary-btn text-xs font-extrabold shadow-lg shadow-sky-400/25 active:scale-95 transition-transform"
           >
             {userProfile.onboarded ? 'Сохранить профиль ✓' : 'Начать тренировки ✓'}
           </button>
@@ -5898,20 +3736,19 @@ export default function App() {
       <BottomSheet
         isOpen={isQuickAddMealOpen}
         onClose={() => setIsQuickAddMealOpen(false)}
-        onDragProgress={setSheetDragRatio}
         title="Быстрая запись КБЖУ"
         subtitle="Перекус, протеин или своё блюдо за 3 секунды"
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         <div className="space-y-3.5 mt-2 text-xs">
           <div>
-            <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">В 1 тап:</div>
+            <div className="text-[10px] uppercase tracking-wider luma-muted mb-1.5">В 1 тап:</div>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_SNACK_PRESETS.map((pr, idx) => (
                 <button
                   key={idx}
                   onClick={() => handleAddQuickMeal(pr)}
-                  className="px-2.5 py-1.5 rounded-xl slate-well hover:bg-slate-800 text-[11px] text-teal-200 font-semibold active:scale-95"
+                  className="px-2.5 py-1.5 rounded-xl slate-well ic-signal-text text-[11px] font-semibold active:scale-95 transition-transform"
                 >
                   + {pr.name} · {pr.kcal}
                 </button>
@@ -5919,13 +3756,13 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-400/10 space-y-2.5">
+          <div className="pt-2 border-t border-[var(--ic-card-border)] space-y-2.5">
             <input
               type="text"
               placeholder="Название (напр. Банановые панкейки)"
               value={quickMealName}
               onChange={(e) => setQuickMealName(e.target.value)}
-              className="w-full slate-well rounded-xl px-3 py-2.5 text-xs text-slate-50 focus:outline-none"
+              className="w-full slate-well rounded-xl px-3 py-2.5 text-xs luma-title focus:outline-none"
             />
 
             <div className="grid grid-cols-4 gap-1.5">
@@ -5934,7 +3771,7 @@ export default function App() {
                   key={sl}
                   onClick={() => setQuickMealSlot(sl)}
                   className={`py-2 rounded-xl text-[11px] font-bold transition-all ${
-                    quickMealSlot === sl ? 'bg-teal-400 text-slate-950' : 'slate-well text-slate-300'
+                    quickMealSlot === sl ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'slate-well luma-muted'
                   }`}
                 >
                   {sl}
@@ -5944,7 +3781,7 @@ export default function App() {
 
             <div className="grid grid-cols-4 gap-2">
               <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] text-slate-400 block">Ккал</span>
+                <span className="text-[10px] luma-muted block">Ккал</span>
                 <input
                   type="number"
                   placeholder="250"
@@ -5954,7 +3791,7 @@ export default function App() {
                 />
               </div>
               <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] text-slate-400 block">Белки</span>
+                <span className="text-[10px] luma-muted block">Белки</span>
                 <input
                   type="number"
                   placeholder="20"
@@ -5964,7 +3801,7 @@ export default function App() {
                 />
               </div>
               <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] text-slate-400 block">Жиры</span>
+                <span className="text-[10px] luma-muted block">Жиры</span>
                 <input
                   type="number"
                   placeholder="8"
@@ -5974,13 +3811,13 @@ export default function App() {
                 />
               </div>
               <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] text-slate-400 block">Углев.</span>
+                <span className="text-[10px] luma-muted block">Углев.</span>
                 <input
                   type="number"
                   placeholder="25"
                   value={quickMealC}
                   onChange={(e) => setQuickMealC(e.target.value)}
-                  className="w-full bg-transparent font-mono text-xs font-bold text-sky-300 focus:outline-none"
+                  className="w-full bg-transparent font-mono text-xs font-bold ic-signal-text focus:outline-none"
                 />
               </div>
             </div>
@@ -5988,7 +3825,7 @@ export default function App() {
             <button
               disabled={!quickMealName.trim() || !(parseInt(quickMealKcal, 10) > 0)}
               onClick={() => handleAddQuickMeal()}
-              className="w-full py-3 rounded-xl bg-teal-400 disabled:bg-slate-900 disabled:text-slate-500 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
+              className="w-full py-3 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold active:scale-95 transition-all"
             >
               Добавить в рацион ✓
             </button>
@@ -6000,7 +3837,6 @@ export default function App() {
       <BottomSheet
         isOpen={isAddRecipeSheetOpen}
         onClose={() => setIsAddRecipeSheetOpen(false)}
-        onDragProgress={setSheetDragRatio}
         title="Новый свой рецепт"
         subtitle="Сохранится в твою базу рецептов"
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -6008,34 +3844,36 @@ export default function App() {
         <div className="space-y-3 mt-2 text-xs">
           <div className="grid grid-cols-3 gap-2">
             <div className="col-span-2">
-              <label className="text-[10px] text-slate-400 block mb-1">Название блюда:</label>
+              <label className="text-[10px] luma-muted block mb-1">Название блюда:</label>
               <input
                 type="text"
                 placeholder="Напр. Банановые панкейки"
                 value={customRecName}
                 onChange={(e) => setCustomRecName(e.target.value)}
-                className="w-full slate-well rounded-xl px-3 py-2 text-xs text-slate-50 focus:outline-none"
+                className="w-full slate-well rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
               />
             </div>
             <div>
-              <label className="text-[10px] text-slate-400 block mb-1">Категория:</label>
-              <select
+              <label className="text-[10px] luma-muted block mb-1">Категория:</label>
+              <IOSPopoverSelect
                 value={customRecCat}
-                onChange={(e) => setCustomRecCat(e.target.value)}
-                className="w-full slate-well rounded-xl px-2.5 py-2 text-xs text-slate-100 focus:outline-none"
-              >
-                {['Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'].map((c) => (
-                  <option key={c} value={c} className="bg-slate-950">
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCustomRecCat(val)}
+                options={['Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'].map((c) => ({
+                  value: c,
+                  label: c,
+                }))}
+                hapticsEnabled={iosSettings.hapticsEnabled}
+                soundEnabled={iosSettings.soundEffectsEnabled}
+                menuMinWidth={160}
+                ariaLabel="Категория рецепта"
+                className="w-full slate-well rounded-xl px-3 py-2 text-xs font-medium luma-title"
+              />
             </div>
           </div>
 
           <div className="grid grid-cols-4 gap-2">
             <div className="slate-well rounded-xl p-2">
-              <span className="text-[10px] text-slate-400 block">Ккал</span>
+              <span className="text-[10px] luma-muted block">Ккал</span>
               <input
                 type="number"
                 value={customRecKcal}
@@ -6044,7 +3882,7 @@ export default function App() {
               />
             </div>
             <div className="slate-well rounded-xl p-2">
-              <span className="text-[10px] text-slate-400 block">Белки</span>
+              <span className="text-[10px] luma-muted block">Белки</span>
               <input
                 type="number"
                 value={customRecP}
@@ -6053,51 +3891,51 @@ export default function App() {
               />
             </div>
             <div className="slate-well rounded-xl p-2">
-              <span className="text-[10px] text-slate-400 block">Жиры</span>
+              <span className="text-[10px] luma-muted block">Жиры</span>
               <input
                 type="number"
                 value={customRecF}
                 onChange={(e) => setCustomRecF(e.target.value)}
-                className="w-full bg-transparent font-mono text-xs font-bold text-slate-50 focus:outline-none"
+                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
               />
             </div>
             <div className="slate-well rounded-xl p-2">
-              <span className="text-[10px] text-slate-400 block">Углев.</span>
+              <span className="text-[10px] luma-muted block">Углев.</span>
               <input
                 type="number"
                 value={customRecC}
                 onChange={(e) => setCustomRecC(e.target.value)}
-                className="w-full bg-transparent font-mono text-xs font-bold text-sky-300 focus:outline-none"
+                className="w-full bg-transparent font-mono text-xs font-bold ic-signal-text focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="text-[10px] text-slate-400 block mb-1">Ингредиенты (через запятую):</label>
+            <label className="text-[10px] luma-muted block mb-1">Ингредиенты (через запятую):</label>
             <textarea
               rows={2}
               placeholder="Банан — 100 г, яйцо — 2 шт., овсянка — 40 г"
               value={customRecIng}
               onChange={(e) => setCustomRecIng(e.target.value)}
-              className="w-full slate-well rounded-xl p-2.5 text-xs text-slate-100 focus:outline-none"
+              className="w-full slate-well rounded-xl p-2.5 text-xs luma-title focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="text-[10px] text-slate-400 block mb-1">Приготовление:</label>
+            <label className="text-[10px] luma-muted block mb-1">Приготовление:</label>
             <textarea
               rows={2}
               placeholder="Смешать и жарить по 3 минуты с каждой стороны."
               value={customRecSteps}
               onChange={(e) => setCustomRecSteps(e.target.value)}
-              className="w-full slate-well rounded-xl p-2.5 text-xs text-slate-100 focus:outline-none"
+              className="w-full slate-well rounded-xl p-2.5 text-xs luma-title focus:outline-none"
             />
           </div>
 
           <button
             disabled={!customRecName.trim()}
             onClick={handleSaveCustomRecipe}
-            className="w-full py-3.5 rounded-xl bg-amber-400 disabled:bg-slate-900 disabled:text-slate-500 text-slate-950 text-xs font-extrabold active:scale-95 transition-all"
+            className="w-full py-3.5 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold active:scale-95 transition-all"
           >
             Сохранить рецепт ✓
           </button>
@@ -6105,90 +3943,45 @@ export default function App() {
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: ДНЕВНИК ТРЕНИРОВКИ ПО ДАТЕ (HEATMAP) ================= */}
-      <BottomSheet
-        isOpen={Boolean(selectedHistoryDate)}
+      <HistoryDateSheet
+        selectedHistoryDate={selectedHistoryDate}
         onClose={() => setSelectedHistoryDate(null)}
-        onDragProgress={setSheetDragRatio}
-        title={selectedHistoryDate ? `Дневник · ${selectedHistoryDate}` : 'Дневник'}
-        subtitle="Архив выполненных тренировок"
+        workoutSessions={workoutSessions}
         hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        {selectedHistoryDate && (() => {
-          const daySessions = workoutSessions.filter((s) => s.date === selectedHistoryDate);
-          if (daySessions.length === 0) {
-            return (
-              <div className="py-8 text-center text-xs text-slate-400">
-                В этот день тренировок не записано (день отдыха).
-              </div>
-            );
-          }
-          return (
-            <div className="space-y-3 mt-2">
-              {daySessions.map((sess) => (
-                <div key={sess.id} className="p-3.5 rounded-2xl slate-well space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-50 truncate">{sess.programTitle}</div>
-                      <div className="text-[11px] text-slate-400 truncate">{sess.dayTitle}</div>
-                    </div>
-                    <div className="text-right font-mono shrink-0">
-                      <div className="text-sm font-extrabold text-sky-300">{sess.tonnageKg} кг</div>
-                      <div className="text-[10px] text-slate-400">
-                        {sess.completedSets}/{sess.totalSets} подх.
-                      </div>
-                    </div>
-                  </div>
-                  <div className="space-y-1 pt-2 border-t border-white/[0.06]">
-                    {sess.exercises.map((ex, i) => (
-                      <div key={i} className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-200 truncate">{ex.name}</span>
-                        <span className="font-mono text-[11px] text-slate-400 shrink-0">
-                          {ex.sets.length} подх.
-                          {ex.sets[0]?.weightKg ? ` · ${ex.sets[0].weightKg} кг` : ''}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          );
-        })()}
-      </BottomSheet>
+      />
 
       {/* ================= BOTTOM SHEET: ИТОГИ ТРЕНИРОВКИ (SUMMARY) ================= */}
       <BottomSheet
         isOpen={isWorkoutSummaryOpen}
         onClose={() => setIsWorkoutSummaryOpen(false)}
-        onDragProgress={setSheetDragRatio}
         title="Тренировка закрыта"
         subtitle={isFreestyleMode ? 'Свободная тренировка' : `${activeProgram.title} · ${dayObj.title}`}
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         <div className="space-y-4 mt-2">
           {sessionPrHit && (
-            <div className="p-3.5 rounded-2xl bg-sky-400/15 border border-sky-400/35 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-2xl bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] flex items-center justify-between gap-3">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-widest text-sky-300 font-bold">
+                <div className="font-mono text-[10px] uppercase tracking-widest ic-signal-text font-bold">
                   Новый расчётный рекорд · PR
                 </div>
-                <div className="text-sm font-bold text-slate-50 mt-0.5">{sessionPrHit.name}</div>
+                <div className="text-sm font-bold luma-title mt-0.5">{sessionPrHit.name}</div>
               </div>
               <div className="text-right font-mono tabular shrink-0">
-                <div className="text-base font-extrabold text-sky-300">{sessionPrHit.est1RM} кг</div>
-                <div className="text-[10px] text-slate-400">было {sessionPrHit.prev1RM} кг</div>
+                <div className="text-base font-extrabold ic-signal-text">{sessionPrHit.est1RM} кг</div>
+                <div className="text-[10px] luma-muted">было {sessionPrHit.prev1RM} кг</div>
               </div>
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="p-4 rounded-2xl slate-well">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">Общий тоннаж</div>
-              <div className="font-mono tabular text-2xl font-extrabold text-slate-50 mt-1">
-                <AnimatedNumber value={dayTonnage} /> <span className="text-xs text-slate-400">кг</span>
+              <div className="text-[10px] font-mono uppercase tracking-wider luma-muted">Общий тоннаж</div>
+              <div className="font-mono tabular text-2xl font-extrabold luma-title mt-1">
+                <AnimatedNumber value={dayTonnage} /> <span className="text-xs luma-muted">кг</span>
               </div>
               {tonnageDelta && (
-                <div className="font-mono text-[11px] font-bold text-sky-300 mt-1">
+                <div className="font-mono text-[11px] font-bold ic-signal-text mt-1">
                   {tonnageDelta.diff >= 0 ? `+${tonnageDelta.diff} кг` : `${tonnageDelta.diff} кг`} (
                   {tonnageDelta.pct >= 0 ? `+${tonnageDelta.pct}%` : `${tonnageDelta.pct}%`}) к прошл.
                 </div>
@@ -6196,11 +3989,11 @@ export default function App() {
             </div>
 
             <div className="p-4 rounded-2xl slate-well">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">Подходы</div>
+              <div className="text-[10px] font-mono uppercase tracking-wider luma-muted">Подходы</div>
               <div className="font-mono tabular text-2xl font-extrabold text-emerald-300 mt-1">
                 {completedSetsCount}/{flatDaySets.length}
               </div>
-              <div className="font-mono text-[11px] text-slate-400 mt-1">
+              <div className="font-mono text-[11px] luma-muted mt-1">
                 {flatDaySets.length > 0 ? Math.round((completedSetsCount / flatDaySets.length) * 100) : 100}% плана
               </div>
             </div>
@@ -6209,15 +4002,15 @@ export default function App() {
           {/* Post-Workout AI Debrief */}
           <div className="p-3.5 rounded-2xl slate-well space-y-2 border border-white/[0.07]">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-sky-300 font-bold">
+              <span className="font-mono text-[10px] uppercase tracking-widest ic-signal-text font-bold">
                 Разбор тренировки · Debrief
               </span>
-              <span className="font-mono text-[10px] text-slate-400">
+              <span className="font-mono text-[10px] luma-muted">
                 Восст. {workoutDebrief.recoveryHours}
               </span>
             </div>
-            <p className="text-xs text-slate-200 leading-relaxed">
-              Пиковая нагрузка: <span className="font-bold text-slate-50">{workoutDebrief.peakName}</span>
+            <p className="text-xs luma-title leading-relaxed">
+              Пиковая нагрузка: <span className="font-bold luma-title">{workoutDebrief.peakName}</span>
               {workoutDebrief.peakPct > 0 ? ` (${workoutDebrief.peakPct}%)` : ''}.
               {tonnageDelta
                 ? tonnageDelta.diff >= 0
@@ -6229,7 +4022,7 @@ export default function App() {
 
           <button
             onClick={() => void handleShareWorkout()}
-            className="w-full py-3.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 active:scale-95 transition-transform"
+            className="w-full py-3.5 rounded-xl luma-primary-btn text-xs font-extrabold flex items-center justify-center gap-2 active:scale-95 transition-transform"
           >
             <ShareIcon className="w-4 h-4" />
             <span>Сохранить PNG-карточку итогов</span>
@@ -6237,131 +4030,67 @@ export default function App() {
 
           <button
             onClick={() => setIsWorkoutSummaryOpen(false)}
-            className="w-full py-2.5 rounded-xl slate-well text-xs font-semibold text-slate-300 active:scale-95 transition-transform"
+            className="w-full py-2.5 rounded-xl slate-well text-xs font-semibold luma-muted active:scale-95 transition-transform"
           >
             Готово
           </button>
         </div>
       </BottomSheet>
 
-      {/* ================= FLOATING ACTION BAR: «СЛЕДУЮЩИЙ ПОДХОД» + «ЗАЛ» ================= */}
-      {activeTab === 'workout' && (
-        <div className="fixed bottom-[calc(4.65rem+env(safe-area-inset-bottom))] left-0 right-0 px-4 z-40 pointer-events-none">
+      {/* ================= MINIMAL CONTEXTUAL PILL (ONLY WHEN VOICE ACTIVE OR WORKOUT DONE) ================= */}
+      {activeTab === 'workout' && (voiceActive || (!nextPendingSet && completedSetsCount > 0)) && (
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-0 right-0 px-4 z-40 pointer-events-none">
           <div className="max-w-xl mx-auto pointer-events-auto space-y-1.5">
             {voiceActive && (
-              <div className="px-3 py-1.5 rounded-2xl bg-rose-500/20 border border-rose-400/40 backdrop-blur-md flex items-center justify-between gap-2 text-[11px] font-mono text-rose-200">
-                <span className="truncate">
-                  <span className="inline-flex items-center gap-1.5 truncate">
-                    <MicIcon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{voiceLastPhrase ? `«${voiceLastPhrase}»` : 'Слушаю: «Готово», «Легко», «Какой вес», «Таймер 3»'}</span>
+              <div className="px-3.5 py-2 rounded-full bg-rose-500/20 border border-rose-400/40 backdrop-blur-md flex items-center justify-between gap-2 text-[11px] font-mono text-rose-200">
+                <span className="truncate inline-flex items-center gap-1.5">
+                  <MicIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {voiceLastPhrase ? `«${voiceLastPhrase}»` : 'Слушаю: «Готово», «Легко», «Таймер 3»'}
                   </span>
                 </span>
-                <button
-                  onClick={handleToggleVoiceCoach}
-                  className="shrink-0 text-rose-100 underline"
-                >
+                <button onClick={handleToggleVoiceCoach} className="shrink-0 text-rose-100 underline">
                   Стоп
                 </button>
               </div>
             )}
-
-            <div className="relative overflow-hidden ios-glass-card rounded-[22px] p-2.5 flex items-center justify-between gap-2">
-              <RestTimerEdgeBar />
-              {nextPendingSet ? (
-                <>
-                  <div className="pl-2 min-w-0 flex-1">
-                    <div className="text-[10px] uppercase tracking-wider text-sky-300 truncate font-semibold">
-                      {nextPendingSet.exerciseName}
-                    </div>
-                    <div className="font-mono tabular text-sm font-bold text-slate-50 truncate">
-                      {nextPendingSet.weightKg
-                        ? `${nextPendingSet.weightKg} кг × ${nextPendingSet.reps} повт. (#${nextPendingSet.setNumber})`
-                        : `${nextPendingSet.reps} повт. · Подход #${nextPendingSet.setNumber}`}
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleToggleVoiceCoach}
-                    className={`shrink-0 w-10 h-10 rounded-xl border flex items-center justify-center text-sm active:scale-90 transition-all ${
-                      voiceActive
-                        ? 'bg-rose-500/25 border-rose-400/60 text-rose-200 animate-pulse'
-                        : 'bg-slate-900 hover:bg-slate-800 border-slate-400/15 text-slate-200'
-                    }`}
-                    title="Голосовой помощник"
-                  >
-                    <MicIcon className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setIsGymFocusOpen(true);
-                    }}
-                    className="shrink-0 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-400/15 text-sky-300 text-xs font-bold active:scale-90 transition-transform"
-                    title="Открыть крупный режим зала"
-                  >
-                    Фокус
-                  </button>
-                  <button
-                    onClick={handleCompleteNextSet}
-                    className="shrink-0 px-3.5 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold tracking-tight shadow-lg shadow-sky-400/25 active:scale-90 transition-transform"
-                  >
-                    Подход ✓
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setIsWorkoutSummaryOpen(true);
-                  }}
-                  className="w-full py-2 px-3 rounded-xl flex items-center justify-between gap-2 text-xs font-bold text-emerald-300 active:scale-[0.98] transition-transform"
-                >
-                  <span>Тренировка закрыта ✓ · {dayTonnage} кг</span>
-                  <span className="px-2.5 py-1 rounded-lg bg-sky-400 text-slate-950 font-extrabold text-[11px]">
-                    Итоги
-                  </span>
-                </button>
-              )}
-            </div>
+            {!nextPendingSet && completedSetsCount > 0 && (
+              <button
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  setIsWorkoutSummaryOpen(true);
+                }}
+                className="w-full ios-glass-card rounded-full py-2.5 px-4 flex items-center justify-between gap-2 text-xs font-semibold text-emerald-400 active:scale-[0.98] transition-transform"
+              >
+                <span>Тренировка закрыта · {dayTonnage} кг</span>
+                <span className="luma-primary-btn px-3 py-1 rounded-full font-semibold text-[11px]">
+                  Итоги
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {/* ================= FIXED iOS TAB BAR WITH MAGNETIC SLIDING CAPSULE ================= */}
-      <nav className="fixed bottom-0 left-0 right-0 ios-blur-bar px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] z-50">
-        <div className="relative max-w-xl mx-auto grid grid-cols-4">
-          <div
-            style={{
-              width: '25%',
-              transform: `translateX(${activeTabIdx * 100}%)`,
-            }}
-            className="magnetic-pill absolute inset-y-0 left-0 px-1 pointer-events-none"
-          >
-            <div className="w-full h-full rounded-2xl bg-slate-900 border border-slate-400/15 shadow-inner" />
-          </div>
+      {/* ================= BOTTOM EDGE FADE MASK ================= */}
+      <div
+        aria-hidden="true"
+        className="ic-bottom-fade-cap fixed bottom-0 left-0 right-0 h-28 z-30 pointer-events-none"
+      />
 
-          {tabsList.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  if (tab.id !== activeTab) {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    NativeiOSBridge.playTick(iosSettings.soundEffectsEnabled);
-                    setActiveTab(tab.id);
-                  }
-                }}
-                className={`relative z-10 py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95 ${
-                  isActive ? 'text-slate-50 font-semibold' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <span className="flex items-center justify-center">{tab.icon}</span>
-                <span className="text-[11px]">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {/* ================= INTERACTIVE iOS 18 DRAGGABLE FLOATING DOCK ================= */}
+      <FloatingTabDock
+        tabs={tabsList}
+        activeTab={activeTab}
+        onSelectTab={(nextTab, dir) => {
+          runViewTransition(() => {
+            setTabDir(dir);
+            setActiveTab(nextTab);
+          }, dir === 'right' ? 'tab-right' : 'tab-left');
+        }}
+        hapticsEnabled={iosSettings.hapticsEnabled}
+        soundEnabled={iosSettings.soundEffectsEnabled}
+      />
     </div>
   );
 }

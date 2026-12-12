@@ -1,3 +1,10 @@
+import {
+  applyApiSecurityHeaders,
+  checkDistributedRateLimit,
+  getClientIp,
+  verifySupabaseJwt,
+  verifyTrustedRequestOrigin,
+} from './_security.js';
 declare const process: { env: Record<string, string | undefined> };
 
 export const config = {
@@ -18,26 +25,90 @@ const FREE_VISION_MODELS = [
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BASE64_LENGTH = 5_600_000;
-
-const ipRequests = new Map<string, number[]>();
-const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQ = 12;
 
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const prev = (ipRequests.get(ip) || []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
-  if (prev.length >= RATE_LIMIT_MAX_REQ) {
-    ipRequests.set(ip, prev);
-    return true;
+const IS_BETA_OPEN = process.env.BETA_FREE_ACCESS !== 'false';
+const BETA_MONTHLY_AI_LIMIT = Math.max(10, Math.min(200, Number(process.env.AI_BETA_LIMIT || 40) || 40));
+const FREE_MONTHLY_AI_LIMIT = IS_BETA_OPEN ? BETA_MONTHLY_AI_LIMIT : 10;
+const PRO_MONTHLY_AI_LIMIT = 180;
+const memMonthlyQuota = new Map<string, number>();
+
+async function checkAndConsumeAiQuota(userId: string): Promise<{
+  allowed: boolean;
+  used: number;
+  limit: number;
+  isPro: boolean;
+}> {
+  const period = new Date().toISOString().slice(0, 7);
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    const key = `${userId}:${period}`;
+    const prev = memMonthlyQuota.get(key) || 0;
+    if (prev >= FREE_MONTHLY_AI_LIMIT) {
+      return { allowed: false, used: prev, limit: FREE_MONTHLY_AI_LIMIT, isPro: false };
+    }
+    memMonthlyQuota.set(key, prev + 1);
+    return { allowed: true, used: prev + 1, limit: FREE_MONTHLY_AI_LIMIT, isPro: false };
   }
-  prev.push(now);
-  ipRequests.set(ip, prev);
-  if (ipRequests.size > 500) {
-    const firstKey = ipRequests.keys().next().value;
-    if (firstKey) ipRequests.delete(firstKey);
+
+  const headers = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    'Content-Type': 'application/json',
+  };
+
+  let isPro = false;
+  try {
+    const subRes = await fetch(
+      `${url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=tier,status,expires_at&limit=1`,
+      { headers }
+    );
+    if (subRes.ok) {
+      const rows = (await subRes.json()) as Array<{ tier?: string; status?: string; expires_at?: string | null }>;
+      const row = rows[0];
+      if (row && row.tier && row.tier !== 'free' && (row.status === 'active' || row.status === 'trialing')) {
+        const notExpired = !row.expires_at || new Date(row.expires_at).getTime() > Date.now();
+        isPro = row.tier === 'pro_lifetime' || notExpired;
+      }
+    }
+  } catch {}
+
+  const limit = isPro ? PRO_MONTHLY_AI_LIMIT : FREE_MONTHLY_AI_LIMIT;
+  let used = 0;
+  try {
+    const qRes = await fetch(
+      `${url}/rest/v1/ai_usage_quotas?user_id=eq.${encodeURIComponent(userId)}&period_ym=eq.${period}&select=used_count&limit=1`,
+      { headers }
+    );
+    if (qRes.ok) {
+      const rows = (await qRes.json()) as Array<{ used_count?: number }>;
+      used = rows[0]?.used_count || 0;
+    }
+  } catch {}
+
+  if (used >= limit) {
+    return { allowed: false, used, limit, isPro };
   }
-  return false;
+
+  const nextUsed = used + 1;
+  try {
+    await fetch(`${url}/rest/v1/ai_usage_quotas`, {
+      method: 'POST',
+      headers: { ...headers, Prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify({
+        user_id: userId,
+        period_ym: period,
+        used_count: nextUsed,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+  } catch {}
+
+  return { allowed: true, used: nextUsed, limit, isPro };
 }
+
 
 function sanitizeTextField(val: unknown, maxLen: number): string {
   if (typeof val !== 'string') return '';
@@ -81,17 +152,42 @@ function verifyMagicBytes(base64: string, mimeType: string): boolean {
 }
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'no-store');
+  applyApiSecurityHeaders(res);
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-  const clientIp = forwarded || req.socket?.remoteAddress || 'unknown';
-  if (isRateLimited(clientIp)) {
-    return res.status(429).json({ error: 'Слишком много AI-запросов. Подожди минуту.' });
+  const contentType = String(req.headers?.['content-type'] || '');
+  if (!contentType.includes('application/json')) {
+    return res.status(415).json({ error: 'Unsupported Media Type' });
+  }
+
+  const auth = await verifySupabaseJwt(req);
+  if (!auth.ok) {
+    return res.status(401).json({ error: 'Требуется авторизация.' });
+  }
+
+  if (!verifyTrustedRequestOrigin(req, Boolean(auth.userId))) {
+    return res.status(403).json({ error: 'Forbidden origin' });
+  }
+
+  const rlKey = auth.userId || getClientIp(req);
+  if (await checkDistributedRateLimit('vision', rlKey, RATE_LIMIT_MAX_REQ, 60)) {
+    return res.status(429).json({ error: 'Слишком много запросов. Подожди минуту.' });
+  }
+
+  const quota = await checkAndConsumeAiQuota(auth.userId || rlKey);
+  res.setHeader('X-AI-Quota-Used', String(quota.used));
+  res.setHeader('X-AI-Quota-Limit', String(quota.limit));
+  if (!quota.allowed) {
+    return res.status(429).json({
+      code: 'AI_QUOTA_EXCEEDED',
+      error: quota.isPro
+        ? `Достигнут месячный лимит PRO (${quota.limit} AI-сканов).`
+        : `Бесплатный лимит (${quota.limit} AI-сканов/мес) исчерпан. Открой IRON CORE PRO для 180 сканов.`,
+      quota,
+    });
   }
 
   const apiKey = process.env.OPENROUTER_API_KEY;
@@ -102,7 +198,10 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const { mode, imageBase64, mimeType = 'image/jpeg' } = req.body || {};
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ error: 'Некорректное тело запроса.' });
+    }
+    const { mode, imageBase64, mimeType = 'image/jpeg' } = req.body;
 
     if (mode !== 'food' && mode !== 'program') {
       return res.status(400).json({ error: 'Недопустимый режим анализа (разрешены только food и program).' });
@@ -140,48 +239,63 @@ export default async function handler(req: any, res: any) {
         : `Ты спортивный нутрициолог. Оцени реальное блюдо на фото и верни СТРОГО валидный JSON без markdown-обёртки, HTML-тегов и пояснений:
 {"name": "Название блюда", "kcal": 450, "p": 35, "f": 12, "c": 48, "portionNote": "Оценка по фото (~350 г)", "ingredients": "Список основных продуктов через запятую"}`;
 
-    let lastError = 'Не удалось получить ответ от бесплатных моделей OpenRouter';
+    let lastError = 'Сервис распознавания временно недоступен';
 
     for (const model of FREE_VISION_MODELS) {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'HTTP-Referer': 'https://iron-core-sandy.vercel.app',
-          'X-Title': 'IRON CORE',
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0.2,
-          max_tokens: 900,
-          messages: [
-            { role: 'system', content: systemGuard },
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: prompt },
-                {
-                  type: 'image_url',
-                  image_url: {
-                    url: `data:${mimeType};base64,${cleanBase64}`,
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 14_000);
+      let response: Response;
+      try {
+        response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+            'HTTP-Referer': 'https://iron-core-sandy.vercel.app',
+            'X-Title': 'IRON CORE',
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.2,
+            max_tokens: 900,
+            messages: [
+              { role: 'system', content: systemGuard },
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: prompt },
+                  {
+                    type: 'image_url',
+                    image_url: {
+                      url: `data:${mimeType};base64,${cleanBase64}`,
+                    },
                   },
-                },
-              ],
-            },
-          ],
-        }),
-      });
+                ],
+              },
+            ],
+          }),
+        });
+      } catch {
+        lastError = 'Таймаут внешнего сервиса распознавания';
+        continue;
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
+      if (!data) {
+        lastError = 'Некорректный ответ внешнего сервиса';
+        continue;
+      }
       if (!response.ok) {
-        lastError = data?.error?.message || `Модель ${model} недоступна (${response.status})`;
+        lastError = `Модель временно недоступна (${response.status})`;
         continue;
       }
 
       const rawText: string = data?.choices?.[0]?.message?.content || '';
       if (!rawText.trim()) {
-        lastError = `Пустой ответ от ${model}`;
+        lastError = 'Пустой ответ сервиса распознавания';
         continue;
       }
 
@@ -191,7 +305,7 @@ export default async function handler(req: any, res: any) {
           8000
         );
         if (!sanitizedProgram) {
-          lastError = `Пустой результат после фильтрации от ${model}`;
+          lastError = 'Пустой результат после фильтрации';
           continue;
         }
         return res.status(200).json({
@@ -203,7 +317,7 @@ export default async function handler(req: any, res: any) {
       const cleanedJson = rawText.replace(/```json\n?/gi, '').replace(/```/g, '').trim();
       const jsonMatch = cleanedJson.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
-        lastError = `Модель ${model} вернула не JSON`;
+        lastError = 'Не удалось разобрать ответ сервиса';
         continue;
       }
 
@@ -211,17 +325,17 @@ export default async function handler(req: any, res: any) {
       try {
         parsed = JSON.parse(jsonMatch[0]);
       } catch {
-        lastError = `Невалидный JSON от ${model}`;
+        lastError = 'Некорректный формат ответа';
         continue;
       }
 
       const safeMeal = {
-        name: sanitizeTextField(parsed.name, 80) || 'Блюдо по фото (AI)',
+        name: sanitizeTextField(parsed.name, 80) || 'Блюдо по фото',
         kcal: clampNum(parsed.kcal, 0, 3500, 0),
         p: clampNum(parsed.p, 0, 250, 0),
         f: clampNum(parsed.f, 0, 250, 0),
         c: clampNum(parsed.c, 0, 400, 0),
-        portionNote: sanitizeTextField(parsed.portionNote, 120) || 'Оценка по фото AI',
+        portionNote: sanitizeTextField(parsed.portionNote, 120) || 'Оценка по фото',
         ingredients: sanitizeTextField(parsed.ingredients, 600),
       };
 
@@ -229,7 +343,7 @@ export default async function handler(req: any, res: any) {
     }
 
     return res.status(502).json({ error: lastError });
-  } catch (err: any) {
-    return res.status(500).json({ error: err?.message || 'Внутренняя ошибка AI-анализа' });
+  } catch {
+    return res.status(500).json({ error: 'Внутренняя ошибка распознавания. Попробуй позже.' });
   }
 }

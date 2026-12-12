@@ -1,4 +1,5 @@
 import { MealTemplate } from '../types';
+import { getCloudAccessToken } from './cloudSync';
 
 async function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
@@ -15,27 +16,27 @@ async function fileToBase64(file: File): Promise<{ base64: string; mimeType: str
 
 export async function analyzeFoodPhotoAI(file: File): Promise<{ meal?: MealTemplate; error?: string }> {
   try {
-    const { base64, mimeType } = await fileToBase64(file);
+    const [{ base64, mimeType }, token] = await Promise.all([fileToBase64(file), getCloudAccessToken(true)]);
     const res = await fetch('/api/ai-vision', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ mode: 'food', imageBase64: base64, mimeType }),
     });
     const data = await res.json();
-    if (!res.ok) return { error: data.error || 'Ошибка AI-сервера' };
+    if (!res.ok) return { error: data.error || 'Сервер распознавания недоступен' };
     const m = data.meal;
     return {
       meal: {
         id: `ai-${Date.now()}`,
         category: 'Обед',
-        name: m.name || 'Блюдо по фото (AI)',
+        name: m.name || 'Блюдо по фото',
         kcal: Number(m.kcal) || 0,
         p: Number(m.p) || 0,
         f: Number(m.f) || 0,
         c: Number(m.c) || 0,
-        portionNote: m.portionNote || 'Оценка по фото AI',
+        portionNote: m.portionNote || 'Оценка по фото',
         ingredients: m.ingredients || '',
-        steps: 'Распознано через IRON CORE AI Vision.',
+        steps: 'Состав и КБЖУ определены по фото.',
       },
     };
   } catch (e) {
@@ -45,14 +46,14 @@ export async function analyzeFoodPhotoAI(file: File): Promise<{ meal?: MealTempl
 
 export async function analyzeProgramPhotoAI(file: File): Promise<{ text?: string; error?: string }> {
   try {
-    const { base64, mimeType } = await fileToBase64(file);
+    const [{ base64, mimeType }, token] = await Promise.all([fileToBase64(file), getCloudAccessToken(true)]);
     const res = await fetch('/api/ai-vision', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ mode: 'program', imageBase64: base64, mimeType }),
     });
     const data = await res.json();
-    if (!res.ok) return { error: data.error || 'Ошибка AI-сервера' };
+    if (!res.ok) return { error: data.error || 'Сервер распознавания недоступен' };
     return { text: data.text || '' };
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Нет связи с /api/ai-vision' };

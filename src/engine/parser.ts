@@ -1,4 +1,4 @@
-import { DEFAULT_EXERCISES } from '../data/programs';
+import { DEFAULT_EXERCISES } from '../data/defaults';
 import { ExerciseId, SetBlock, WorkoutDay, WorkoutWeek } from '../types';
 
 export function matchExerciseId(lineLower: string): ExerciseId | null {

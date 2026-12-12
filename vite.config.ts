@@ -5,6 +5,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   base: './',
   build: {
+    target: 'es2020',
+    cssCodeSplit: true,
+    sourcemap: false,
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
         manualChunks: {
@@ -13,6 +17,7 @@ export default defineConfig({
           'vision-vendor': ['@mediapipe/tasks-vision'],
           'pdf-vendor': ['pdfjs-dist'],
           'supabase-vendor': ['@supabase/supabase-js'],
+          'programs-catalog': ['./src/data/programs.ts'],
         },
       },
     },
@@ -21,21 +26,27 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'push-sw.js'],
       manifest: {
         name: 'IRON CORE',
         short_name: 'IRON CORE',
         description: 'Персональное приложение для силовых программ, расчёта весов от 1ПМ и ПП-рецептов',
         start_url: './',
         display: 'standalone',
-        background_color: '#0B0B0D',
-        theme_color: '#0B0B0D',
+        background_color: '#0f1115',
+        theme_color: '#0f1115',
         orientation: 'portrait',
         icons: [
           {
-            src: './icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
+            src: './icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
+            src: './icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
             purpose: 'any maskable',
           },
         ],
@@ -43,9 +54,18 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [/^\/api\//],
         clientsClaim: true,
         importScripts: ['push-sw.js'],
         runtimeCaching: [
+          {
+            urlPattern: /\/models\/.*\.bin$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ironcore-3d-models-cache',
+              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 180 },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
             handler: 'CacheFirst',

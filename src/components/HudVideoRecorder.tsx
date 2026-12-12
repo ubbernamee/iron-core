@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { useEdgeSwipeBack } from '../hooks/useEdgeSwipeBack';
+import { saveMediaToVault } from '../storage/opfsVault';
+import { ChevronLeftIcon, CloseIcon } from './Icons';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 
 export interface HudTelemetryTarget {
@@ -589,6 +592,20 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
     }
   };
 
+  const handleSaveToVault = async () => {
+    if (!recordedBlob) return;
+    NativeiOSBridge.haptic('success', hapticsEnabled);
+    try {
+      const label = target.weightKg
+        ? `${target.exerciseName} · ${target.weightKg} кг × ${target.reps}`
+        : `${target.exerciseName} × ${target.reps}`;
+      await saveMediaToVault(recordedBlob, label, 'video');
+      setShareStatus('Сохранено в локальный сейф (OPFS) ✓');
+    } catch {
+      setShareStatus('Не удалось сохранить в сейф');
+    }
+  };
+
   const handleRetake = () => {
     NativeiOSBridge.haptic('light', hapticsEnabled);
     if (recordedUrl) URL.revokeObjectURL(recordedUrl);
@@ -597,28 +614,53 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
     setShareStatus('');
   };
 
+  const edgeSwipe = useEdgeSwipeBack({
+    enabled: isOpen,
+    onBack: () => {
+      stopCamera();
+      onClose();
+    },
+    hapticsEnabled,
+  });
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[90] bg-slate-950 text-slate-50 flex flex-col">
+    <div
+      {...edgeSwipe.handlers}
+      style={edgeSwipe.style}
+      className="fixed inset-0 z-[90] bg-[#060709] text-white flex flex-col"
+    >
+      {edgeSwipe.dragX > 10 && (
+        <div
+          aria-hidden="true"
+          style={{ opacity: Math.min(1, edgeSwipe.dragX / 72) }}
+          className="ic-edge-swipe-pill fixed left-2 top-1/2 -translate-y-1/2 z-50 pointer-events-none"
+        >
+          <ChevronLeftIcon className="w-4 h-4" />
+        </div>
+      )}
       {/* Top Bar */}
-      <div className="px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 bg-slate-950/90 border-b border-slate-400/10">
+      <div className="px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 bg-[#0a0c10]/95 border-b border-white/10">
         <div className="min-w-0">
-          <div className="text-xs font-extrabold tracking-wide text-sky-300 font-mono">
-            Запись с телеметрией
+          <div className="text-xs font-bold tracking-wide ic-signal-text font-mono">
+            Запись подхода
           </div>
-          <div className="text-[11px] text-slate-400 truncate">
+          <div className="text-[11px] text-white/60 truncate">
             {target.exerciseName} {target.weightKg ? `· ${target.weightKg} кг` : ''} × {target.reps}
           </div>
         </div>
         <button
+          type="button"
           onClick={() => {
+            NativeiOSBridge.haptic('light', hapticsEnabled);
             stopCamera();
             onClose();
           }}
-          className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-400/15 text-xs font-bold text-slate-200 active:scale-90"
+          aria-label="Закрыть"
+          className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/15 text-white flex items-center justify-center shrink-0 active:scale-90 transition-transform"
         >
-          Закрыть ✕
+          <CloseIcon className="w-4 h-4" />
         </button>
       </div>
 
@@ -656,7 +698,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setLiveReps((r) => r + 1);
             }}
-            className="absolute right-4 bottom-4 px-4 py-3 rounded-2xl bg-sky-400/25 border border-sky-400/60 backdrop-blur-md text-sky-100 font-mono text-xs font-extrabold active:scale-90"
+            className="absolute right-4 bottom-4 px-4 py-3 rounded-2xl bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] backdrop-blur-md text-white font-mono text-xs font-bold active:scale-90"
           >
             +1 Повт ({liveReps})
           </button>
@@ -664,24 +706,30 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
       </div>
 
       {/* Controls Footer */}
-      <div className="px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-slate-950 border-t border-slate-400/10 space-y-3">
+      <div className="px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-[#0a0c10] border-t border-white/10 space-y-3">
         {recordedUrl ? (
           <div className="space-y-2">
             {shareStatus && (
               <div className="text-center font-mono text-[11px] text-emerald-300">{shareStatus}</div>
             )}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 onClick={handleRetake}
-                className="py-3.5 rounded-2xl bg-slate-900 border border-slate-400/15 text-slate-200 text-xs font-bold active:scale-95"
+                className="py-3.5 rounded-2xl bg-white/[0.07] border border-white/10 text-white/90 text-xs font-semibold active:scale-95"
               >
                 Переснять
               </button>
               <button
-                onClick={() => void handleShareOrSave()}
-                className="py-3.5 rounded-2xl bg-sky-400 text-slate-950 text-xs font-extrabold shadow-lg shadow-sky-400/25 active:scale-95"
+                onClick={() => void handleSaveToVault()}
+                className="py-3.5 rounded-2xl bg-white/[0.12] border border-white/15 text-white text-xs font-semibold active:scale-95"
               >
-                Сохранить
+                В сейф
+              </button>
+              <button
+                onClick={() => void handleShareOrSave()}
+                className="py-3.5 rounded-2xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] text-xs font-bold active:scale-95"
+              >
+                Поделиться
               </button>
             </div>
           </div>
@@ -699,8 +747,8 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
                     }}
                     className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-bold transition-all ${
                       hudTheme === th
-                        ? 'bg-sky-400 text-slate-950'
-                        : 'bg-slate-900 text-slate-400'
+                        ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
+                        : 'bg-white/[0.07] text-white/65'
                     }`}
                   >
                     {th === 'cyan' ? 'F1 Cyan' : th === 'red' ? 'Pro Red' : 'Minimal'}
@@ -715,10 +763,10 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
                     setBarPathEnabled((v) => !v);
                   }}
                   className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-bold ${
-                    barPathEnabled ? 'bg-sky-400 text-slate-950' : 'bg-slate-900 text-slate-400'
+                    barPathEnabled ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'bg-white/[0.07] text-white/65'
                   }`}
                 >
-                  {barPathLoading ? 'AI...' : 'Путь'}
+                  {barPathLoading ? '…' : 'Путь'}
                 </button>
                 <button
                   onClick={() => {
@@ -726,7 +774,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
                     setShowGrid((g) => !g);
                   }}
                   className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-bold ${
-                    showGrid ? 'bg-slate-800 text-sky-300' : 'bg-slate-900 text-slate-500'
+                    showGrid ? 'bg-white/15 ic-signal-text' : 'bg-white/[0.07] text-white/55'
                   }`}
                 >
                   Сетка
@@ -737,7 +785,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
                     NativeiOSBridge.haptic('light', hapticsEnabled);
                     setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'));
                   }}
-                  className="px-2.5 py-1.5 rounded-xl bg-slate-900 text-slate-200 font-mono text-[11px] font-bold disabled:opacity-40"
+                  className="px-2.5 py-1.5 rounded-xl bg-white/[0.07] text-white/85 font-mono text-[11px] font-semibold disabled:opacity-40"
                 >
                   Камера
                 </button>
@@ -757,7 +805,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
               ) : (
                 <button
                   onClick={handleStartRecording}
-                  className="w-full py-3.5 rounded-2xl bg-sky-400 text-slate-950 font-mono text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-sky-400/25 active:scale-95"
+                  className="w-full py-3.5 rounded-2xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] font-mono text-sm font-bold flex items-center justify-center gap-2 active:scale-95"
                 >
                   <span>●</span>
                   <span>Начать запись</span>

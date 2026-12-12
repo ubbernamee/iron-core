@@ -1,4 +1,4 @@
-import { FRIDGE_PRODUCTS } from '../data/programs';
+import { FRIDGE_PRODUCTS } from '../data/defaults';
 import { MealTemplate } from '../types';
 
 export interface BlockOverride {
@@ -114,18 +114,18 @@ export function calculateFemaleDOTS(totalKg: number, bwKg: number): number {
   return Number(((totalKg * 500) / denom).toFixed(1));
 }
 
-export type VisualTheme = 'graphite' | 'ios-dark' | 'titanium';
+export type VisualTheme = 'graphite' | 'luma-light' | 'ios-dark' | 'titanium';
 export type AccentPreset = 'mono' | 'orange' | 'lime' | 'blue' | 'green';
 
 export const ACCENT_PRESETS: { id: AccentPreset; label: string; hex: string; fg: string; rgb: string }[] = [
-  { id: 'mono', label: 'Белый', hex: '#F4F4F5', fg: '#09090B', rgb: '244, 244, 245' },
+  { id: 'mono', label: 'Моно', hex: '#FFFFFF', fg: '#111214', rgb: '255, 255, 255' },
   { id: 'orange', label: 'Оранжевый', hex: '#FF5A1F', fg: '#FFFFFF', rgb: '255, 90, 31' },
   { id: 'lime', label: 'Лайм', hex: '#C8F550', fg: '#09090B', rgb: '200, 245, 80' },
   { id: 'blue', label: 'iOS Синий', hex: '#0A84FF', fg: '#FFFFFF', rgb: '10, 132, 255' },
   { id: 'green', label: 'Зелёный', hex: '#30D158', fg: '#09090B', rgb: '48, 209, 88' },
 ];
 
-export type KitchenSubTab = 'ration' | 'fridge' | 'shopping';
+export type KitchenSubTab = 'ration' | 'recipes' | 'fridge' | 'shopping';
 export type RecipeSortMode = 'default' | 'protein' | 'light' | 'video';
 export type MealSlot = 'Завтрак' | 'Обед' | 'Ужин' | 'Перекус';
 
@@ -193,7 +193,7 @@ export function generateChefRecipe(selectedIds: string[], remainKcal: number, re
 
   const hasSweet = selectedIds.some((id) => ['творог', 'овсян', 'вишн', 'йогурт', 'пудинг'].includes(id));
   const title = hasSweet
-    ? `Шеф-боул: ${baseList.slice(0, 3).join(' + ')}`
+    ? `Боул: ${baseList.slice(0, 3).join(' + ')}`
     : `Белковая сковорода: ${baseList.slice(0, 3).join(' + ')}`;
 
   const ingredients = baseList
@@ -212,7 +212,7 @@ export function generateChefRecipe(selectedIds: string[], remainKcal: number, re
     p: targetP,
     f: targetF,
     c: targetC,
-    portionNote: 'AI-Шеф под остаток КБЖУ',
+    portionNote: 'Подобрано под остаток КБЖУ',
     video: '',
     ingredients,
     steps,

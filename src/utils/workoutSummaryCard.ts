@@ -33,7 +33,7 @@ export async function generateWorkoutSummaryBlob(params: WorkoutSummaryCardParam
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  const baseBg = visualTheme === 'ios-dark' ? '#000000' : '#090a0c';
+  const baseBg = visualTheme === 'luma-light' ? '#FAFAFA' : visualTheme === 'ios-dark' ? '#000000' : '#111214';
   ctx.fillStyle = baseBg;
   ctx.fillRect(0, 0, 1080, 1350);
 
