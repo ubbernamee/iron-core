@@ -48,7 +48,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
 
   const handleOAuth = async (provider: OAuthProviderId) => {
     if (!consentChecked) {
-      NativeiOSBridge.haptic('warning', hapticsEnabled);
+      NativeiOSBridge.haptic('heavy', hapticsEnabled);
       setStatusMsg({
         ok: false,
         text: 'Отметьте согласие на обработку персональных данных ниже, чтобы войти.',
@@ -80,7 +80,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!consentChecked) {
-      NativeiOSBridge.haptic('warning', hapticsEnabled);
+      NativeiOSBridge.haptic('heavy', hapticsEnabled);
       setStatusMsg({
         ok: false,
         text: 'Отметьте согласие на обработку персональных данных ниже, чтобы продолжить.',
