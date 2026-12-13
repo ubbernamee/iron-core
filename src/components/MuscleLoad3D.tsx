@@ -405,6 +405,18 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     let posAttr: THREE.BufferAttribute | null = null;
     let customGlbGroup: THREE.Group | null = null;
     let handMat: THREE.MeshPhysicalMaterial | null = null;
+    const wireBodyMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const wireHandMat = new THREE.MeshBasicMaterial({
+      color: isLightStudio ? 0x64748b : 0x94a3b8,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.68,
+    });
     let leftHandGroup: THREE.Group | null = null;
     let rightHandGroup: THREE.Group | null = null;
     let femalePonytailGroup: THREE.Group | null = null;
@@ -827,12 +839,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       }
       const mode = renderModeRef.current;
       shaderUniforms.uMode.value = mode === 'titanium' ? 0 : mode === 'bioscan' ? 1 : mode === 'wireframe' ? 2 : 3;
-      if (bodyMat) {
+      if (bodyMat && bodyMesh) {
         const wantWire = mode === 'wireframe';
         const wantXray = mode === 'xray';
-        if (bodyMat.wireframe !== wantWire) {
-          bodyMat.wireframe = wantWire;
-          bodyMat.needsUpdate = true;
+        const targetBodyMat = wantWire ? wireBodyMat : bodyMat;
+        if (bodyMesh.material !== targetBodyMat) {
+          bodyMesh.material = targetBodyMat;
         }
         if (bodyMat.transparent !== wantXray) {
           bodyMat.transparent = wantXray;
@@ -843,10 +855,15 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : mode === 'xray' ? 0.1 : 0.25;
         bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : mode === 'xray' ? 0.15 : 0.35;
         if (handMat) {
-          if (handMat.wireframe !== wantWire) {
-            handMat.wireframe = wantWire;
-            handMat.needsUpdate = true;
-          }
+          const targetHandMat = wantWire ? wireHandMat : handMat;
+          [leftHandGroup, rightHandGroup].forEach((hg) => {
+            hg?.traverse((obj) => {
+              const hm = obj as THREE.Mesh;
+              if (hm.isMesh && hm.material !== targetHandMat) {
+                hm.material = targetHandMat;
+              }
+            });
+          });
           if (handMat.transparent !== wantXray) {
             handMat.transparent = wantXray;
             handMat.opacity = wantXray ? 0.28 : 1.0;
@@ -966,6 +983,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       bodyGeo?.dispose();
       bodyMat?.dispose();
       handMat?.dispose();
+      wireBodyMat.dispose();
+      wireHandMat.dispose();
       const disposedMats = new Set<THREE.Material>();
       [leftHandGroup, rightHandGroup, femalePonytailGroup, customGlbGroup].forEach((grp) => {
         grp?.traverse((obj) => {
