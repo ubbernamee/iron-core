@@ -34,6 +34,7 @@ export interface AnalyticsTabProps {
   sbdTotal: number;
   dotsScore: number;
   userProfile: UserProfile;
+  onGenderChange?: (gender: 'male' | 'female') => void;
   nutritionLog: NutritionLog;
   workoutSessions: WorkoutSessionRecord[];
   bodyMeasurements: BodyMeasurementEntry[];
@@ -54,6 +55,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   sbdTotal,
   dotsScore,
   userProfile,
+  onGenderChange,
   nutritionLog,
   workoutSessions,
   bodyMeasurements = [],
@@ -310,6 +312,9 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       todayLoad={todayMuscleLoad}
                       weekLoad={weekMuscleLoad}
                       hapticsEnabled={iosSettings.hapticsEnabled}
+                      userProfile={userProfile}
+                      bodyMeasurements={bodyMeasurements}
+                      onGenderChange={onGenderChange}
                     />
                   </Suspense>
                 </ErrorBoundary>

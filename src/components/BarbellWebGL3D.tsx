@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createDarkStudioEnvironment, createDracoGLTFLoader, getBarbellKnurlingTexture, getPowerRackUprightTexture } from '../utils/studio3dEnv';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { PauseIcon, PlayIcon } from './Icons';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
@@ -20,28 +19,30 @@ interface BarbellWebGL3DProps {
   soundEnabled?: boolean;
   compact?: boolean;
   embedded?: boolean;
+  gender?: 'male' | 'female';
 }
 
 type LiftPhaseLabel = 'Опускание' | 'Пауза' | 'Взрыв' | 'Локаут';
 
+// Real-life IPF / IWF olympic proportions (450mm diameter = 0.235u radius relative to 1.62u athlete)
 const PLATE_RADIUS_MAP: Record<number, number> = {
-  25: 0.45,
-  20: 0.44,
-  15: 0.38,
-  10: 0.33,
-  5: 0.27,
-  2.5: 0.21,
-  1.25: 0.17,
+  25: 0.235,
+  20: 0.235,
+  15: 0.205,
+  10: 0.175,
+  5: 0.135,
+  2.5: 0.105,
+  1.25: 0.085,
 };
 
 const PLATE_THICKNESS_MAP: Record<number, number> = {
-  25: 0.068,
-  20: 0.06,
-  15: 0.052,
-  10: 0.045,
-  5: 0.036,
-  2.5: 0.03,
-  1.25: 0.025,
+  25: 0.036,
+  20: 0.032,
+  15: 0.028,
+  10: 0.024,
+  5: 0.02,
+  2.5: 0.017,
+  1.25: 0.014,
 };
 
 function detectExerciseFromTitle(title: string): ExerciseId {
@@ -293,13 +294,14 @@ function createLimbSegment(
 
 export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
   targetWeight,
-  barbellWeight = 20,
+  barbellWeight,
   title,
   exerciseType,
   hapticsEnabled,
   soundEnabled = true,
   compact = false,
   embedded = false,
+  gender = 'male',
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglReady, setWebglReady] = useState<boolean>(true);
@@ -316,7 +318,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
   const [muscleReadout, setMuscleReadout] = useState<{ label: string; pct: number }[]>([]);
   const [customGlbLoaded, setCustomGlbLoaded] = useState<boolean>(false);
   const [localWeight, setLocalWeight] = useState<number>(targetWeight);
-  const [localBarbell, setLocalBarbell] = useState<number>(barbellWeight);
+  const resolvedBarbell = barbellWeight ?? (gender === 'female' ? 15 : 20);
+  const [localBarbell, setLocalBarbell] = useState<number>(resolvedBarbell);
+  const localBarbellRef = useRef<number>(resolvedBarbell);
+  localBarbellRef.current = localBarbell;
   const [highlightedPlateIdx, setHighlightedPlateIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -425,7 +430,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.25 : 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    const isLightTheme = document.documentElement.getAttribute('data-theme') === 'luma-light';
+    renderer.toneMappingExposure = isLightTheme ? 1.1 : 1.02;
     renderer.shadowMap.enabled = !isMobileViewport;
     if (!isMobileViewport) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.replaceChildren();
@@ -443,13 +449,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
 
 
     const scene = new THREE.Scene();
-    const isLightTheme = document.documentElement.getAttribute('data-theme') === 'luma-light';
     scene.background = null;
     renderer.setClearColor(0x000000, 0);
 
-    // Realistic IBL metallic reflections via RoomEnvironment
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    // Custom Dark Graphite Studio IBL reflections
+    const cssAccent = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim();
+    const envRT = createDarkStudioEnvironment(renderer, isLightTheme, cssAccent);
     scene.environment = envRT.texture;
 
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
@@ -461,7 +466,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     // Luxury Product-Photography Three-Point Studio Lighting (Zero muddy green tint)
     scene.add(new THREE.HemisphereLight(isLightTheme ? 0xffffff : 0xeef2f9, isLightTheme ? 0xdad8d2 : 0x10131a, isLightTheme ? 1.15 : 0.62));
 
-    const keyLight = new THREE.DirectionalLight(0xfffdf8, isLightTheme ? 2.1 : 2.35);
+    const keyLight = new THREE.DirectionalLight(0xfffaf2, isLightTheme ? 1.9 : 1.75);
     keyLight.position.set(3.8, 6.8, 4.6);
     keyLight.castShadow = true;
     const shadowRes = window.innerWidth < 768 ? 1024 : 2048;
@@ -476,7 +481,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const topSpot = new THREE.SpotLight(0xffffff, isLightTheme ? 10 : 16, 12, Math.PI / 4.4, 0.78, 1.4);
+    const topSpot = new THREE.SpotLight(0xfff8f0, isLightTheme ? 8.5 : 10.5, 12, Math.PI / 4.2, 0.82, 1.4);
     topSpot.position.set(0, 5.4, 0.35);
     topSpot.target.position.set(0, 0.3, 0);
     scene.add(topSpot, topSpot.target);
@@ -619,32 +624,68 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     world.position.y = -0.15;
     scene.add(world);
 
-    // Studio Render 2.0: Clean Matte Circular Podium + Soft Contact Shadow (Zero Unity Grid)
+    // Interactive 3D Plate Tap: tap any plate on the barbell to remove it (-2 * plateWeight)
+    const tapRaycaster = new THREE.Raycaster();
+    const tapNdc = new THREE.Vector2();
+    let tapDownX = 0;
+    let tapDownY = 0;
+    const onPlatePointerDown = (ev: PointerEvent) => {
+      tapDownX = ev.clientX;
+      tapDownY = ev.clientY;
+    };
+    const onPlatePointerUp = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - tapDownX, ev.clientY - tapDownY) > 6) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      tapNdc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      tapNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      tapRaycaster.setFromCamera(tapNdc, camera);
+      const hits = tapRaycaster.intersectObjects(barbellGroup.children, true);
+      for (const hit of hits) {
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          if (typeof obj.userData?.plateWeight === 'number') {
+            const pw = obj.userData.plateWeight as number;
+            NativeiOSBridge.haptic('medium', hapticsEnabled);
+            setLocalWeight((w) => Math.max(localBarbellRef.current, Number((w - pw * 2).toFixed(2))));
+            return;
+          }
+          obj = obj.parent;
+        }
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', onPlatePointerDown);
+    renderer.domElement.addEventListener('pointerup', onPlatePointerUp);
+
+    // Studio Render 3.0: Seamless Radial-Faded Graphite Stage (dissolves organically into card background)
+    const stageAlphaCanvas = document.createElement('canvas');
+    stageAlphaCanvas.width = 256;
+    stageAlphaCanvas.height = 256;
+    const stCtx = stageAlphaCanvas.getContext('2d')!;
+    const stGrad = stCtx.createRadialGradient(128, 128, 34, 128, 128, 124);
+    stGrad.addColorStop(0, 'rgba(255,255,255,1)');
+    stGrad.addColorStop(0.62, 'rgba(255,255,255,0.72)');
+    stGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    stCtx.fillStyle = stGrad;
+    stCtx.fillRect(0, 0, 256, 256);
+    const stageAlphaTex = new THREE.CanvasTexture(stageAlphaCanvas);
+    createdTextures.push(stageAlphaTex);
+
     const podiumMat = addMat(
       new THREE.MeshStandardMaterial({
-        color: isLightTheme ? 0xe7e7e3 : 0x13161c,
-        roughness: 0.86,
-        metalness: 0.1,
+        color: isLightTheme ? 0xe7e7e3 : 0x14171f,
+        roughness: 0.88,
+        metalness: 0.08,
+        transparent: true,
+        alphaMap: stageAlphaTex,
+        depthWrite: false,
       })
     );
-    const podium = new THREE.Mesh(addGeo(new THREE.CylinderGeometry(2.05, 2.18, 0.06, 64)), podiumMat);
-    podium.position.y = -0.03;
+    const podium = new THREE.Mesh(addGeo(new THREE.CircleGeometry(2.45, 72)), podiumMat);
+    podium.rotation.x = -Math.PI / 2;
+    podium.position.y = -0.002;
     podium.receiveShadow = true;
     world.add(podium);
-
-    const podiumRim = new THREE.Mesh(
-      addGeo(new THREE.TorusGeometry(2.05, 0.008, 12, 72)),
-      addMat(
-        new THREE.MeshStandardMaterial({
-          color: isLightTheme ? 0xc8cacf : 0x353b47,
-          metalness: 0.72,
-          roughness: 0.3,
-        })
-      )
-    );
-    podiumRim.rotation.x = Math.PI / 2;
-    podiumRim.position.y = 0.001;
-    world.add(podiumRim);
 
     // Soft radial contact shadow under bench / rack
     const shadowCanvas = document.createElement('canvas');
@@ -770,11 +811,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       outerLipGeo.rotateY(Math.PI / 2);
 
       // Brushed steel center hub insert
-      const hubGeo = addGeo(new THREE.CylinderGeometry(0.068, 0.068, th * 0.92, 22));
+      const hubGeo = addGeo(new THREE.CylinderGeometry(0.044, 0.044, th * 0.92, 22));
       hubGeo.rotateZ(Math.PI / 2);
 
       const buildPlateMesh = () => {
         const pg = new THREE.Group();
+        pg.userData.plateWeight = plate.weight;
         const core = new THREE.Mesh(innerDiscGeo, [rimMat, faceMat, faceMat]);
         core.castShadow = true;
         const lip = new THREE.Mesh(outerLipGeo, rimMat);
@@ -872,7 +914,25 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     world.add(barPathDot);
     let barPathInitialized = false;
 
+    // Center of Pressure (CoP) glowing balance ring on the platform under midfoot
+    const copRing = new THREE.Mesh(
+      addGeo(new THREE.RingGeometry(0.032, 0.056, 28)),
+      addMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x34d399,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      )
+    );
+    copRing.rotation.x = -Math.PI / 2;
+    copRing.position.set(0, 0.078, 0.04);
+    world.add(copRing);
+
     // ================= BUILD STATION EQUIPMENT =================
+    const rackUprights: Array<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }> = [];
     if (activeStation === 'bench') {
       const benchGroup = new THREE.Group();
       world.add(benchGroup);
@@ -923,18 +983,43 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       const rackGroup = new THREE.Group();
       world.add(rackGroup);
 
-      const postGeo = addGeo(new THREE.BoxGeometry(0.08, 2.25, 0.08));
+      const postGeo = addGeo(new THREE.BoxGeometry(0.078, 2.25, 0.078));
+      const rackTex = getPowerRackUprightTexture();
       const postPositions: [number, number][] = [
         [-0.64, -0.45],
         [0.64, -0.45],
         [-0.64, 0.45],
         [0.64, 0.45],
       ];
+      const footPadGeo = addGeo(new THREE.BoxGeometry(0.11, 0.024, 0.11));
+      const jHookGeo = addGeo(new THREE.BoxGeometry(0.095, 0.12, 0.11));
       postPositions.forEach(([px, pz]) => {
-        const post = new THREE.Mesh(postGeo, darkSteelMat);
+        const uMat = addMat(
+          new THREE.MeshStandardMaterial({
+            map: rackTex,
+            color: isLightTheme ? 0x6b7280 : 0xa1aab8,
+            metalness: 0.62,
+            roughness: 0.36,
+            transparent: true,
+            opacity: 1,
+          })
+        );
+        const post = new THREE.Mesh(postGeo, uMat);
         post.position.set(px, 1.125, pz);
         post.castShadow = true;
         rackGroup.add(post);
+        rackUprights.push({ mesh: post, mat: uMat });
+
+        const footPad = new THREE.Mesh(footPadGeo, darkSteelMat);
+        footPad.position.set(px, 0.012, pz);
+        rackGroup.add(footPad);
+
+        // Steel J-hooks on rear uprights
+        if (pz < 0) {
+          const jHook = new THREE.Mesh(jHookGeo, chromeMat);
+          jHook.position.set(px, 1.36, pz + 0.065);
+          rackGroup.add(jHook);
+        }
       });
 
       const sideBeamGeo = addGeo(new THREE.BoxGeometry(0.07, 0.07, 0.96));
@@ -1181,9 +1266,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     // ================= OPTIONAL CUSTOM .GLB MODEL LOADER (public/models/athlete.glb) =================
     let mixer: THREE.AnimationMixer | null = null;
     let glbModel: THREE.Group | null = null;
-    const gltfLoader = new GLTFLoader();
+    const { loader: gltfLoader, dispose: disposeDraco } = createDracoGLTFLoader();
+    const preferredGlbUrl = gender === 'female' ? './models/athlete-female.glb' : './models/athlete-male.glb';
     gltfLoader.load(
-      './models/athlete.glb',
+      preferredGlbUrl,
       (gltf) => {
         glbModel = gltf.scene;
         glbModel.traverse((obj) => {
@@ -1215,7 +1301,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     loadAthleteSculpture()
       .then((sc) => {
         if (sculptureCancelled || glbModel) return;
-        skinnedRig = createSkinnedAthleteRig(sc, isLightTheme);
+        skinnedRig = createSkinnedAthleteRig(sc, isLightTheme, gender);
         world.add(skinnedRig.root);
         athlete.visible = false;
       })
@@ -1333,7 +1419,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       const microShake = (stickingPoint + bottomBounce * 0.4) * Math.max(whipLoad, loadRatio * 0.35) * Math.sin(now * 0.09) * 0.007;
 
       const isFault = techniqueModeRef.current === 'fault';
-      barPathMat.color.setHex(isFault ? 0xff5a1f : 0xc8f550);
+      const driftZ = Math.abs(barbellGroup.position.z - (activeStation === 'deadlift' ? 0.12 : activeStation === 'squat' ? -0.05 : -0.11));
+      const isDrifting = isFault || driftZ > 0.085;
+      barPathMat.color.setHex(isDrifting ? 0xf43f5e : 0x34d399);
+      copRing.visible = showBarPathRef.current && activeStation !== 'bench';
+      copRing.position.set(0, activeStation === 'deadlift' ? 0.076 : 0.008, barbellGroup.position.z);
+      (copRing.material as THREE.MeshBasicMaterial).color.setHex(isDrifting ? 0xf43f5e : 0x34d399);
 
       let activeReadout: { label: string; pct: number }[] = [];
 
@@ -1638,6 +1729,24 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       world.rotation.y = st.rotY;
       world.rotation.x = st.rotX;
 
+      if (rackUprights.length > 0) {
+        world.updateMatrixWorld(true);
+        let nearestIdx = -1;
+        let nearestDistSq = Infinity;
+        for (let r = 0; r < rackUprights.length; r++) {
+          rackUprights[r].mesh.getWorldPosition(tmpWorldPosA);
+          const dSq = tmpWorldPosA.distanceToSquared(camera.position);
+          if (dSq < nearestDistSq) {
+            nearestDistSq = dSq;
+            nearestIdx = r;
+          }
+        }
+        for (let r = 0; r < rackUprights.length; r++) {
+          const targetOp = r === nearestIdx ? 0.16 : 0.94;
+          rackUprights[r].mat.opacity += (targetOp - rackUprights[r].mat.opacity) * 0.14;
+          rackUprights[r].mat.depthWrite = rackUprights[r].mat.opacity > 0.5;
+        }
+      }
       if (!contextLost && !document.hidden) renderer.render(scene, camera);
       frameId = requestAnimationFrame(animate);
     };
@@ -1656,13 +1765,15 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
 
     return () => {
       sculptureCancelled = true;
+      renderer.domElement.removeEventListener('pointerdown', onPlatePointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPlatePointerUp);
       skinnedRig?.dispose();
+      disposeDraco();
       io?.disconnect();
       unsubscribeLifecycle();
       cancelAnimationFrame(frameId);
       window.removeEventListener('resize', handleResize);
       envRT.dispose();
-      pmremGenerator.dispose();
       createdTextures.forEach((t) => t.dispose());
       createdGeos.forEach((g) => g.dispose());
       createdMats.forEach((m) => m.dispose());
@@ -1673,7 +1784,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
         renderer.forceContextLoss();
       } catch {}
     };
-  }, [activeStation, plates, localWeight, assemblyTick]);
+  }, [activeStation, plates, localWeight, assemblyTick, gender]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     orbitRef.current.isDragging = true;

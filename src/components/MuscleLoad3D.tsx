@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { MuscleGroupId } from '../types';
+import { createDarkStudioEnvironment, createDracoGLTFLoader, getMicroReliefBumpMap } from '../utils/studio3dEnv';
+import { createAnatomicalHand, FORE_VEC_LEFT, FORE_VEC_RIGHT, trimPrimitiveHands, WRIST_POS_LEFT, WRIST_POS_RIGHT } from '../utils/humanHands3D';
+import { applyAnatomyMorph, AthleteGender, createFemalePonytail, getApparelShadeMultiplier } from '../utils/athleteAnatomy3D';
+import { BodyMeasurementEntry, MuscleGroupId, UserProfile } from '../types';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { CheckIcon } from './Icons';
 import { loadAthleteSculpture, resetSculptureCache } from '../utils/athleteSculptureLoader';
@@ -10,6 +12,9 @@ interface MuscleLoad3DProps {
   todayLoad: Partial<Record<MuscleGroupId, number>>;
   weekLoad: Partial<Record<MuscleGroupId, number>>;
   hapticsEnabled: boolean;
+  userProfile?: UserProfile;
+  bodyMeasurements?: BodyMeasurementEntry[];
+  onGenderChange?: (gender: AthleteGender) => void;
 }
 
 type BodySide = 'front' | 'back';
@@ -92,15 +97,71 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   todayLoad,
   weekLoad,
   hapticsEnabled,
+  userProfile,
+  bodyMeasurements = [],
+  onGenderChange,
 }) => {
   const [period, setPeriod] = useState<'week' | 'today'>(() =>
     Object.keys(todayLoad).length > 0 ? 'today' : 'week'
   );
   const [side, setSide] = useState<BodySide>('front');
+  const [viewMode, setViewMode] = useState<'load' | 'recovery'>('load');
+  const viewModeRef = useRef<'load' | 'recovery'>('load');
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+    dirtyColorsRef.current = true;
+  }, [viewMode]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [isAutoSpin, setIsAutoSpin] = useState<boolean>(true);
-  const [renderMode, setRenderMode] = useState<'titanium' | 'bioscan' | 'wireframe'>('titanium');
-  const renderModeRef = useRef<'titanium' | 'bioscan' | 'wireframe'>('titanium');
+  const [renderMode, setRenderMode] = useState<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
+  const renderModeRef = useRef<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
+  const sortedMeasurements = useMemo(
+    () => [...bodyMeasurements].sort((a, b) => a.date.localeCompare(b.date)),
+    [bodyMeasurements]
+  );
+  const [timelineIdx, setTimelineIdx] = useState<number>(() => Math.max(0, bodyMeasurements.length - 1));
+  useEffect(() => {
+    setTimelineIdx(Math.max(0, sortedMeasurements.length - 1));
+  }, [sortedMeasurements.length]);
+  const activeMeasurement = sortedMeasurements[Math.min(timelineIdx, Math.max(0, sortedMeasurements.length - 1))] || null;
+
+  const [localGender, setLocalGender] = useState<AthleteGender>(userProfile?.gender === 'female' ? 'female' : 'male');
+  useEffect(() => {
+    if (userProfile?.gender) {
+      setLocalGender(userProfile.gender === 'female' ? 'female' : 'male');
+    }
+  }, [userProfile?.gender]);
+
+  // Digital Twin morph ratios from profile & selected measurement
+  const morphParams = useMemo(() => {
+    const isFemale = localGender === 'female';
+    const bw = userProfile?.bodyWeightKg || (isFemale ? 60 : 78);
+    const baseBw = isFemale ? 60 : 78;
+    const massScale = Math.max(0.84, Math.min(1.24, Math.pow(bw / baseBw, 0.36)));
+    const chestScale = activeMeasurement?.chest
+      ? Math.max(0.85, Math.min(1.28, activeMeasurement.chest / (isFemale ? 90 : 102)))
+      : massScale * (isFemale ? 0.94 : 1.0);
+    const waistScale = activeMeasurement?.waist
+      ? Math.max(0.78, Math.min(1.32, activeMeasurement.waist / (isFemale ? 68 : 82)))
+      : massScale * (isFemale ? 0.88 : 1.0);
+    const shoulderScale = activeMeasurement?.shoulders
+      ? Math.max(0.85, Math.min(1.25, activeMeasurement.shoulders / (isFemale ? 102 : 120)))
+      : massScale * (isFemale ? 0.91 : 1.02);
+    const thighScale = activeMeasurement?.thigh
+      ? Math.max(0.84, Math.min(1.28, activeMeasurement.thigh / (isFemale ? 55 : 59)))
+      : massScale * (isFemale ? 1.04 : 1.0);
+    const armScale = activeMeasurement?.biceps
+      ? Math.max(0.82, Math.min(1.32, activeMeasurement.biceps / (isFemale ? 29 : 37)))
+      : massScale * (isFemale ? 0.88 : 1.0);
+    return { chestScale, waistScale, shoulderScale, thighScale, armScale, isFemale, gender: localGender };
+  }, [localGender, userProfile?.bodyWeightKg, activeMeasurement]);
+  const morphParamsRef = useRef(morphParams);
+  const dirtyMorphRef = useRef(true);
+  useEffect(() => {
+    morphParamsRef.current = morphParams;
+    dirtyMorphRef.current = true;
+    dirtyColorsRef.current = true;
+  }, [morphParams]);
 
   useEffect(() => {
     renderModeRef.current = renderMode;
@@ -211,7 +272,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 2);
     renderer.setPixelRatio(dpr);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.22;
+    renderer.toneMappingExposure = document.documentElement.getAttribute('data-theme') === 'luma-light' ? 1.12 : 1.02;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -232,8 +293,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
 
     const scene = new THREE.Scene();
-    const pmremGen = new THREE.PMREMGenerator(renderer);
-    const envRT = pmremGen.fromScene(new RoomEnvironment(), 0.04);
+    const isLightStudioInit = document.documentElement.getAttribute('data-theme') === 'luma-light';
+    const initAccent = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim();
+    const envRT = createDarkStudioEnvironment(renderer, isLightStudioInit, initAccent);
     scene.environment = envRT.texture;
     const width = Math.max(host.clientWidth, 180);
     const height = Math.max(host.clientHeight, 300);
@@ -243,25 +305,32 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     camera.position.set(0, 0.03, 4.35);
     camera.lookAt(0, -0.02, 0);
 
-    // Museum-grade 3-point + anatomical rim lighting
+    // Dark Graphite Studio 3-point + theme-aware anatomical rim lighting
     const isLightStudio = document.documentElement.getAttribute('data-theme') === 'luma-light';
-    const hemi = new THREE.HemisphereLight(isLightStudio ? 0xffffff : 0xe4ecfa, isLightStudio ? 0xd4d4d0 : 0x10131a, isLightStudio ? 1.35 : 0.92);
+    const cssAccent = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim();
+    const themeRimColor = new THREE.Color(cssAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
+
+    const hemi = new THREE.HemisphereLight(
+      isLightStudio ? 0xffffff : 0xdbe6f6,
+      isLightStudio ? 0xd4d4d0 : 0x0a0d14,
+      isLightStudio ? 1.18 : 0.62
+    );
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.05);
-    keyLight.position.set(2.5, 3.8, 3.6);
+    const keyLight = new THREE.DirectionalLight(0xfff9f2, isLightStudio ? 1.85 : 1.55);
+    keyLight.position.set(2.4, 3.9, 3.4);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x95b2d4, 0.78);
-    fillLight.position.set(-2.9, 1.5, 2.4);
+    const fillLight = new THREE.DirectionalLight(0x7ea2cc, isLightStudio ? 0.68 : 0.56);
+    fillLight.position.set(-2.9, 1.4, 2.2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(isLightStudio ? 0xe54826 : 0xc8f550, isLightStudio ? 0.72 : 1.15);
-    rimLight.position.set(-1.8, 2.4, -3.4);
+    const rimLight = new THREE.DirectionalLight(themeRimColor, isLightStudio ? 0.65 : 1.35);
+    rimLight.position.set(-1.9, 2.5, -3.3);
     scene.add(rimLight);
 
-    const backFill = new THREE.DirectionalLight(0xa3b3c9, 0.85);
-    backFill.position.set(2.2, 1.2, -3.0);
+    const backFill = new THREE.DirectionalLight(0x9cb4d4, isLightStudio ? 0.7 : 0.68);
+    backFill.position.set(2.3, 1.3, -3.0);
     scene.add(backFill);
 
     const athleteGroup = new THREE.Group();
@@ -270,9 +339,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     // Dual concentric calibrated studio turntable pedestal under feet
     const ringGeo = new THREE.RingGeometry(0.42, 0.44, 72);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xc8f550,
+      color: themeRimColor,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.34,
       side: THREE.DoubleSide,
     });
     const floorRing = new THREE.Mesh(ringGeo, ringMat);
@@ -292,6 +361,28 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     outerFloorRing.position.y = -0.996;
     athleteGroup.add(outerFloorRing);
 
+    // Soft radial contact shadow directly beneath feet so the athlete stands grounded
+    const ftShadowCanvas = document.createElement('canvas');
+    ftShadowCanvas.width = 128;
+    ftShadowCanvas.height = 128;
+    const ftCtx = ftShadowCanvas.getContext('2d');
+    if (ftCtx) {
+      const g = ftCtx.createRadialGradient(64, 64, 6, 64, 64, 58);
+      g.addColorStop(0, isLightStudio ? 'rgba(15,23,42,0.34)' : 'rgba(0,0,0,0.72)');
+      g.addColorStop(0.55, isLightStudio ? 'rgba(15,23,42,0.12)' : 'rgba(0,0,0,0.28)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ftCtx.fillStyle = g;
+      ftCtx.fillRect(0, 0, 128, 128);
+    }
+    const ftShadowTex = new THREE.CanvasTexture(ftShadowCanvas);
+    const ftShadowMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.86, 0.86),
+      new THREE.MeshBasicMaterial({ map: ftShadowTex, transparent: true, depthWrite: false })
+    );
+    ftShadowMesh.rotation.x = -Math.PI / 2;
+    ftShadowMesh.position.y = -0.992;
+    athleteGroup.add(ftShadowMesh);
+
     const discGeo = new THREE.CircleGeometry(0.42, 48);
     const discMat = new THREE.MeshBasicMaterial({
       color: 0x07090d,
@@ -307,6 +398,67 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     let bodyGeo: THREE.BufferGeometry | null = null;
     let bodyMat: THREE.MeshPhysicalMaterial | null = null;
     const shaderUniforms = { uTime: { value: 0 }, uMode: { value: 0 } };
+    let baseTrimmedPos: Float32Array | null = null;
+    let posAttr: THREE.BufferAttribute | null = null;
+    let customGlbGroup: THREE.Group | null = null;
+    let handMat: THREE.MeshPhysicalMaterial | null = null;
+    let leftHandGroup: THREE.Group | null = null;
+    let rightHandGroup: THREE.Group | null = null;
+    let femalePonytailGroup: THREE.Group | null = null;
+
+    // X-Ray / Biomechanics internal joint stress indicators (shoulders, lower back, knees)
+    const jointNodesGroup = new THREE.Group();
+    jointNodesGroup.visible = false;
+    athleteGroup.add(jointNodesGroup);
+    const jointSpecs: Array<{ pos: [number, number, number]; muscles: MuscleGroupId[] }> = [
+      { pos: [-0.22, 0.56, -0.01], muscles: ['front_delts', 'side_delts', 'chest'] },
+      { pos: [0.22, 0.56, -0.01], muscles: ['front_delts', 'side_delts', 'chest'] },
+      { pos: [0, 0.12, -0.05], muscles: ['lower_back', 'glutes', 'core'] },
+      { pos: [-0.14, -0.47, 0.02], muscles: ['quads', 'hamstrings', 'calves'] },
+      { pos: [0.14, -0.47, 0.02], muscles: ['quads', 'hamstrings', 'calves'] },
+    ];
+    const jointMeshes = jointSpecs.map((js) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.85,
+        depthTest: false,
+      });
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), mat);
+      m.position.set(js.pos[0], js.pos[1], js.pos[2]);
+      jointNodesGroup.add(m);
+      return { mesh: m, mat, muscles: js.muscles };
+    });
+
+    const applyDigitalTwinMorph = () => {
+      if (!baseTrimmedPos || !posAttr || !bodyGeo) return;
+      const mp = morphParamsRef.current;
+      const arr = posAttr.array as Float32Array;
+      applyAnatomyMorph(baseTrimmedPos, arr, {
+        gender: mp.gender,
+        chestScale: mp.chestScale,
+        waistScale: mp.waistScale,
+        shoulderScale: mp.shoulderScale,
+        thighScale: mp.thighScale,
+        armScale: mp.armScale,
+      });
+      posAttr.needsUpdate = true;
+      bodyGeo.computeVertexNormals();
+
+      // Scale hands proportionally while staying locked to exact anatomical wrist landmark (zero gap)
+      const handScale = mp.isFemale ? 0.90 : 1.0;
+      if (leftHandGroup) {
+        leftHandGroup.scale.setScalar(handScale);
+        leftHandGroup.position.copy(WRIST_POS_LEFT);
+      }
+      if (rightHandGroup) {
+        rightHandGroup.scale.setScalar(handScale);
+        rightHandGroup.position.copy(WRIST_POS_RIGHT);
+      }
+      if (femalePonytailGroup) {
+        femalePonytailGroup.visible = mp.isFemale && !customGlbGroup;
+      }
+    };
     let bodyMesh: THREE.Mesh | null = null;
     let muscleData: Uint8Array | null = null;
     let aoData: Float32Array | null = null;
@@ -371,16 +523,27 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           colors[cOff + 2] = (bB + (focusB * aoMix - bB) * mix);
           glows[i] = smoothFoc * (0.42 + pulseFactor * 0.34);
         } else if (smoothHeat > 0.01) {
-          const mix = Math.min(1, smoothHeat * 0.92);
-          const aoMix = 0.74 + 0.26 * shade;
-          colors[cOff] = (bR + (limeR * aoMix - bR) * mix);
-          colors[cOff + 1] = (bG + (limeG * aoMix - bG) * mix);
-          colors[cOff + 2] = (bB + (limeB * aoMix - bB) * mix);
-          glows[i] = smoothHeat * 0.45;
+          const isRec = viewModeRef.current === 'recovery';
+          const mix = Math.min(0.94, smoothHeat * 0.92);
+          const peakT = Math.max(0, Math.min(1, (smoothHeat - 0.35) / 0.55));
+          // Load mode: Amber -> Coral-Crimson; Recovery mode: Emerald-Ready (low fatigue) -> Deep Ruby (fatigued)
+          const hR = isRec ? 0.22 + (0.94 - 0.22) * peakT : 0.98 + (0.96 - 0.98) * peakT;
+          const hG = isRec ? 0.82 + (0.22 - 0.82) * peakT : 0.60 + (0.24 - 0.60) * peakT;
+          const hB = isRec ? 0.62 + (0.38 - 0.62) * peakT : 0.22 + (0.48 - 0.22) * peakT;
+          const aoMix = 0.62 + 0.38 * shade;
+          colors[cOff] = bR + (hR * aoMix - bR) * mix;
+          colors[cOff + 1] = bG + (hG * aoMix - bG) * mix;
+          colors[cOff + 2] = bB + (hB * aoMix - bB) * mix;
+          glows[i] = smoothHeat * (isRec ? 0.44 : 0.52);
         } else {
-          colors[cOff] = bR;
-          colors[cOff + 1] = bG;
-          colors[cOff + 2] = bB;
+          // Matte athletic apparel (male compression shorts / female sports top + high-waisted shorts)
+          const vx = baseTrimmedPos ? baseTrimmedPos[i * 3] : 0;
+          const vy = baseTrimmedPos ? baseTrimmedPos[i * 3 + 1] : 0;
+          const vz = baseTrimmedPos ? baseTrimmedPos[i * 3 + 2] : 0;
+          const shortsMul = getApparelShadeMultiplier(vx, vy, vz, morphParamsRef.current.gender);
+          colors[cOff] = bR * shortsMul;
+          colors[cOff + 1] = bG * shortsMul;
+          colors[cOff + 2] = bB * shortsMul;
           glows[i] = 0;
         }
       }
@@ -396,9 +559,35 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         aoData = sc.ao;
 
         bodyGeo = new THREE.BufferGeometry();
-        bodyGeo.setAttribute('position', new THREE.BufferAttribute(sc.positions, 3));
+        const trimmed = trimPrimitiveHands(sc.positions, sc.indices);
+        baseTrimmedPos = new Float32Array(trimmed.positions);
+        const livePos = new Float32Array(trimmed.positions);
+        posAttr = new THREE.BufferAttribute(livePos, 3);
+        bodyGeo.setAttribute('position', posAttr);
         bodyGeo.setAttribute('normal', new THREE.BufferAttribute(sc.normals, 3));
-        bodyGeo.setIndex(new THREE.BufferAttribute(sc.indices, 1));
+        bodyGeo.setIndex(new THREE.BufferAttribute(trimmed.indices, 1));
+
+        // Optional Draco-compressed custom .glb athlete (athlete-male.glb / athlete-female.glb)
+        const { loader: glbLoader, dispose: disposeGlbDraco } = createDracoGLTFLoader();
+        const glbUrl = morphParamsRef.current.isFemale ? './models/athlete-female.glb' : './models/athlete-male.glb';
+        glbLoader.load(
+          glbUrl,
+          (gltf) => {
+            if (cancelled) return;
+            customGlbGroup = gltf.scene;
+            customGlbGroup.position.set(0, -0.99, 0);
+            athleteGroup.add(customGlbGroup);
+            if (bodyMesh) bodyMesh.visible = false;
+            if (leftHandGroup) leftHandGroup.visible = false;
+            if (rightHandGroup) rightHandGroup.visible = false;
+            if (femalePonytailGroup) femalePonytailGroup.visible = false;
+            disposeGlbDraco();
+          },
+          undefined,
+          () => {
+            disposeGlbDraco();
+          }
+        );
 
         const colors = new Float32Array(sc.numVerts * 3);
         const glows = new Float32Array(sc.numVerts);
@@ -409,6 +598,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
         bodyMat = new THREE.MeshPhysicalMaterial({
           vertexColors: true,
+          bumpMap: getMicroReliefBumpMap(),
+          bumpScale: 0.008,
           roughness: 0.34,
           metalness: 0.38,
           clearcoat: 0.52,
@@ -444,21 +635,58 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               vec3 nDir = normalize(vNormal);
               vec3 vDir = normalize(vViewPosition);
               float fresnel = pow(1.0 - clamp(abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
-              // Titanium studio rim contour
-              totalEmissiveRadiance += vec3(0.86, 0.90, 0.98) * fresnel * (uMode > 0.5 ? 0.34 : 0.16);
-              // Active muscle subcutaneous glow
-              totalEmissiveRadiance += vec3(0.78, 0.97, 0.30) * vGlow * (uMode > 0.5 ? 1.38 : 1.05);
+              // Sculpted titanium studio rim contour (crisp icy-cyan hologram edge in X-Ray mode)
+              if (uMode > 2.5) {
+                totalEmissiveRadiance += vec3(0.42, 0.86, 1.0) * fresnel * 0.78;
+              } else {
+                totalEmissiveRadiance += vec3(0.84, 0.90, 1.0) * fresnel * (uMode > 0.5 ? 0.32 : 0.18);
+              }
+              // 3-tier subsurface muscle heatmap: ice-silver (low) -> amber (mid) -> coral-crimson (peak)
+              vec3 lowHeat = vec3(0.66, 0.80, 0.96);
+              vec3 midHeat = vec3(0.98, 0.62, 0.22);
+              vec3 peakHeat = vec3(0.96, 0.24, 0.46);
+              vec3 heatCol = mix(lowHeat, midHeat, smoothstep(0.08, 0.44, vGlow));
+              heatCol = mix(heatCol, peakHeat, smoothstep(0.45, 0.86, vGlow));
+              float pulse = 0.92 + 0.08 * sin(uTime * 3.1);
+              float reliefMask = 0.46 + 0.54 * fresnel;
+              totalEmissiveRadiance += heatCol * vGlow * reliefMask * pulse * (uMode > 0.5 ? 0.92 : 0.64);
               // Bioscan animated laser sweep
               if (uMode > 0.5 && uMode < 1.5) {
                 float scanY = sin(uTime * 1.35) * 0.88;
                 float band = exp(-pow((vLocalY - scanY) * 14.0, 2.0));
-                totalEmissiveRadiance += vec3(0.78, 0.97, 0.30) * band * 0.65;
+                totalEmissiveRadiance += vec3(0.96, 0.36, 0.58) * band * 0.55;
               }`
             );
         };
 
         bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
         athleteGroup.add(bodyMesh);
+
+        // Attach sculpted 5-finger human hands at exact anatomical wrist landmarks
+        handMat = new THREE.MeshPhysicalMaterial({
+          color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
+          roughness: 0.34,
+          metalness: 0.38,
+          clearcoat: 0.52,
+          clearcoatRoughness: 0.24,
+          bumpMap: getMicroReliefBumpMap(),
+          bumpScale: 0.008,
+        });
+        const downAxis = new THREE.Vector3(0, -1, 0);
+        leftHandGroup = createAnatomicalHand('left', 'relaxed', handMat);
+        leftHandGroup.position.copy(WRIST_POS_LEFT);
+        leftHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_LEFT.clone().normalize());
+
+        rightHandGroup = createAnatomicalHand('right', 'relaxed', handMat);
+        rightHandGroup.position.copy(WRIST_POS_RIGHT);
+        rightHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_RIGHT.clone().normalize());
+        if (customGlbGroup) {
+          leftHandGroup.visible = false;
+          rightHandGroup.visible = false;
+        }
+        femalePonytailGroup = createFemalePonytail(handMat);
+        femalePonytailGroup.visible = morphParamsRef.current.isFemale && !customGlbGroup;
+        athleteGroup.add(leftHandGroup, rightHandGroup, femalePonytailGroup);
         updateVertexHeatmap(0.5);
         dirtyColorsRef.current = false;
         setStatus('ready');
@@ -590,16 +818,72 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
       const t = clock.getElapsedTime();
       shaderUniforms.uTime.value = t;
+      if (dirtyMorphRef.current && baseTrimmedPos) {
+        applyDigitalTwinMorph();
+        dirtyMorphRef.current = false;
+      }
       const mode = renderModeRef.current;
-      shaderUniforms.uMode.value = mode === 'titanium' ? 0 : mode === 'bioscan' ? 1 : 2;
+      shaderUniforms.uMode.value = mode === 'titanium' ? 0 : mode === 'bioscan' ? 1 : mode === 'wireframe' ? 2 : 3;
       if (bodyMat) {
         const wantWire = mode === 'wireframe';
+        const wantXray = mode === 'xray';
         if (bodyMat.wireframe !== wantWire) {
           bodyMat.wireframe = wantWire;
           bodyMat.needsUpdate = true;
         }
-        bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : 0.25;
-        bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : 0.35;
+        if (bodyMat.transparent !== wantXray) {
+          bodyMat.transparent = wantXray;
+          bodyMat.opacity = wantXray ? 0.28 : 1.0;
+          bodyMat.depthWrite = !wantXray;
+          bodyMat.needsUpdate = true;
+        }
+        bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : mode === 'xray' ? 0.1 : 0.25;
+        bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : mode === 'xray' ? 0.15 : 0.35;
+        if (handMat) {
+          if (handMat.wireframe !== wantWire) {
+            handMat.wireframe = wantWire;
+            handMat.needsUpdate = true;
+          }
+          if (handMat.transparent !== wantXray) {
+            handMat.transparent = wantXray;
+            handMat.opacity = wantXray ? 0.28 : 1.0;
+            handMat.depthWrite = !wantXray;
+            handMat.needsUpdate = true;
+          }
+        }
+        if (femalePonytailGroup) {
+          femalePonytailGroup.traverse((obj) => {
+            const hm = (obj as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+            if (!hm) return;
+            if (hm.wireframe !== wantWire) {
+              hm.wireframe = wantWire;
+              hm.needsUpdate = true;
+            }
+            if (hm.transparent !== wantXray) {
+              hm.transparent = wantXray;
+              hm.opacity = wantXray ? 0.24 : 1.0;
+              hm.depthWrite = !wantXray;
+              hm.needsUpdate = true;
+            }
+          });
+        }
+      }
+      jointNodesGroup.visible = mode === 'xray';
+      if (mode === 'xray') {
+        const loads = activeLoadRef.current;
+        const jPulse = 0.88 + 0.12 * Math.sin(t * 4.2);
+        for (const jm of jointMeshes) {
+          let maxRaw = 0;
+          for (const mId of jm.muscles) {
+            const v = loads[mId] || 0;
+            if (v > maxRaw) maxRaw = v;
+          }
+          const normL = Math.max(0, Math.min(1, maxRaw > 1 ? maxRaw / 100 : maxRaw));
+          jm.mesh.scale.setScalar((0.75 + normL * 0.45) * jPulse);
+          if (normL >= 0.72) jm.mat.color.setHex(0xf43f5e);
+          else if (normL >= 0.35) jm.mat.color.setHex(0xf59e0b);
+          else jm.mat.color.setHex(0x38bdf8);
+        }
       }
 
       if (autoSpinRef.current && !isDraggingRef.current) {
@@ -678,8 +962,31 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       discMat.dispose();
       bodyGeo?.dispose();
       bodyMat?.dispose();
+      handMat?.dispose();
+      const disposedMats = new Set<THREE.Material>();
+      [leftHandGroup, rightHandGroup, femalePonytailGroup, customGlbGroup].forEach((grp) => {
+        grp?.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (m.isMesh) {
+            m.geometry?.dispose();
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            for (const mat of mats) {
+              if (mat && mat !== handMat && !disposedMats.has(mat)) {
+                mat.dispose();
+                disposedMats.add(mat);
+              }
+            }
+          }
+        });
+      });
+      jointMeshes.forEach((jm) => {
+        jm.mesh.geometry.dispose();
+        jm.mat.dispose();
+      });
+      ftShadowMesh.geometry.dispose();
+      (ftShadowMesh.material as THREE.Material).dispose();
+      ftShadowTex.dispose();
       envRT.dispose();
-      pmremGen.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onWebglContextRestored);
       renderer.dispose();
@@ -708,8 +1015,23 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           </p>
         </div>
 
-        {/* Today / 7 Days Toggle */}
-        <div className="flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill shrink-0">
+        {/* Mode & Period Toggles */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              NativeiOSBridge.haptic('light', hapticsEnabled);
+              setViewMode((prev) => (prev === 'load' ? 'recovery' : 'load'));
+            }}
+            className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold transition-all border ${
+              viewMode === 'recovery'
+                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                : 'luma-surface-pill border-transparent luma-muted'
+            }`}
+          >
+            {viewMode === 'recovery' ? 'Готовность' : 'Нагрузка'}
+          </button>
+          <div className="flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill shrink-0">
           {(
             [
               { id: 'today', label: 'Сегодня' },
@@ -730,6 +1052,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               {tab.label}
             </button>
           ))}
+          </div>
         </div>
       </div>
 
@@ -870,9 +1193,31 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             )}
           </div>
 
+          <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+            {([
+              { id: 'male', label: 'М' },
+              { id: 'female', label: 'Ж' },
+            ] as const).map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setLocalGender(g.id);
+                  onGenderChange?.(g.id);
+                }}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all ${
+                  localGender === g.id ? 'bg-white text-[#0b0d11]' : 'text-white/60 hover:text-white'
+                }`}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+
           <div className="pointer-events-none absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/[0.12] text-[10px] font-mono tabular text-white/75 flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)] opacity-85" />
-            <span>{focusedItem ? `FOCUS · ${focusedItem.label}` : 'STUDIO · 360°'}</span>
+            <span>{focusedItem ? `${viewMode === 'recovery' ? 'ГОТОВНОСТЬ' : 'ФОКУС'} · ${focusedItem.label}` : 'STUDIO · 360°'}</span>
           </div>
 
           <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
@@ -881,6 +1226,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 { id: 'titanium', label: 'Титан' },
                 { id: 'bioscan', label: 'Скан' },
                 { id: 'wireframe', label: 'Сетка' },
+                { id: 'xray', label: 'Рентген' },
               ] as const
             ).map((rm) => (
               <button
@@ -958,6 +1304,30 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           <div className="font-mono tabular text-base font-bold ic-signal-text shrink-0">
             {focusedPct}%
           </div>
+        </div>
+      )}
+
+      {/* Digital Twin Timeline Slider ("Прогресс во времени") */}
+      {sortedMeasurements.length >= 2 && (
+        <div className="pt-2.5 border-t border-white/[0.06] flex items-center gap-3">
+          <span className="text-[10.5px] font-semibold luma-muted shrink-0">
+            Прогресс тела
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={sortedMeasurements.length - 1}
+            step={1}
+            value={Math.min(timelineIdx, sortedMeasurements.length - 1)}
+            onChange={(e) => {
+              NativeiOSBridge.haptic('light', hapticsEnabled);
+              setTimelineIdx(Number(e.target.value));
+            }}
+            className="flex-1 accent-emerald-400 h-1.5 cursor-pointer"
+          />
+          <span className="font-mono tabular text-[10.5px] luma-title shrink-0">
+            {activeMeasurement?.date?.slice(5) || ''}
+          </span>
         </div>
       )}
     </div>

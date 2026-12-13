@@ -960,6 +960,13 @@ export default function App() {
       visualTheme,
       accentPreset,
       coopRoomCode,
+      bodyMeasurements,
+      mealPrepPlan,
+      seasonPhase,
+      morningCheckIn,
+      setTags,
+      equipmentNotes,
+      progressionStreaks,
     ]
   );
 
@@ -2827,6 +2834,28 @@ export default function App() {
     }
   };
 
+  // Handle deep-linked legal documents from LandingPage footer (/?legal=privacy|consent|terms|subscription)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const legalParam = params.get('legal');
+      if (
+        legalParam === 'privacy' ||
+        legalParam === 'consent' ||
+        legalParam === 'terms' ||
+        legalParam === 'subscription'
+      ) {
+        openLegalDocs(legalParam);
+        params.delete('legal');
+        const nextQuery = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } catch {
+      // ignore invalid URL environments
+    }
+  }, []);
+
   // Step 1: Initial Pull / Seed whenever a real account (Google / Email / Apple) signs in
   useEffect(() => {
     const uid = cloudAccount && !cloudAccount.isAnonymous ? cloudAccount.userId : null;
@@ -2892,6 +2921,14 @@ export default function App() {
     supplementsDone,
     visualTheme,
     accentPreset,
+    coopRoomCode,
+    bodyMeasurements,
+    mealPrepPlan,
+    seasonPhase,
+    morningCheckIn,
+    setTags,
+    equipmentNotes,
+    progressionStreaks,
     workoutSessions,
     nutritionDays,
   ]);
@@ -4011,6 +4048,7 @@ export default function App() {
                   title={activePlateTarget.title}
                   hapticsEnabled={iosSettings.hapticsEnabled}
                   soundEnabled={iosSettings.soundEffectsEnabled}
+                  gender={userProfile.gender}
                   embedded
                 />
               </Suspense>

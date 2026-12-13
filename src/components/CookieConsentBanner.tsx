@@ -33,7 +33,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({ haptic
     <div
       role="dialog"
       aria-label="Уведомление о файлах cookie"
-      className="fixed bottom-[calc(5.2rem+env(safe-area-inset-bottom))] left-3 right-3 sm:left-4 sm:right-auto sm:max-w-sm z-[122] pointer-events-auto"
+      className="fixed bottom-[calc(5.2rem+env(safe-area-inset-bottom))] left-3 right-3 sm:left-4 sm:right-auto sm:max-w-sm z-[110] pointer-events-auto"
     >
       <div className="ios-glass-card rounded-2xl p-3.5 border border-[var(--ic-card-border)] shadow-2xl space-y-2.5">
         <p className="text-[11.5px] leading-relaxed luma-muted">

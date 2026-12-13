@@ -30,7 +30,7 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ hapticsEnabled }
   return (
     <div
       style={{ backgroundColor: 'var(--ic-surface)' }}
-      className="fixed inset-0 z-[118] flex flex-col pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-0 z-[123] flex flex-col pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
     >
       <div className="max-w-xl w-full mx-auto px-4 pb-3 flex items-center justify-between gap-3 border-b border-[var(--ic-card-border)]">
         <div>

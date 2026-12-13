@@ -173,12 +173,14 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
     const sprites = buildSprites(isLightTheme);
 
     let width = window.innerWidth;
+    let isMobile = width < 768;
     let height = window.innerHeight;
     let dpr = width < 640 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
+      isMobile = width < 768;
       dpr = width < 640 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
@@ -287,7 +289,6 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
     let nextGustAt = 3 + Math.random() * 4;
     let lastDrawAt = 0;
     let scrollPauseUntil = 0;
-    const isMobile = width < 768;
 
     const onScrollOrTouchMove = () => {
       if (isMobile) {

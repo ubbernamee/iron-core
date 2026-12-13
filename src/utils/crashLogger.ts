@@ -58,7 +58,7 @@ export function buildCrashReportText(): string {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown';
   return JSON.stringify(
     {
-      app: 'IRON CORE 8.1',
+      app: 'IRON CORE 8.9',
       generatedAt: new Date().toISOString(),
       ua,
       entries: logs.slice(0, 15),
@@ -73,21 +73,35 @@ export function installGlobalCrashHandlers(): void {
   if (installed || typeof window === 'undefined') return;
   installed = true;
 
+  const isBenignNoise = (msg: string): boolean => {
+    const lower = msg.toLowerCase();
+    return (
+      lower.includes('failed to update a serviceworker') ||
+      lower.includes('failed to register a serviceworker') ||
+      lower.includes('resizeobserver loop') ||
+      lower.includes('aborterror')
+    );
+  };
+
   window.addEventListener('error', (ev) => {
+    const msg = ev.message || 'Unhandled runtime error';
+    if (isBenignNoise(msg)) return;
     recordCrashLog({
       source: 'onerror',
       module: 'window',
-      message: ev.message || 'Unhandled runtime error',
+      message: msg,
       stack: ev.error instanceof Error ? ev.error.stack : undefined,
     });
   });
 
   window.addEventListener('unhandledrejection', (ev) => {
     const reason = ev.reason;
+    const msg = reason instanceof Error ? reason.message : String(reason || 'Unhandled rejection');
+    if (isBenignNoise(msg)) return;
     recordCrashLog({
       source: 'unhandledrejection',
       module: 'promise',
-      message: reason instanceof Error ? reason.message : String(reason || 'Unhandled rejection'),
+      message: msg,
       stack: reason instanceof Error ? reason.stack : undefined,
     });
   });

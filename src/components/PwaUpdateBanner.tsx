@@ -14,9 +14,15 @@ export const PwaUpdateBanner: React.FC<PwaUpdateBannerProps> = ({ hapticsEnabled
     onRegisteredSW(_swUrl, registration) {
       if (registration) {
         setInterval(() => {
-          void registration.update();
+          if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+          registration.update().catch(() => {
+            // Ignore transient offline / deploy-time sw.js fetch errors
+          });
         }, 60 * 30 * 1000);
       }
+    },
+    onRegisterError() {
+      // Ignore benign SW registration errors in private mode / offline
     },
   });
 

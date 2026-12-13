@@ -32,6 +32,7 @@ interface GymFocusModalProps {
   hapticsEnabled: boolean;
   soundEnabled: boolean;
   onOpenSummary?: () => void;
+  gender?: 'male' | 'female';
 }
 
 export const GymFocusModal: React.FC<GymFocusModalProps> = ({
@@ -51,6 +52,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
   hapticsEnabled,
   soundEnabled,
   onOpenSummary,
+  gender = 'male',
 }) => {
   const { timerSec, timerTotal, timerRunning } = useRestTimer();
   const [selectedOutcome, setSelectedOutcome] = useState<'easy' | 'solid' | 'hard'>('solid');
@@ -423,6 +425,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                 title={`${nextPendingSet.exerciseName} · #${nextPendingSet.setNumber}`}
                 hapticsEnabled={hapticsEnabled}
                 soundEnabled={soundEnabled}
+                gender={gender}
                 compact
                 embedded
               />
