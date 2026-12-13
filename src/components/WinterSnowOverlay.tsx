@@ -3,6 +3,8 @@ import React, { useEffect, useRef } from 'react';
 interface WinterSnowOverlayProps {
   enabled: boolean;
   isLightTheme?: boolean;
+  workoutProgress?: number;
+  hapticsEnabled?: boolean;
 }
 
 interface Flake {
@@ -144,6 +146,8 @@ function buildSprites(isLightTheme: boolean) {
 export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
   enabled,
   isLightTheme = false,
+  workoutProgress = 0,
+  hapticsEnabled = true,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -285,6 +289,7 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
     let rafId = 0;
     let tick = 0;
     let currentWind = 0;
+    let gyroWind = 0;
     let targetWind = (Math.random() - 0.5) * 0.6;
     let nextGustAt = 3 + Math.random() * 4;
     let lastDrawAt = 0;
@@ -319,7 +324,7 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
         const f = flakes[i];
         const depthMul = f.kind === 'bokeh' ? 1.35 : f.kind === 'crystal' ? 1.05 : 0.7;
         f.y += f.vy;
-        f.x += f.vx + currentWind * depthMul + Math.sin(tick * f.swayFreq + f.phase) * f.swayAmp;
+        f.x += f.vx + (currentWind + gyroWind) * depthMul + Math.sin(tick * f.swayFreq + f.phase) * f.swayAmp;
         f.rot += f.vrot + currentWind * 0.008;
 
         if (f.y > height + 14) {
@@ -415,6 +420,13 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('scroll', onScrollOrTouchMove, { passive: true, capture: true });
     window.addEventListener('touchmove', onScrollOrTouchMove, { passive: true });
+    const onDeviceOrientation = (ev: DeviceOrientationEvent) => {
+      if (typeof ev.gamma === 'number' && Number.isFinite(ev.gamma)) {
+        const clamped = Math.max(-35, Math.min(35, ev.gamma));
+        gyroWind = (clamped / 35) * 1.35;
+      }
+    };
+    window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
     startLoop();
 
@@ -426,6 +438,7 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('scroll', onScrollOrTouchMove, true);
       window.removeEventListener('touchmove', onScrollOrTouchMove);
+      window.removeEventListener('deviceorientation', onDeviceOrientation);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [enabled, isLightTheme]);
@@ -447,6 +460,18 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
         ref={canvasRef}
         aria-hidden="true"
         className="fixed inset-0 z-[125] pointer-events-none"
+      />
+      {/* Melting Crystalline Frost Edge Vignette (melts from 100% -> 0% as workout sets complete) */}
+      <div
+        aria-hidden="true"
+        data-haptics={hapticsEnabled ? '1' : '0'}
+        style={{
+          opacity: Math.max(0, Math.min(1, 1 - workoutProgress * 1.15)) * (isLightTheme ? 0.22 : 0.38),
+          transition: 'opacity 600ms ease-out',
+          background:
+            'radial-gradient(ellipse at 0% 0%, rgba(186,230,253,0.44) 0%, transparent 32%), radial-gradient(ellipse at 100% 0%, rgba(186,230,253,0.44) 0%, transparent 32%), radial-gradient(ellipse at 50% 100%, rgba(125,211,252,0.18) 0%, transparent 36%)',
+        }}
+        className="pointer-events-none fixed inset-0 z-[5]"
       />
     </>
   );

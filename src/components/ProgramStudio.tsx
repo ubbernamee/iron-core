@@ -44,6 +44,7 @@ const BASE_LINKS: { id: ExerciseId | ''; label: string }[] = [
   { id: 'bench', label: 'От 1ПМ Жим' },
   { id: 'squat', label: 'От 1ПМ Присед' },
   { id: 'deadlift', label: 'От 1ПМ Становая' },
+  { id: 'hip_thrust', label: 'От 1ПМ Мостик' },
 ];
 
 export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
@@ -439,7 +440,7 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
                     <div className="luma-surface-tile rounded-lg px-2 py-1 flex items-center justify-between">
                       <span className="text-[9px] luma-muted">Подх</span>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         min={1}
                         max={12}
                         value={it.sets}
@@ -450,7 +451,7 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
                     <div className="luma-surface-tile rounded-lg px-2 py-1 flex items-center justify-between">
                       <span className="text-[9px] luma-muted">Повт</span>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         min={1}
                         max={30}
                         value={it.reps}

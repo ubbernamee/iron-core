@@ -257,7 +257,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
                 </div>
                 <div className="flex items-center gap-1.5 mt-1">
                   <input
-                    type="number"
+                    type="number" inputMode="decimal"
                     step="2.5"
                     value={targetKg || ''}
                     onChange={(e) => setTargetKg(parseFloat(e.target.value) || 0)}

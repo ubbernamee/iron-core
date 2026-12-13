@@ -31,17 +31,23 @@ function getLazyContext(): AudioContext | null {
   }
 }
 
-export function playRestTimerAlert(enabled = true): void {
+export function playRestTimerAlert(enabled = true, winterMode = false): void {
   if (!enabled) return;
   const ctx = getLazyContext();
   if (!ctx) return;
 
   try {
     const now = ctx.currentTime;
-    const notes = [
-      { freq: 587.33, start: 0, dur: 0.26, peak: 0.11 },     // D5
-      { freq: 880.0, start: 0.11, dur: 0.38, peak: 0.12 },   // A5
-    ];
+    const notes = winterMode
+      ? [
+          { freq: 1318.51, start: 0, dur: 0.34, peak: 0.085 },    // E6 crystalline chime
+          { freq: 1975.53, start: 0.09, dur: 0.44, peak: 0.075 }, // B6 harmonic bell
+          { freq: 2637.02, start: 0.16, dur: 0.36, peak: 0.04 },  // E7 soft ice shimmer
+        ]
+      : [
+          { freq: 587.33, start: 0, dur: 0.26, peak: 0.11 },      // D5
+          { freq: 880.0, start: 0.11, dur: 0.38, peak: 0.12 },    // A5
+        ];
 
     for (const n of notes) {
       const osc = ctx.createOscillator();

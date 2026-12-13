@@ -1,4 +1,4 @@
-export type BaseExerciseId = 'bench' | 'squat' | 'deadlift';
+export type BaseExerciseId = 'bench' | 'squat' | 'deadlift' | 'hip_thrust';
 export type ExerciseId = BaseExerciseId | (string & {});
 
 export type MuscleGroupId =

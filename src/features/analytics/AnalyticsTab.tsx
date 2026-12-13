@@ -158,7 +158,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                             </button>
                             <div className="flex items-baseline slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-1.5">
                               <input
-                                type="number"
+                                type="number" inputMode="decimal"
                                 step="2.5"
                                 value={ex.oneRepMax || ''}
                                 onChange={(e) => handleUpdate1RM(ex.id, e.target.value)}
@@ -308,7 +308,44 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       </div>
                     }
                   >
-                    <MuscleLoad3D
+                    {iosSettings.winterMode !== false && (() => {
+              const winterSessions = workoutSessions.filter((s) => {
+                const m = new Date(s.date).getMonth();
+                return m === 11 || m === 0 || m === 1;
+              });
+              const winterTonnageKg = winterSessions.reduce((sum, s) => sum + (s.tonnageKg || 0), 0);
+              const targetKg = 50000;
+              const pct = Math.min(100, Math.round((winterTonnageKg / targetKg) * 100));
+              const tons = (winterTonnageKg / 1000).toFixed(1);
+              return (
+                <div className="slate-card rounded-[20px] p-4 space-y-2.5 border border-sky-300/20 mb-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-sky-300 font-semibold">
+                        ЗИМНИЙ СЕЗОН · 2026
+                      </div>
+                      <div className="text-sm font-semibold luma-title mt-0.5">
+                        Цель на зиму: 50 тонн
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono tabular text-base font-bold text-sky-200">{tons} / 50 т</div>
+                      <div className="font-mono text-[10px] luma-muted">{winterSessions.length} трен. · {pct}%</div>
+                    </div>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-sky-950/60 overflow-hidden border border-sky-300/15">
+                    <div
+                      className="h-full rounded-full transition-all duration-700"
+                      style={{
+                        width: `${Math.max(4, pct)}%`,
+                        background: 'linear-gradient(90deg, #38bdf8 0%, #bae6fd 55%, #f472b6 100%)',
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })()}
+            <MuscleLoad3D
                       todayLoad={todayMuscleLoad}
                       weekLoad={weekMuscleLoad}
                       hapticsEnabled={iosSettings.hapticsEnabled}
@@ -316,6 +353,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       bodyWeightKg={nutritionLog.bodyweight}
                       bodyMeasurements={bodyMeasurements}
                       onGenderChange={onGenderChange}
+                      winterMode={iosSettings.winterMode !== false}
                     />
                   </Suspense>
                 </ErrorBoundary>

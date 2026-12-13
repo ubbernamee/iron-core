@@ -85,7 +85,7 @@ export function computeAcwrReport(
   let recommendDeload = false;
   let suggestedReadinessShift = 0;
   let headline = 'Оптимальный тонус';
-  let advice = 'Нагрузка за 7 дней идеально сбалансирована с базой за 28 дней.';
+  let advice = 'Нагрузка за 7 дней хорошо сбалансирована с базой за 28 дней.';
 
   if (total28dKg === 0) {
     zone = 'optimal';
@@ -98,7 +98,7 @@ export function computeAcwrReport(
   } else if (ratio <= 1.32) {
     zone = 'optimal';
     headline = 'Зелёная зона прогресса';
-    advice = 'Идеальный коридор 0.8–1.3: максимальный рост силы без риска перетрена.';
+    advice = 'Оптимальный коридор 0.8–1.3: стабильный рост силы без перегруза.';
   } else if (ratio <= 1.5) {
     zone = 'caution';
     headline = 'Высокий темп накопления';

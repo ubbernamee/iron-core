@@ -76,3 +76,13 @@ select,
     backdrop-filter: blur(10px) saturate(135%);
   }
 }
+
+/* Smooth iOS momentum scrolling inside sheets & modals + clean slider dragging */
+.overscroll-contain {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+input[type="range"] {
+  touch-action: pan-y;
+}

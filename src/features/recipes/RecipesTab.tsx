@@ -33,7 +33,7 @@ export interface RecipesTabProps {
   showToast: (msg: string, ms?: number) => void;
 }
 
-const CATEGORIES = ['Все', 'Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'];
+const CATEGORIES = ['Все', 'Зимнее', 'Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'];
 
 const EDITORIAL_COLLECTIONS = [
   {

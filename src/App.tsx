@@ -784,6 +784,12 @@ export default function App() {
 
   // Persist slices asynchronously to IndexedDB with guaranteed pagehide/visibility flush
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.winter = iosSettings.winterMode !== false ? '1' : '0';
+    }
+  }, [iosSettings.winterMode]);
+
+  useEffect(() => {
     if (!isHydrated) return;
     scheduleSaveKV('programs', programs, 320);
   }, [isHydrated, programs]);
@@ -3085,7 +3091,12 @@ export default function App() {
 
   return (
     <div className="ic-app-shell min-h-[100dvh] relative transition-colors duration-300">
-      <WinterSnowOverlay enabled={iosSettings.winterMode !== false} isLightTheme={visualTheme === 'luma-light'} />
+      <WinterSnowOverlay
+        enabled={iosSettings.winterMode !== false}
+        isLightTheme={visualTheme === 'luma-light'}
+        workoutProgress={flatDaySets.length > 0 ? completedSetsCount / flatDaySets.length : 0}
+        hapticsEnabled={iosSettings.hapticsEnabled}
+      />
       <LiveAmbientStateSync />
 
 
@@ -3342,7 +3353,7 @@ export default function App() {
                       snowballComboRef.current = { count: 0, lastAt: 0 };
                       NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
                       triggerNewYearFirework();
-                      showToast('С наступающим Новым годом! ✨', 2400);
+                      showToast('С наступающим Новым годом!', 2400);
                     } else {
                       NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
                       triggerWinterSnowball();
@@ -3352,7 +3363,7 @@ export default function App() {
                   title="Кинуть снежок (5 раз подряд — салют!)"
                   aria-label="Кинуть снежок"
                 >
-                  <span>❄</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5" aria-hidden="true"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07" /></svg>
                   {daysToNewYear !== null && daysToNewYear > 0 && (
                     <span className="text-[10px] opacity-90">{daysToNewYear}д</span>
                   )}
@@ -3987,7 +3998,7 @@ export default function App() {
                 <div key={field.key} className="p-2 rounded-xl slate-well">
                   <div className="text-[10px] luma-muted">{field.label}</div>
                   <input
-                    type="number"
+                    type="number" inputMode="decimal"
                     min={0}
                     max={field.max}
                     value={pendingAiMeal[field.key]}
@@ -4418,7 +4429,7 @@ export default function App() {
               <span className="text-[10px] uppercase tracking-wider luma-muted block">Вес тела (кг)</span>
               <div className="flex items-baseline gap-1 slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-1.5">
                 <input
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.1"
                   value={nutritionLog.bodyweight || ''}
                   onChange={(e) =>
@@ -4543,7 +4554,7 @@ export default function App() {
               <div className="slate-well rounded-xl p-2">
                 <span className="text-[10px] luma-muted block">Ккал</span>
                 <input
-                  type="number"
+                  type="number" inputMode="decimal"
                   placeholder="250"
                   value={quickMealKcal}
                   onChange={(e) => setQuickMealKcal(e.target.value)}
@@ -4553,7 +4564,7 @@ export default function App() {
               <div className="slate-well rounded-xl p-2">
                 <span className="text-[10px] luma-muted block">Белки</span>
                 <input
-                  type="number"
+                  type="number" inputMode="decimal"
                   placeholder="20"
                   value={quickMealP}
                   onChange={(e) => setQuickMealP(e.target.value)}
@@ -4563,7 +4574,7 @@ export default function App() {
               <div className="slate-well rounded-xl p-2">
                 <span className="text-[10px] luma-muted block">Жиры</span>
                 <input
-                  type="number"
+                  type="number" inputMode="decimal"
                   placeholder="8"
                   value={quickMealF}
                   onChange={(e) => setQuickMealF(e.target.value)}
@@ -4573,7 +4584,7 @@ export default function App() {
               <div className="slate-well rounded-xl p-2">
                 <span className="text-[10px] luma-muted block">Углев.</span>
                 <input
-                  type="number"
+                  type="number" inputMode="decimal"
                   placeholder="25"
                   value={quickMealC}
                   onChange={(e) => setQuickMealC(e.target.value)}
@@ -4635,7 +4646,7 @@ export default function App() {
             <div className="slate-well rounded-xl p-2">
               <span className="text-[10px] luma-muted block">Ккал</span>
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 value={customRecKcal}
                 onChange={(e) => setCustomRecKcal(e.target.value)}
                 className="w-full bg-transparent font-mono text-xs font-bold text-amber-300 focus:outline-none"
@@ -4644,7 +4655,7 @@ export default function App() {
             <div className="slate-well rounded-xl p-2">
               <span className="text-[10px] luma-muted block">Белки</span>
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 value={customRecP}
                 onChange={(e) => setCustomRecP(e.target.value)}
                 className="w-full bg-transparent font-mono text-xs font-bold text-teal-300 focus:outline-none"
@@ -4653,7 +4664,7 @@ export default function App() {
             <div className="slate-well rounded-xl p-2">
               <span className="text-[10px] luma-muted block">Жиры</span>
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 value={customRecF}
                 onChange={(e) => setCustomRecF(e.target.value)}
                 className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
@@ -4662,7 +4673,7 @@ export default function App() {
             <div className="slate-well rounded-xl p-2">
               <span className="text-[10px] luma-muted block">Углев.</span>
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 value={customRecC}
                 onChange={(e) => setCustomRecC(e.target.value)}
                 className="w-full bg-transparent font-mono text-xs font-bold ic-signal-text focus:outline-none"

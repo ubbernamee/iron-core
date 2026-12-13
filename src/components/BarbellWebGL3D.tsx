@@ -20,6 +20,7 @@ interface BarbellWebGL3DProps {
   compact?: boolean;
   embedded?: boolean;
   gender?: 'male' | 'female';
+  winterMode?: boolean;
 }
 
 type LiftPhaseLabel = 'Опускание' | 'Пауза' | 'Взрыв' | 'Локаут';
@@ -47,6 +48,7 @@ const PLATE_THICKNESS_MAP: Record<number, number> = {
 
 function detectExerciseFromTitle(title: string): ExerciseId {
   const lower = title.toLowerCase();
+  if (lower.includes('ягодич') || lower.includes('мостик') || lower.includes('мост') || lower.includes('хип траст') || lower.includes('hip thrust')) return 'hip_thrust';
   if (lower.includes('присед') || lower.includes('squat')) return 'squat';
   if (lower.includes('станов') || lower.includes('тяга') || lower.includes('deadlift')) return 'deadlift';
   return 'bench';
@@ -302,6 +304,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   compact = false,
   embedded = false,
   gender = 'male',
+  winterMode = false,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglReady, setWebglReady] = useState<boolean>(true);
@@ -395,7 +398,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       orbitRef.current.targetRotY = 0.42;
       orbitRef.current.targetRotX = 0.14;
     } else if (cameraPreset === 'quarter') {
-      orbitRef.current.targetRotY = activeStation === 'bench' ? 0.68 : 0.56;
+      orbitRef.current.targetRotY = activeStation === 'hip_thrust' ? 1.08 : activeStation === 'bench' ? 0.68 : 0.56;
       orbitRef.current.targetRotX = 0.24;
     } else if (cameraPreset === 'side') {
       orbitRef.current.targetRotY = Math.PI / 2 - 0.04;
@@ -458,8 +461,13 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     scene.environment = envRT.texture;
 
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
-    camera.position.set(0, 1.48, 4.85);
-    camera.lookAt(0, 0.86, 0);
+    if (activeStation === 'hip_thrust') {
+      camera.position.set(0, 0.92, 3.05);
+      camera.lookAt(0, 0.36, 0);
+    } else {
+      camera.position.set(0, 1.48, 4.85);
+      camera.lookAt(0, 0.86, 0);
+    }
 
     // Direct WebGL PBR render preserves true alpha transparency & crisp 120Hz edges on iPhone
 
@@ -489,7 +497,22 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     // Crisp cool-silver edge rim light to sculpt metallic barbell & shoulder silhouettes
     const rimLight = new THREE.DirectionalLight(isLightTheme ? 0xffe4d6 : 0xdbeafe, isLightTheme ? 0.85 : 1.45);
     rimLight.position.set(-4.6, 3.6, -4.4);
+    if (winterMode) {
+      rimLight.color.setHex(0x93c5fd);
+      rimLight.intensity = Math.max(rimLight.intensity, 1.45);
+    }
     scene.add(rimLight);
+
+    const vaporGeo = new THREE.SphereGeometry(0.055, 10, 8);
+    const vaporMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const vaporMesh = new THREE.Mesh(vaporGeo, vaporMat);
+    vaporMesh.visible = winterMode;
+    scene.add(vaporMesh);
 
     const coolFill = new THREE.DirectionalLight(0xe2e8f0, 0.68);
     coolFill.position.set(3.2, 1.5, -3.2);
@@ -979,6 +1002,48 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       const rSafe = new THREE.Mesh(safeGeo, chromeMat);
       rSafe.position.set(0.56, 0.66, -0.2);
       benchGroup.add(lSafe, rSafe);
+    } else if (activeStation === 'hip_thrust') {
+      const htGroup = new THREE.Group();
+      world.add(htGroup);
+
+      // Rubber floor mat under athlete's feet
+      const matMesh = new THREE.Mesh(addGeo(new THREE.BoxGeometry(1.5, 0.02, 1.35)), frameAccentMat);
+      matMesh.position.set(0, 0.01, 0.12);
+      matMesh.receiveShadow = true;
+      htGroup.add(matMesh);
+
+      // Dedicated Hip-Thrust Padded Bench behind upper back
+      const htPad = new THREE.Mesh(addGeo(new THREE.BoxGeometry(0.96, 0.14, 0.38)), leatherMat);
+      htPad.position.set(0, 0.39, -0.52);
+      htPad.castShadow = true;
+      htPad.receiveShadow = true;
+      htGroup.add(htPad);
+
+      const htFrontRoll = new THREE.Mesh(
+        addGeo(new THREE.CylinderGeometry(0.07, 0.07, 0.96, 16)),
+        leatherMat
+      );
+      htFrontRoll.rotation.z = Math.PI / 2;
+      htFrontRoll.position.set(0, 0.39, -0.33);
+      htFrontRoll.castShadow = true;
+      htGroup.add(htFrontRoll);
+
+      const htLegGeo = addGeo(new THREE.BoxGeometry(0.07, 0.34, 0.32));
+      const htLegL = new THREE.Mesh(htLegGeo, darkSteelMat);
+      htLegL.position.set(-0.38, 0.17, -0.52);
+      htLegL.castShadow = true;
+      const htLegR = new THREE.Mesh(htLegGeo, darkSteelMat);
+      htLegR.position.set(0.38, 0.17, -0.52);
+      htLegR.castShadow = true;
+      htGroup.add(htLegL, htLegR);
+
+      // Soft cylindrical foam pad wrapped around center of barbell
+      const barPad = new THREE.Mesh(
+        addGeo(new THREE.CylinderGeometry(0.038, 0.038, 0.42, 16)),
+        leatherMat
+      );
+      barPad.rotation.z = Math.PI / 2;
+      barbellGroup.add(barPad);
     } else if (activeStation === 'squat') {
       const rackGroup = new THREE.Group();
       world.add(rackGroup);
@@ -1498,6 +1563,41 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
           faultHaloA.visible = false;
           faultHaloB.visible = false;
         }
+      } else if (activeStation === 'hip_thrust') {
+        const gluteInt = Math.min(1, (0.28 + (1 - rep) * 0.72) * (0.58 + effort * 0.42));
+        const hamInt = Math.min(1, (0.22 + (1 - rep) * 0.56 + stickingPoint * 0.25) * (0.5 + effort * 0.5));
+        const quadInt = Math.min(1, (0.16 + rep * 0.44) * effort);
+        setHeat(pecsHeatMat, 0);
+        setHeat(deltsHeatMat, 0);
+        setHeat(tricepsHeatMat, 0);
+        setHeat(quadsHeatMat, quadInt);
+        setHeat(glutesHeatMat, gluteInt);
+        setHeat(backHeatMat, isFault ? 0.75 : 0.15);
+        activeReadout = [
+          { label: 'Ягодицы', pct: Math.round(gluteInt * 100) },
+          { label: 'Бицепс бедра', pct: Math.round(hamInt * 100) },
+          { label: 'Квадрицепс', pct: Math.round(quadInt * 100) },
+        ];
+
+        const pelvisY = 0.46 - rep * 0.24;
+        const pelvisZ = 0.09 - rep * 0.05;
+        pelvis.position.set(0, pelvisY, pelvisZ);
+        pelvis.rotation.set(-Math.PI / 2 + rep * 0.54, 0, 0);
+        torso.rotation.set(0.06 - (isFault ? (1 - rep) * 0.22 : 0), 0, 0);
+
+        leftHipG.rotation.set(0.25 + rep * 0.72, 0, -0.14);
+        rightHipG.rotation.set(0.25 + rep * 0.72, 0, 0.14);
+        leftKneeG.rotation.set(1.48 - rep * 0.18, 0, 0);
+        rightKneeG.rotation.set(1.48 - rep * 0.18, 0, 0);
+
+        leftShoulderG.rotation.set(0.45, 0, -0.25);
+        rightShoulderG.rotation.set(0.45, 0, 0.25);
+        leftElbowG.rotation.set(-0.35, 0, 0);
+        rightElbowG.rotation.set(-0.35, 0, 0);
+
+        barbellGroup.position.set(0, pelvisY + 0.115 + microShake, pelvisZ + 0.03);
+        faultHaloA.visible = false;
+        faultHaloB.visible = false;
       } else if (activeStation === 'squat') {
         const gluteInt = Math.min(1, (0.2 + rep * 0.8) * (0.55 + effort * 0.45));
         const quadInt = Math.min(1, (0.3 + rep * 0.38 + stickingPoint * 0.35) * (0.55 + effort * 0.45));
@@ -1637,6 +1737,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
           muscleLoads.chest = Math.min(1, (0.24 + rep * 0.76) * (0.55 + effort * 0.45));
           muscleLoads.front_delts = Math.min(1, (0.18 + stickingPoint * 0.62 + (1 - rep) * 0.3) * (0.5 + effort * 0.5));
           muscleLoads.triceps = Math.min(1, (0.14 + (1 - rep) * 0.86) * (0.48 + effort * 0.52));
+        } else if (activeStation === 'hip_thrust') {
+          muscleLoads.glutes = Math.min(1, (0.3 + (1 - rep) * 0.7) * (0.6 + effort * 0.4));
+          muscleLoads.hamstrings = Math.min(1, (0.24 + (1 - rep) * 0.54) * (0.5 + effort * 0.5));
+          muscleLoads.quads = Math.min(1, (0.16 + rep * 0.42) * effort);
+          muscleLoads.lower_back = isFault ? 0.72 : Math.min(1, 0.18 * effort);
+          muscleLoads.core = Math.min(1, 0.28 * effort);
         } else if (activeStation === 'squat') {
           muscleLoads.quads = Math.min(1, (0.3 + rep * 0.38 + stickingPoint * 0.35) * (0.55 + effort * 0.45));
           muscleLoads.glutes = Math.min(1, (0.2 + rep * 0.8) * (0.55 + effort * 0.45));
@@ -1705,9 +1811,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       // Studio Framing: 'macro' zooms in tightly onto the barbell & athlete's lift mechanics, 'quarter' shows full lift
       const isMacro = cameraPresetRef.current === 'macro';
       athlete.visible = !glbModel && !skinnedRig;
-      const targetCamZ = isMacro ? 3.25 : 4.85;
-      const targetCamY = isMacro ? barbellGroup.position.y + 0.45 : 1.54;
-      const targetLookY = isMacro ? barbellGroup.position.y * 0.65 + 0.25 : 0.86;
+      const isHipThrust = activeStation === 'hip_thrust';
+      const targetCamZ = isMacro ? (isHipThrust ? 2.15 : 3.25) : isHipThrust ? 3.05 : 4.85;
+      const targetCamY = isMacro ? barbellGroup.position.y + 0.38 : isHipThrust ? 0.92 : 1.54;
+      const targetLookY = isMacro ? barbellGroup.position.y * 0.65 + 0.2 : isHipThrust ? 0.36 : 0.86;
       camera.position.z += (targetCamZ - camera.position.z) * 0.1;
       camera.position.y += (targetCamY - camera.position.y) * 0.1;
       camera.lookAt(0, targetLookY, 0);
@@ -1776,6 +1883,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       envRT.dispose();
       createdTextures.forEach((t) => t.dispose());
       createdGeos.forEach((g) => g.dispose());
+      vaporGeo.dispose();
+      vaporMat.dispose();
       createdMats.forEach((m) => m.dispose());
       renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onWebglContextRestored);
@@ -1810,6 +1919,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     { id: 'bench', label: 'Жим' },
     { id: 'squat', label: 'Присед' },
     { id: 'deadlift', label: 'Становая' },
+    { id: 'hip_thrust', label: 'Мостик' },
   ];
   const activeStationIdx = Math.max(0, stationLabels.findIndex((s) => s.id === activeStation));
 
@@ -1885,12 +1995,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         </div>
       </div>
 
-      {/* Understated Monochrome Segmented Control (Жим / Присед / Становая) */}
-      <div className="slate-well rounded-full p-1 border border-white/[0.06]">
-        <div className="relative grid grid-cols-3">
+      {/* Understated Monochrome Segmented Control (Жим / Присед / Становая / Мостик) */}
+      <div className="slate-well rounded-full p-1 border border-white/[0.06] overflow-hidden">
+        <div className="relative grid grid-cols-4">
           <div
             style={{
-              width: '33.3333%',
+              width: `${100 / stationLabels.length}%`,
               transform: `translate3d(${activeStationIdx * 100}%, 0, 0)`,
             }}
             className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
@@ -1907,7 +2017,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                   NativeiOSBridge.haptic('medium', hapticsEnabled);
                   setActiveStation(st.id);
                 }}
-                className={`relative z-10 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                className={`relative z-10 py-1.5 px-1 rounded-full text-[11px] sm:text-xs font-semibold truncate transition-colors ${
                   isAct ? 'luma-title' : 'luma-muted hover:opacity-100'
                 }`}
               >
@@ -1924,6 +2034,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         className={`relative ${
           compact ? 'h-60' : 'h-[272px]'
         } ic-zero-box-3d rounded-[22px] overflow-hidden cursor-grab active:cursor-grabbing touch-none`}
@@ -2099,7 +2210,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               ? 'Ошибка: развод локтей на 90°, уход грифа к шее и отрыв таза — перегрузка плечевых суставов.'
               : activeStation === 'squat'
                 ? 'Ошибка: завал коленей внутрь (вальгус) и сильный наклон корпуса — перегрузка коленных связок.'
-                : 'Ошибка: округление поясницы и уход грифа от голеней — избыточная нагрузка на поясничный отдел.'}
+                : activeStation === 'hip_thrust'
+                  ? 'Ошибка: переразгибание поясницы в верхней точке и слишком далёкая постановка стоп — нагрузка уходит с ягодиц в поясницу.'
+                  : 'Ошибка: округление поясницы и уход грифа от голеней — избыточная нагрузка на поясничный отдел.'}
           </div>
         )}
       </div>

@@ -262,7 +262,12 @@ export async function hydrateFromIndexedDB(): Promise<HydratedStore> {
 
   return {
     programs,
-    exercises: Array.isArray(rawExercises) && rawExercises.length > 0 ? rawExercises : DEFAULT_EXERCISES,
+    exercises: (() => {
+      if (!Array.isArray(rawExercises) || rawExercises.length === 0) return DEFAULT_EXERCISES;
+      const existingIds = new Set(rawExercises.map((e) => e.id));
+      const missing = DEFAULT_EXERCISES.filter((d) => !existingIds.has(d.id));
+      return missing.length > 0 ? [...rawExercises, ...missing] : rawExercises;
+    })(),
     completedSets: rawCompleted || {},
     mealTemplates: syncedMeals,
     nutritionLog: rawNutr || { bodyweight: 78.0, dayType: 'workout', entries: [] },

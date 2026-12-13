@@ -88,6 +88,6 @@ export const NativeiOSBridge = {
     }
   },
   playChime(enabled = true): void {
-    playRestTimerAlert(enabled);
+    playRestTimerAlert(enabled, typeof document !== 'undefined' && document.documentElement.dataset.winter === '1');
   },
 };

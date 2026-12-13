@@ -104,7 +104,7 @@ const FRIDGE_COMBO_SPECS: FridgeComboSpec[] = [
     id: 'fridge-chicken-rice',
     requires: ['курин'],
     title: 'Куриная грудка (150 г) + Гарнир (80 г)',
-    subtitle: 'Из твоей Базы · идеальный ужин после зала',
+    subtitle: 'Из твоей Базы · ужин после тренировки',
     kcal: 270,
     p: 36,
     f: 4,

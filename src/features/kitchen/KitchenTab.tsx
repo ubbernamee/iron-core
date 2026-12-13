@@ -435,7 +435,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-[var(--ic-accent)] shrink-0" />
                 <span className="text-xs font-semibold luma-title truncate">
-                  Топливо под тренировку · {workoutFuel.label}
+                  Питание на день · {workoutFuel.label}
                 </span>
               </div>
               <span className="font-mono tabular text-[10.5px] font-semibold px-2 py-0.5 rounded-full luma-surface-pill ic-signal-text shrink-0">
@@ -1134,7 +1134,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                             }}
                             className="px-2 py-0.5 rounded-full luma-surface-pill text-[10px] font-semibold ic-signal-text active:scale-95"
                           >
-                            Шеф
+                            Готовить
                           </button>
                           <span className="font-mono text-[11px] luma-muted">{m.kcal} ккал</span>
                           <button
@@ -1547,6 +1547,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
         onClose={() => setCookModeRecipe(null)}
         hapticsEnabled={iosSettings.hapticsEnabled}
         soundEnabled={iosSettings.soundEffectsEnabled}
+        winterMode={iosSettings.winterMode !== false}
         onLogRecipe={(rec: MealTemplate, sc: number) => handleLogWithFridgeCheck(rec, sc)}
       />
 

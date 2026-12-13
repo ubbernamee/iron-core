@@ -10,6 +10,7 @@ export interface StoryCard9x16Params {
   sessions: WorkoutSessionRecord[];
   visualTheme: VisualTheme;
   accentPreset: AccentPreset;
+  winterMode?: boolean;
 }
 
 const MUSCLE_LABELS: Record<MuscleGroupId, string> = {
@@ -30,7 +31,7 @@ const MUSCLE_LABELS: Record<MuscleGroupId, string> = {
 };
 
 export async function generateStoryCard9x16Blob(params: StoryCard9x16Params): Promise<Blob | null> {
-  const { period, athleteName, sbdTotal, dotsScore, exercises, sessions, visualTheme, accentPreset } = params;
+  const { period, athleteName, sbdTotal, dotsScore, exercises, sessions, visualTheme, accentPreset, winterMode = false } = params;
 
   const now = new Date();
   const cutoff = new Date(now);

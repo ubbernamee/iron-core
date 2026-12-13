@@ -496,7 +496,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
                       <span className="text-[10px] luma-muted block">Вес (кг)</span>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         step="2.5"
                         placeholder="0"
                         value={fsWeight}
@@ -507,7 +507,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
                       <span className="text-[10px] luma-muted block">Повторы</span>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         min="1"
                         value={fsReps}
                         onChange={(e) => setFsReps(parseInt(e.target.value, 10) || 1)}
@@ -517,7 +517,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
                       <span className="text-[10px] luma-muted block">Подходы</span>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         min="1"
                         max="12"
                         value={fsSets}
@@ -1247,7 +1247,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                   <div>
                                     <span className="text-[10px] luma-muted block">Вес (кг)</span>
                                     <input
-                                      type="number"
+                                      type="number" inputMode="decimal"
                                       step="2.5"
                                       value={b.weightKg ?? ''}
                                       placeholder="0"
@@ -1263,7 +1263,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                   <div>
                                     <span className="text-[10px] luma-muted block">Повторы</span>
                                     <input
-                                      type="number"
+                                      type="number" inputMode="decimal"
                                       min="1"
                                       value={b.reps}
                                       onChange={(e) =>
@@ -1473,7 +1473,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             <div className="slate-well rounded-xl px-2.5 py-1.5">
                               <span className="text-[10px] luma-muted block">Вес (кг)</span>
                               <input
-                                type="number"
+                                type="number" inputMode="decimal"
                                 step="2.5"
                                 placeholder="0"
                                 value={extraExWeight}
@@ -1484,7 +1484,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             <div className="slate-well rounded-xl px-2.5 py-1.5">
                               <span className="text-[10px] luma-muted block">Повторы</span>
                               <input
-                                type="number"
+                                type="number" inputMode="decimal"
                                 min="1"
                                 value={extraExReps}
                                 onChange={(e) => setExtraExReps(parseInt(e.target.value, 10) || 1)}
@@ -1494,7 +1494,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             <div className="slate-well rounded-xl px-2.5 py-1.5">
                               <span className="text-[10px] luma-muted block">Подходы</span>
                               <input
-                                type="number"
+                                type="number" inputMode="decimal"
                                 min="1"
                                 max="12"
                                 value={extraExSets}
