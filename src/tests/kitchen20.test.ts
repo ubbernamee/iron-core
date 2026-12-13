@@ -100,7 +100,7 @@ describe('Kitchen 2.0 Engine', () => {
   });
 
   it('prioritizes fridge combos in Macro Finisher 2.0', () => {
-    const opts = suggestMacroFinishers(32, 300, SAMPLE_MEALS);
+    const opts = suggestMacroFinishers(32, 300, SAMPLE_MEALS, ['творог', 'курин']);
     expect(opts.length).toBe(3);
     expect(opts.some((o) => o.fromFridge)).toBe(true);
   });
