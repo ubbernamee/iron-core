@@ -42,7 +42,8 @@ import {
   refreshEntitlementFromServer,
   setCloudSyncStatus,
   useProStore,
-, openLegalDocs } from './stores/proStore';
+  openLegalDocs,
+} from './stores/proStore';
 import { subscribeShakeGesture } from './services/motionSensors';
 import { appendActionEvent, popLatestUndoableEvent, MealLogPayload, SetToggledPayload } from './storage/eventLog';
 import { runViewTransition } from './utils/viewTransition';
