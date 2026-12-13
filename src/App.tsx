@@ -446,6 +446,8 @@ export default function App() {
     reader.readAsDataURL(file);
   };
   const [pendingAiMeal, setPendingAiMeal] = useState<MealTemplate | null>(null);
+  const [aiBaseMeal, setAiBaseMeal] = useState<MealTemplate | null>(null);
+  const [aiPortionScale, setAiPortionScale] = useState<number>(1);
   const [livePeers, setLivePeers] = useState<LiveGymPeerState[]>([]);
   const [isInLiveRoom, setIsInLiveRoom] = useState(false);
   const liveRoomRef = useRef<{
@@ -2445,6 +2447,8 @@ export default function App() {
       return;
     }
     setStorageBanner('');
+    setAiBaseMeal(res.meal);
+    setAiPortionScale(1);
     setPendingAiMeal(res.meal);
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
   };
@@ -3592,6 +3596,9 @@ export default function App() {
                 setMealTemplates={setMealTemplates}
                 fridgeMatchedRecipes={fridgeMatchedRecipes}
                 selectedFridgeItems={selectedFridgeItems}
+                nutritionDays={nutritionDays}
+                todayWorkoutTitle={isFreestyleMode ? 'Свободная сессия' : dayObj?.title || ''}
+                todayWorkoutExercises={(isFreestyleMode ? freestyleItems : dayObj?.items || []).map((it) => it.name)}
                 setSelectedFridgeItems={setSelectedFridgeItems}
                 toggleFridgeItem={toggleFridgeItem}
                 chefRecipe={chefRecipe}
@@ -3930,6 +3937,43 @@ export default function App() {
                 className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
               />
             </div>
+
+            {/* Quick Portion Multiplier Slider (0.5x - 2.0x) */}
+            {aiBaseMeal && (
+              <div className="slate-well rounded-xl p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-semibold luma-muted">Размер порции</span>
+                  <div className="flex items-center gap-1">
+                    {[0.5, 0.75, 1, 1.25, 1.5, 2].map((sc) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setAiPortionScale(sc);
+                          setPendingAiMeal((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  kcal: Math.round(aiBaseMeal.kcal * sc),
+                                  p: Math.round(aiBaseMeal.p * sc),
+                                  f: Math.round(aiBaseMeal.f * sc),
+                                  c: Math.round(aiBaseMeal.c * sc),
+                                }
+                              : null
+                          );
+                        }}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                          aiPortionScale === sc ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                        }`}
+                      >
+                        {sc}×
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-4 gap-2">
               {(

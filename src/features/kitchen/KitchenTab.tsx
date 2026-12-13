@@ -1547,7 +1547,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
         onClose={() => setCookModeRecipe(null)}
         hapticsEnabled={iosSettings.hapticsEnabled}
         soundEnabled={iosSettings.soundEffectsEnabled}
-        onLogRecipe={(rec, sc) => handleLogWithFridgeCheck(rec, sc)}
+        onLogRecipe={(rec: MealTemplate, sc: number) => handleLogWithFridgeCheck(rec, sc)}
       />
 
       <BarcodeScannerSheet
