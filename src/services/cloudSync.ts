@@ -487,6 +487,9 @@ export async function pullAccountStateFromCloud(): Promise<{
   }
 
   if (error) return { ok: false, found: false, error: error.message };
+  if (!user) {
+    return { ok: false, found: false, error: 'Требуется вход в аккаунт.' };
+  }
   if (!data?.payload) {
     return { ok: true, found: false };
   }
