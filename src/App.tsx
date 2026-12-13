@@ -2705,6 +2705,11 @@ export default function App() {
     setSnapshots(await listSafetySnapshots());
   };
 
+  const buildCurrentPayloadRef = useRef(buildCurrentPayload);
+  buildCurrentPayloadRef.current = buildCurrentPayload;
+  const applyBackupPayloadRef = useRef(applyBackupPayload);
+  applyBackupPayloadRef.current = applyBackupPayload;
+
   const getAccountSyncTsKey = (uid: string) => `ironcore_acct_sync_ts_${uid}`;
 
   const runAccountPull = useCallback(
@@ -2734,7 +2739,7 @@ export default function App() {
         if (shouldApply) {
           isApplyingRemoteSyncRef.current = true;
           try {
-            await applyBackupPayload(res.payload, 'Синхронизация аккаунта');
+            await applyBackupPayloadRef.current(res.payload, 'Синхронизация аккаунта');
             if (remoteTs) {
               lastRemoteUpdatedAtRef.current = remoteTs;
               localStorage.setItem(getAccountSyncTsKey(uid), remoteTs);
@@ -2753,7 +2758,7 @@ export default function App() {
       }
 
       // First time this account ever synced: seed the cloud with current local state
-      const payload = buildCurrentPayload();
+      const payload = buildCurrentPayloadRef.current();
       const pushRes = await pushAccountStateToCloud(payload);
       if (pushRes.ok && pushRes.updatedAt) {
         lastRemoteUpdatedAtRef.current = pushRes.updatedAt;
@@ -2777,7 +2782,7 @@ export default function App() {
     }
     const rev = stateRevRef.current;
     if (silent && rev === lastPushedRevRef.current) return;
-    const payload = buildCurrentPayload();
+    const payload = buildCurrentPayloadRef.current();
 
     setCloudSyncStatus('syncing');
     const res = await pushAccountStateToCloud(payload);
@@ -2807,8 +2812,14 @@ export default function App() {
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
     setManualSyncing(true);
     try {
-      await runAccountPush(false);
+      const hasLocalUnsynced = stateRevRef.current !== lastPushedRevRef.current;
+      if (hasLocalUnsynced) {
+        await runAccountPush(false);
+      }
       await runAccountPull(cloudAccount.userId, { silent: false });
+      if (!hasLocalUnsynced) {
+        await runAccountPush(false);
+      }
       showToast('Облако аккаунта обновлено ✓', 2000);
     } finally {
       setManualSyncing(false);
@@ -2924,12 +2935,22 @@ export default function App() {
       void runAccountPull(uid, { silent: true });
     };
 
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastForegroundPullAtRef.current > 8_000) {
+        lastForegroundPullAtRef.current = now;
+        void runAccountPull(uid, { silent: true });
+      }
+    };
+
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('ironcore:flush-sync-before-update', onFlushBeforeUpdate);
     window.addEventListener('online', onOnline);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('ironcore:flush-sync-before-update', onFlushBeforeUpdate);
       window.removeEventListener('online', onOnline);
