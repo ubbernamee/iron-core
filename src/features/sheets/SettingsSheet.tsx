@@ -272,6 +272,23 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   ))}
                 </div>
               </div>
+
+              <div className="ic-grouped-row flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-medium luma-title">Зимний режим и снег</div>
+                  <div className="text-[11px] luma-muted">Снегопад на всех вкладках и кнопка снежков</div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={iosSettings.winterMode !== false}
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setIosSettings((s) => ({ ...s, winterMode: s.winterMode === false }));
+                  }}
+                  className={`ic-ios-switch shrink-0 ${iosSettings.winterMode !== false ? 'is-on' : ''}`}
+                />
+              </div>
             </div>
           </div>
         )}

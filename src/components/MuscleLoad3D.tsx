@@ -549,21 +549,44 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     resizeObs.observe(host);
 
     let isVisible = true;
+    let frameId = 0;
+    const clock = new THREE.Clock();
+    const projVec = new THREE.Vector3();
+
+    const startAnim = () => {
+      if (!frameId && isVisible && !document.hidden) {
+        frameId = requestAnimationFrame(animate);
+      }
+    };
+    const stopAnim = () => {
+      if (frameId) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+    };
+
     const interObs = new IntersectionObserver(
       (entries) => {
         isVisible = entries[0]?.isIntersecting ?? true;
+        if (isVisible && !document.hidden) startAnim();
+        else stopAnim();
       },
       { threshold: 0.05 }
     );
     interObs.observe(host);
 
-    let frameId = 0;
-    const clock = new THREE.Clock();
-    const projVec = new THREE.Vector3();
+    const onVisChange = () => {
+      if (document.hidden) stopAnim();
+      else startAnim();
+    };
+    document.addEventListener('visibilitychange', onVisChange);
 
     const animate = () => {
+      if (!isVisible || document.hidden) {
+        frameId = 0;
+        return;
+      }
       frameId = requestAnimationFrame(animate);
-      if (!isVisible || document.hidden) return;
 
       const t = clock.getElapsedTime();
       shaderUniforms.uTime.value = t;
@@ -641,6 +664,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       cancelled = true;
       cancelAnimationFrame(frameId);
       interObs.disconnect();
+      document.removeEventListener('visibilitychange', onVisChange);
       resizeObs.disconnect();
       domEl.removeEventListener('pointerdown', onPointerDown);
       domEl.removeEventListener('pointermove', onPointerMove);

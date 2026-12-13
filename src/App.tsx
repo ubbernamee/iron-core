@@ -51,6 +51,7 @@ import { HistoryDateSheet } from './features/sheets/HistoryDateSheet';
 import { SystemDialogs } from './features/sheets/SystemDialogs';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { FloatingTabDock } from './components/FloatingTabDock';
+import { triggerNewYearFirework, triggerWinterSnowball, WinterSnowOverlay } from './components/WinterSnowOverlay';
 import { SplashScreen } from './components/SplashScreen';
 import { AuthGateScreen, hasPassedAuthGate, markAuthGatePassed } from './components/AuthGateScreen';
 const WorkoutSummaryModal = lazy(() => import('./components/WorkoutSummaryModal').then((m) => ({ default: m.WorkoutSummaryModal })));
@@ -374,10 +375,18 @@ export default function App() {
   const isApplyingRemoteSyncRef = useRef<boolean>(false);
   const accountSyncReadyUserRef = useRef<string | null>(null);
   const lastRemoteUpdatedAtRef = useRef<string | null>(null);
-  const lastPushedFingerprintRef = useRef<string>('');
+  const stateRevRef = useRef<number>(0);
+  const lastPushedRevRef = useRef<number>(-1);
   const lastForegroundPullAtRef = useRef<number>(0);
   const syncDebounceTimerRef = useRef<number | null>(null);
   const [manualSyncing, setManualSyncing] = useState<boolean>(false);
+  const snowballComboRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+  const daysToNewYear = useMemo(() => {
+    const now = new Date();
+    if (now.getMonth() !== 11) return null; // Only show in December
+    const nextJan1 = new Date(now.getFullYear() + 1, 0, 1);
+    return Math.max(0, Math.ceil((nextJan1.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+  }, []);
 
   const resolvedAvatarSrc =
     userProfile.avatarDataUrl ||
@@ -2749,7 +2758,7 @@ export default function App() {
       if (pushRes.ok && pushRes.updatedAt) {
         lastRemoteUpdatedAtRef.current = pushRes.updatedAt;
         localStorage.setItem(getAccountSyncTsKey(uid), pushRes.updatedAt);
-        lastPushedFingerprintRef.current = JSON.stringify(payload);
+        lastPushedRevRef.current = stateRevRef.current;
         setCloudSyncStatus('saved');
       } else {
         setCloudSyncStatus('error');
@@ -2766,14 +2775,14 @@ export default function App() {
       setCloudSyncStatus('offline');
       return;
     }
+    const rev = stateRevRef.current;
+    if (silent && rev === lastPushedRevRef.current) return;
     const payload = buildCurrentPayload();
-    const fp = JSON.stringify(payload);
-    if (silent && fp === lastPushedFingerprintRef.current) return;
 
     setCloudSyncStatus('syncing');
     const res = await pushAccountStateToCloud(payload);
     if (res.ok && res.updatedAt) {
-      lastPushedFingerprintRef.current = fp;
+      lastPushedRevRef.current = rev;
       lastRemoteUpdatedAtRef.current = res.updatedAt;
       localStorage.setItem(getAccountSyncTsKey(cloudAccount.userId), res.updatedAt);
       setCloudSyncStatus('saved');
@@ -2803,7 +2812,7 @@ export default function App() {
     if (!uid) {
       accountSyncReadyUserRef.current = null;
       lastRemoteUpdatedAtRef.current = null;
-      lastPushedFingerprintRef.current = '';
+      lastPushedRevRef.current = -1;
       return;
     }
     if (accountSyncReadyUserRef.current === uid) return;
@@ -2824,6 +2833,7 @@ export default function App() {
     const uid = cloudAccount && !cloudAccount.isAnonymous ? cloudAccount.userId : null;
     if (!uid || accountSyncReadyUserRef.current !== uid) return;
     if (isApplyingRemoteSyncRef.current) return;
+    stateRevRef.current += 1;
 
     if (syncDebounceTimerRef.current !== null) {
       window.clearTimeout(syncDebounceTimerRef.current);
@@ -2968,6 +2978,7 @@ export default function App() {
 
   return (
     <div className="ic-app-shell min-h-[100dvh] relative transition-colors duration-300">
+      <WinterSnowOverlay enabled={iosSettings.winterMode !== false} isLightTheme={visualTheme === 'luma-light'} />
       <LiveAmbientStateSync />
 
 
@@ -3211,6 +3222,34 @@ export default function App() {
               >
                 <CloudIcon className="w-4 h-4" />
               </button>
+              {iosSettings.winterMode !== false && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const now = Date.now();
+                    const prev = snowballComboRef.current;
+                    const count = now - prev.lastAt < 1800 ? prev.count + 1 : 1;
+                    snowballComboRef.current = { count, lastAt: now };
+                    if (count >= 5) {
+                      snowballComboRef.current = { count: 0, lastAt: 0 };
+                      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                      triggerNewYearFirework();
+                      showToast('С наступающим Новым годом! ✨', 2400);
+                    } else {
+                      NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                      triggerWinterSnowball();
+                    }
+                  }}
+                  className="ic-winter-snowball-btn h-9 px-2.5 rounded-full flex items-center justify-center gap-1 active:scale-90 transition-transform text-xs font-mono font-semibold"
+                  title="Кинуть снежок (5 раз подряд — салют!)"
+                  aria-label="Кинуть снежок"
+                >
+                  <span>❄</span>
+                  {daysToNewYear !== null && daysToNewYear > 0 && (
+                    <span className="text-[10px] opacity-90">{daysToNewYear}д</span>
+                  )}
+                </button>
+              )}
               <button
                 onClick={() => {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);

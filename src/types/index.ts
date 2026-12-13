@@ -165,6 +165,7 @@ export interface IOSSettings {
   shortcutName: string;
   soundEffectsEnabled: boolean;
   shakeTimerEnabled?: boolean;
+  winterMode?: boolean;
 }
 
 export interface ProgramPosition {
