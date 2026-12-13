@@ -97,14 +97,24 @@ async function loadDefaultPrograms(): Promise<TrainingProgram[]> {
   return mod.DEFAULT_PROGRAMS;
 }
 
+export function isPlaceholderProgram(p: TrainingProgram): boolean {
+  return (
+    p.badge === 'SYNC' &&
+    (p.title === 'Загрузка программы...' ||
+      p.description === 'Инициализация локальной базы тренировок')
+  );
+}
+
 export async function mergeBuiltInPrograms(stored: TrainingProgram[]): Promise<TrainingProgram[]> {
-  const existingIds = new Set(stored.map((p) => p.id));
+  // Strip any accidentally persisted boot placeholder so the real built-in program ('path-100kg') is restored
+  const cleaned = stored.filter((p) => !isPlaceholderProgram(p));
+  const existingIds = new Set(cleaned.map((p) => p.id));
   const missingAny = BUILT_IN_PROGRAM_IDS.some((id) => !existingIds.has(id));
-  if (!missingAny && stored.length > 0) {
-    return stored;
+  if (!missingAny && cleaned.length > 0) {
+    return cleaned;
   }
   const defaultPrograms = await loadDefaultPrograms();
-  const merged = [...stored];
+  const merged = [...cleaned];
   for (const bp of defaultPrograms) {
     if (!existingIds.has(bp.id)) {
       merged.push(bp);
