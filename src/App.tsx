@@ -122,6 +122,7 @@ import { enableBackgroundPush } from './services/webPush';
 import { createVoiceCoach, isVoiceSupported, VoiceCoachController, VoiceCommand } from './services/voiceCoach';
 import { LiveAmbientStateSync } from './components/LiveAmbientStateSync';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { BetaInstallBanner } from './components/BetaInstallBanner';
 import {
   DEFAULT_EXERCISES,
@@ -3032,6 +3033,7 @@ export default function App() {
 
       {/* ================= PWA SMART UPDATE PROMPT ================= */}
       <PwaUpdateBanner hapticsEnabled={iosSettings.hapticsEnabled} />
+      <CookieConsentBanner hapticsEnabled={iosSettings.hapticsEnabled} />
 
       {/* ================= FULL-SCREEN GYM FOCUS MODE (LAZY + ERROR BOUNDARY) ================= */}
       {isGymFocusOpen && (

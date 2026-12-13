@@ -53,9 +53,10 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ hapticsEnabled }
       </div>
 
       <div className="max-w-xl w-full mx-auto px-4 pt-3">
-        <div className="slate-well rounded-full p-1 grid grid-cols-3 gap-1 border border-[var(--ic-card-border)]">
+        <div className="slate-well rounded-full p-1 grid grid-cols-4 gap-1 border border-[var(--ic-card-border)]">
           {([
             { id: 'privacy', label: 'Приватность' },
+            { id: 'consent', label: 'Согласие' },
             { id: 'terms', label: 'Оферта' },
             { id: 'subscription', label: 'Подписка' },
           ] as const).map((t) => (
@@ -128,6 +129,44 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ hapticsEnabled }
               </p>
             </div>
           </div>
+        )}
+
+        
+        {tab === 'consent' && (
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold luma-title">
+              Согласие на обработку персональных данных
+            </h3>
+            <p>
+              Настоящим я, действуя свободно, своей волей и в своём интересе, в соответствии со ст. 9
+              Федерального закона от 27.07.2006 № 152-ФЗ «О персональных данных», даю согласие
+              Оператору ({OPERATOR_NAME}
+              {OPERATOR_INN ? `, ИНН ${OPERATOR_INN}` : ''}) на обработку моих персональных данных
+              при использовании веб-приложения и PWA IRON CORE.
+            </p>
+            <p className="font-semibold luma-title">1. Перечень данных</p>
+            <p>
+              Адрес электронной почты, имя/псевдоним, аватар профиля, антропометрические параметры
+              (вес, рост, пол, возраст), дневник тренировок и питания, а также технические данные
+              сессии и файлы cookie (при наличии согласия в баннере cookie).
+            </p>
+            <p className="font-semibold luma-title">2. Цели и способы обработки</p>
+            <p>
+              Регистрация и авторизация, расчёт тренировочных весов и норм КБЖУ, облачная
+              синхронизация между устройствами, техническая поддержка и улучшение стабильности
+              сервиса. Обработка осуществляется автоматизированным способом (сбор, запись,
+              систематизация, хранение, обновление, обезличивание, удаление).
+            </p>
+            <p className="font-semibold luma-title">3. Срок действия и отзыв</p>
+            <p>
+              Согласие действует до момента удаления аккаунта или отзыва согласия. Вы можете
+              отозвать согласие в любой момент, написав на{' '}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="underline ic-signal-text">
+                {SUPPORT_EMAIL}
+              </a>{' '}
+              или удалив данные в настройках приложения.
+            </p>
+          </section>
         )}
 
         {tab === 'terms' && (

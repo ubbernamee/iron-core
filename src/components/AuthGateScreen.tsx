@@ -42,10 +42,19 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
   const [email, setEmail] = useState('');
   const [emailBusy, setEmailBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [consentChecked, setConsentChecked] = useState(false);
 
   if (!isOpen) return null;
 
   const handleOAuth = async (provider: OAuthProviderId) => {
+    if (!consentChecked) {
+      NativeiOSBridge.haptic('warning', hapticsEnabled);
+      setStatusMsg({
+        ok: false,
+        text: 'Отметьте согласие на обработку персональных данных ниже, чтобы войти.',
+      });
+      return;
+    }
     if (provider === 'apple' && !APPLE_AUTH_ENABLED) {
       NativeiOSBridge.haptic('light', hapticsEnabled);
       setStatusMsg({
@@ -70,6 +79,14 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!consentChecked) {
+      NativeiOSBridge.haptic('warning', hapticsEnabled);
+      setStatusMsg({
+        ok: false,
+        text: 'Отметьте согласие на обработку персональных данных ниже, чтобы продолжить.',
+      });
+      return;
+    }
     if (!email.trim() || emailBusy) return;
     NativeiOSBridge.haptic('light', hapticsEnabled);
     setEmailBusy(true);
@@ -111,7 +128,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full mb-4 border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)]">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ic-ink-soft,#d6dae2)] font-semibold">
-            IRON CORE · CLOSED BETA
+            IRON CORE · ЗАКРЫТАЯ БЕТА
           </span>
         </div>
 
@@ -247,31 +264,59 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
             Продолжить без аккаунта
           </button>
 
-          <p className="text-[11px] text-center leading-relaxed text-[var(--ic-ink-muted,#8b93a1)] opacity-80">
-            Продолжая, вы принимаете{' '}
-            <button
-              type="button"
-              onClick={() => {
+          <label className="flex items-start gap-2.5 text-left cursor-pointer select-none max-w-[330px] pt-0.5">
+            <input
+              type="checkbox"
+              checked={consentChecked}
+              onChange={(e) => {
                 NativeiOSBridge.haptic('light', hapticsEnabled);
-                openLegalDocs('terms');
+                setConsentChecked(e.target.checked);
+                if (e.target.checked && statusMsg && !statusMsg.ok) {
+                  setStatusMsg(null);
+                }
               }}
-              className="underline underline-offset-2 hover:text-white transition-colors"
-            >
-              Условия
-            </button>{' '}
-            и{' '}
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', hapticsEnabled);
-                openLegalDocs('privacy');
-              }}
-              className="underline underline-offset-2 hover:text-white transition-colors"
-            >
-              Политику конфиденциальности
-            </button>
-            .
-          </p>
+              className="mt-0.5 w-4 h-4 rounded accent-emerald-400 shrink-0 cursor-pointer"
+            />
+            <span className="text-[11px] leading-relaxed text-[var(--ic-ink-muted,#8b93a1)]">
+              Даю{' '}
+              <button
+                type="button"
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  openLegalDocs('consent');
+                }}
+                className="underline underline-offset-2 text-[var(--ic-ink-soft,#d6dae2)] hover:text-white transition-colors"
+              >
+                согласие на обработку ПДн
+              </button>
+              , принимаю{' '}
+              <button
+                type="button"
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  openLegalDocs('privacy');
+                }}
+                className="underline underline-offset-2 text-[var(--ic-ink-soft,#d6dae2)] hover:text-white transition-colors"
+              >
+                Политику
+              </button>{' '}
+              и{' '}
+              <button
+                type="button"
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  openLegalDocs('terms');
+                }}
+                className="underline underline-offset-2 text-[var(--ic-ink-soft,#d6dae2)] hover:text-white transition-colors"
+              >
+                Оферту
+              </button>
+              .
+            </span>
+          </label>
         </div>
       </div>
     </div>

@@ -104,7 +104,18 @@ export function LandingPage() {
 
         <section className="landing-close"><div><p className="landing-kicker">IRON CORE</p><h2>Открой приложение<br />и начни с плана.</h2></div><a className="landing-button" href="/">Открыть IRON CORE <span aria-hidden="true">↗</span></a><span className="landing-close__plus" aria-hidden="true">+</span></section>
       </main>
-      <footer className="landing-footer"><a className="landing-brand" href="#top"><span className="landing-brand__mark" aria-hidden="true">+</span><span>IRON CORE</span></a><span>Тренировки, питание и история занятий</span><a href="/">Перейти в приложение <span aria-hidden="true">↗</span></a></footer>
+      <footer className="landing-footer">
+        <a className="landing-brand" href="#top">
+          <span className="landing-brand__mark" aria-hidden="true">+</span>
+          <span>IRON CORE</span>
+        </a>
+        <span>
+          <a href="/?legal=privacy">Политика</a> · <a href="/?legal=consent">Согласие на ПДн</a> ·{' '}
+          <a href="/?legal=terms">Оферта</a> ·{' '}
+          <a href="mailto:support@ironcore.app">support@ironcore.app</a>
+        </span>
+        <a href="/">Перейти в приложение <span aria-hidden="true">↗</span></a>
+      </footer>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { getCloudAccessToken, isCloudConfigured } from '../services/cloudSync';
 
 export type ProTier = 'free' | 'pro_monthly' | 'pro_annual' | 'pro_lifetime';
 export type CloudSyncState = 'idle' | 'syncing' | 'saved' | 'offline' | 'error';
-export type LegalTabId = 'privacy' | 'terms' | 'subscription';
+export type LegalTabId = 'privacy' | 'consent' | 'terms' | 'subscription';
 
 export interface ProEntitlement {
   tier: ProTier;
