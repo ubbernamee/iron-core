@@ -52,6 +52,6 @@ describe('IRON CORE 8.1 PRO Platform & Diagnostics', () => {
     const clean = redactSensitiveText('Error for test@mail.com Bearer abc.def.ghi');
     expect(clean).not.toContain('test@mail.com');
     expect(clean).not.toContain('abc.def.ghi');
-    expect(buildCrashReportText()).toContain('IRON CORE 8.1');
+    expect(buildCrashReportText()).toContain('IRON CORE 8.9');
   });
 });
