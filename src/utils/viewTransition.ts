@@ -16,7 +16,8 @@ export function runViewTransition(update: () => void, transitionType?: string): 
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const doc = document as unknown as ViewTransitionDocument;
 
-  if (reduced || typeof doc.startViewTransition !== 'function') {
+  const isMobile = window.innerWidth < 1024;
+  if (reduced || isMobile || typeof doc.startViewTransition !== 'function') {
     update();
     return;
   }

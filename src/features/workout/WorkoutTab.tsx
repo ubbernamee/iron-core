@@ -404,9 +404,10 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const obs = new IntersectionObserver(
       (entries) => {
-        setHeaderCollapsed(!entries[0]?.isIntersecting);
+        const passed = !entries[0]?.isIntersecting && window.scrollY > 170;
+        setHeaderCollapsed(passed);
       },
-      { threshold: 0, rootMargin: '-64px 0px 0px 0px' }
+      { threshold: 0, rootMargin: '-175px 0px 0px 0px' }
     );
     obs.observe(el);
     return () => obs.disconnect();

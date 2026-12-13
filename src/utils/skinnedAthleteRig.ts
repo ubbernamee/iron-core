@@ -303,10 +303,11 @@ export function createSkinnedAthleteRig(
   const rShinDir = rShinBind.clone().normalize();
 
   const material = new THREE.MeshStandardMaterial({
+    color: isLightTheme ? 0xffffff : 0xbcc6d4,
     vertexColors: true,
-    roughness: isLightTheme ? 0.52 : 0.4,
-    metalness: isLightTheme ? 0.12 : 0.36,
-    envMapIntensity: isLightTheme ? 0.75 : 1.05,
+    roughness: isLightTheme ? 0.54 : 0.48,
+    metalness: isLightTheme ? 0.12 : 0.32,
+    envMapIntensity: isLightTheme ? 0.72 : 0.78,
   });
 
   const mesh = new THREE.SkinnedMesh(geo, material);
