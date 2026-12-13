@@ -140,6 +140,7 @@ import {
   CURRENT_SCHEMA_VERSION,
   hydrateFromIndexedDB,
   listSafetySnapshots,
+  isPlaceholderProgram,
   mergeBuiltInPrograms,
   scheduleLocalStorageSave,
   scheduleSaveKV,
@@ -325,18 +326,32 @@ export default function App() {
   });
 
   useEffect(() => {
+    scheduleLocalStorageSave('ironcore_body_measurements_v1', bodyMeasurements, 320);
+  }, [bodyMeasurements]);
+  useEffect(() => {
+    scheduleLocalStorageSave('ironcore_mealprep_v1', mealPrepPlan, 320);
+  }, [mealPrepPlan]);
+  useEffect(() => {
     try {
-      localStorage.setItem('ironcore_body_measurements_v1', JSON.stringify(bodyMeasurements));
-      localStorage.setItem('ironcore_mealprep_v1', JSON.stringify(mealPrepPlan));
       localStorage.setItem('ironcore_season_phase_v1', seasonPhase);
-      if (morningCheckIn) localStorage.setItem('ironcore_morning_checkin_v1', JSON.stringify(morningCheckIn));
-      localStorage.setItem('ironcore_set_tags_v1', JSON.stringify(setTags));
-      localStorage.setItem('ironcore_equipment_notes_v1', JSON.stringify(equipmentNotes));
-      localStorage.setItem('ironcore_progression_streaks_v1', JSON.stringify(progressionStreaks));
     } catch {
       // ignore quota errors
     }
-  }, [bodyMeasurements, mealPrepPlan, seasonPhase, morningCheckIn, setTags, equipmentNotes, progressionStreaks]);
+  }, [seasonPhase]);
+  useEffect(() => {
+    if (morningCheckIn) {
+      scheduleLocalStorageSave('ironcore_morning_checkin_v1', morningCheckIn, 280);
+    }
+  }, [morningCheckIn]);
+  useEffect(() => {
+    scheduleLocalStorageSave('ironcore_set_tags_v1', setTags, 260);
+  }, [setTags]);
+  useEffect(() => {
+    scheduleLocalStorageSave('ironcore_equipment_notes_v1', equipmentNotes, 320);
+  }, [equipmentNotes]);
+  useEffect(() => {
+    scheduleLocalStorageSave('ironcore_progression_streaks_v1', progressionStreaks, 320);
+  }, [progressionStreaks]);
   const [recipeCategory, setRecipeCategory] = useState<string>('Все');
   const [checkedIngredients, setCheckedIngredients] = useState<Record<string, boolean>>({});
   const [selectedFridgeItems, setSelectedFridgeItems] = useState<string[]>(['творог', 'яйц', 'курин']);
@@ -912,7 +927,7 @@ export default function App() {
     (): FullBackupPayload => ({
       schemaVersion: CURRENT_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
-      programs,
+      programs: programs.filter((p) => !isPlaceholderProgram(p)),
       activeProgramId,
       programPositions,
       exercises,
@@ -2751,7 +2766,7 @@ export default function App() {
             await applyBackupPayloadRef.current(res.payload, 'Синхронизация аккаунта');
             if (remoteTs) {
               lastRemoteUpdatedAtRef.current = remoteTs;
-              localStorage.setItem(getAccountSyncTsKey(uid), remoteTs);
+              try { localStorage.setItem(getAccountSyncTsKey(uid), remoteTs); } catch { /* ignore quota */ }
             }
             if (!opts?.silent) {
               showToast('Данные аккаунта синхронизированы ✓', 2200);
@@ -2771,7 +2786,7 @@ export default function App() {
       const pushRes = await pushAccountStateToCloud(payload);
       if (pushRes.ok && pushRes.updatedAt) {
         lastRemoteUpdatedAtRef.current = pushRes.updatedAt;
-        localStorage.setItem(getAccountSyncTsKey(uid), pushRes.updatedAt);
+        try { localStorage.setItem(getAccountSyncTsKey(uid), pushRes.updatedAt); } catch { /* ignore quota */ }
         lastPushedRevRef.current = stateRevRef.current;
         setCloudSyncStatus('saved');
       } else {
@@ -2798,7 +2813,7 @@ export default function App() {
     if (res.ok && res.updatedAt) {
       lastPushedRevRef.current = rev;
       lastRemoteUpdatedAtRef.current = res.updatedAt;
-      localStorage.setItem(getAccountSyncTsKey(cloudAccount.userId), res.updatedAt);
+      try { localStorage.setItem(getAccountSyncTsKey(cloudAccount.userId), res.updatedAt); } catch { /* ignore quota */ }
       setCloudSyncStatus('saved');
     } else {
       setCloudSyncStatus('error');
@@ -2857,8 +2872,9 @@ export default function App() {
     }
   }, []);
 
-  // Step 1: Initial Pull / Seed whenever a real account (Google / Email / Apple) signs in
+  // Step 1: Initial Pull / Seed whenever a real account (Google / Email / Apple) signs in (after IDB hydration)
   useEffect(() => {
+    if (!isHydrated) return;
     const uid = cloudAccount && !cloudAccount.isAnonymous ? cloudAccount.userId : null;
     if (!uid) {
       accountSyncReadyUserRef.current = null;
@@ -2877,7 +2893,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [cloudAccount, runAccountPull]);
+  }, [isHydrated, cloudAccount, runAccountPull]);
 
   // Step 2: Auto-Push on ANY app state change (debounced 2.5s)
   useEffect(() => {

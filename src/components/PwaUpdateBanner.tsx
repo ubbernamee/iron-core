@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 
@@ -7,13 +7,27 @@ interface PwaUpdateBannerProps {
 }
 
 export const PwaUpdateBanner: React.FC<PwaUpdateBannerProps> = ({ hapticsEnabled }) => {
+  const swIntervalRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (swIntervalRef.current !== null) {
+        window.clearInterval(swIntervalRef.current);
+        swIntervalRef.current = null;
+      }
+    };
+  }, []);
+
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
   } = useRegisterSW({
     onRegisteredSW(_swUrl, registration) {
       if (registration) {
-        setInterval(() => {
+        if (swIntervalRef.current !== null) {
+          window.clearInterval(swIntervalRef.current);
+        }
+        swIntervalRef.current = window.setInterval(() => {
           if (typeof navigator !== 'undefined' && !navigator.onLine) return;
           registration.update().catch(() => {
             // Ignore transient offline / deploy-time sw.js fetch errors

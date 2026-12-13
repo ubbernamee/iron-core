@@ -253,7 +253,10 @@ export async function hydrateFromIndexedDB(): Promise<HydratedStore> {
   const programs = await mergeBuiltInPrograms(
     Array.isArray(rawPrograms) && rawPrograms.length > 0 ? rawPrograms : []
   );
-  if (rawPrograms && programs.length !== rawPrograms.length) {
+  if (
+    rawPrograms &&
+    (programs.length !== rawPrograms.length || rawPrograms.some(isPlaceholderProgram))
+  ) {
     await db.put('kv', programs, 'programs');
   }
 
@@ -271,8 +274,14 @@ export async function hydrateFromIndexedDB(): Promise<HydratedStore> {
 }
 
 export async function saveKV<T>(key: string, value: T): Promise<void> {
+  let payload: unknown = value;
+  if (key === 'programs' && Array.isArray(value)) {
+    const cleaned = (value as TrainingProgram[]).filter((p) => !isPlaceholderProgram(p));
+    if (cleaned.length === 0) return;
+    payload = cleaned;
+  }
   const db = await getIronCoreDB();
-  await db.put('kv', value, key);
+  await db.put('kv', payload, key);
 }
 
 export async function saveWorkoutSession(record: WorkoutSessionRecord): Promise<void> {

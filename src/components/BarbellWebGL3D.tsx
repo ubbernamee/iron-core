@@ -292,7 +292,7 @@ function createLimbSegment(
   return g;
 }
 
-export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
+export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   targetWeight,
   barbellWeight,
   title,
@@ -2185,4 +2185,4 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
       </div>
     </div>
   );
-};
+});

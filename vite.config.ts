@@ -59,11 +59,11 @@ export default defineConfig({
         importScripts: ['push-sw.js'],
         runtimeCaching: [
           {
-            urlPattern: /\/models\/.*\.bin$/i,
+            urlPattern: /\/models\/.*\.(?:bin|glb)$/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'ironcore-3d-models-cache',
-              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 180 },
+              expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 180 },
             },
           },
           {
