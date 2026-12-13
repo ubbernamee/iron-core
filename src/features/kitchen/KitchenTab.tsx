@@ -240,7 +240,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   const kitchenSubTabs: { id: KitchenSubTab; label: string; badge?: number }[] = [
     { id: 'ration', label: 'Дневник' },
     { id: 'recipes', label: 'Рецепты' },
-    { id: 'fridge', label: 'Продукты', badge: fridgeMatchedRecipes.length },
+    { id: 'fridge', label: 'База', badge: fridgeMatchedRecipes.length },
     { id: 'shopping', label: 'Покупки', badge: shoppingList.filter((i) => !i.done).length },
   ];
   const activeSubIdx = Math.max(

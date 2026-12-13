@@ -1218,34 +1218,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             ))}
           </div>
 
-          <div className="pointer-events-none absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/[0.12] text-[10px] font-mono tabular text-white/75 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)] opacity-85" />
-            <span>{focusedItem ? `${viewMode === 'recovery' ? 'ГОТОВНОСТЬ' : 'ФОКУС'} · ${focusedItem.label}` : 'STUDIO · 360°'}</span>
-          </div>
-
-          <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
-            {(
-              [
-                { id: 'titanium', label: 'Титан' },
-                { id: 'bioscan', label: 'Скан' },
-                { id: 'wireframe', label: 'Сетка' },
-                { id: 'xray', label: 'Рентген' },
-              ] as const
-            ).map((rm) => (
-              <button
-                key={rm.id}
-                type="button"
-                onClick={() => {
-                  NativeiOSBridge.haptic('light', hapticsEnabled);
-                  setRenderMode(rm.id);
-                }}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors active:scale-95 ${
-                  renderMode === rm.id ? 'bg-white text-[#0b0d11]' : 'text-white/60 hover:text-white'
-                }`}
-              >
-                {rm.label}
-              </button>
-            ))}
+          <div className="pointer-events-none absolute top-2.5 right-2.5 max-w-[54%] px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/[0.12] text-[9.5px] font-mono tabular text-white/75 flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)] opacity-85 shrink-0" />
+            <span className="truncate">{focusedItem ? `${viewMode === 'recovery' ? 'ГОТОВ.' : 'ФОКУС'} · ${focusedItem.label}` : 'STUDIO'}</span>
           </div>
 
           <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
@@ -1309,6 +1284,34 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           </div>
         </div>
       )}
+
+      {/* 3D Render Mode Switcher (full-width below viewport so it never overlaps 360° on iPhone) */}
+      <div className="flex items-center justify-center pt-1">
+        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill border border-white/[0.08]">
+          {(
+            [
+              { id: 'titanium', label: 'Титан' },
+              { id: 'bioscan', label: 'Скан' },
+              { id: 'wireframe', label: 'Сетка' },
+              { id: 'xray', label: 'Рентген' },
+            ] as const
+          ).map((rm) => (
+            <button
+              key={rm.id}
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', hapticsEnabled);
+                setRenderMode(rm.id);
+              }}
+              className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all active:scale-95 ${
+                renderMode === rm.id ? 'ic-mono-pill-active luma-title font-semibold' : 'luma-muted'
+              }`}
+            >
+              {rm.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Digital Twin Timeline Slider ("Прогресс во времени") */}
       {sortedMeasurements.length >= 2 && (
