@@ -313,6 +313,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       weekLoad={weekMuscleLoad}
                       hapticsEnabled={iosSettings.hapticsEnabled}
                       userProfile={userProfile}
+                      bodyWeightKg={nutritionLog.bodyweight}
                       bodyMeasurements={bodyMeasurements}
                       onGenderChange={onGenderChange}
                     />

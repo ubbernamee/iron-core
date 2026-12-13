@@ -14,6 +14,7 @@ interface MuscleLoad3DProps {
   weekLoad: Partial<Record<MuscleGroupId, number>>;
   hapticsEnabled: boolean;
   userProfile?: UserProfile;
+  bodyWeightKg?: number;
   bodyMeasurements?: BodyMeasurementEntry[];
   onGenderChange?: (gender: AthleteGender) => void;
 }
@@ -99,6 +100,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   weekLoad,
   hapticsEnabled,
   userProfile,
+  bodyWeightKg,
   bodyMeasurements = [],
   onGenderChange,
 }) => {
@@ -136,7 +138,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   // Digital Twin morph ratios from profile & selected measurement
   const morphParams = useMemo(() => {
     const isFemale = localGender === 'female';
-    const bw = userProfile?.bodyWeightKg || (isFemale ? 60 : 78);
+    const bw = bodyWeightKg || (isFemale ? 60 : 78);
     const baseBw = isFemale ? 60 : 78;
     const massScale = Math.max(0.84, Math.min(1.24, Math.pow(bw / baseBw, 0.36)));
     const chestScale = activeMeasurement?.chest
@@ -155,7 +157,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       ? Math.max(0.82, Math.min(1.32, activeMeasurement.biceps / (isFemale ? 29 : 37)))
       : massScale * (isFemale ? 0.88 : 1.0);
     return { chestScale, waistScale, shoulderScale, thighScale, armScale, isFemale, gender: localGender };
-  }, [localGender, userProfile?.bodyWeightKg, activeMeasurement]);
+  }, [localGender, bodyWeightKg, activeMeasurement]);
   const morphParamsRef = useRef(morphParams);
   const dirtyMorphRef = useRef(true);
   useEffect(() => {
