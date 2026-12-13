@@ -1,7 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { BarcodeScannerSheet } from '../../components/BarcodeScannerSheet';
 import { suggestMacroFinishers } from '../../utils/macroFinisher';
+import { CookModeModal } from '../../components/CookModeModal';
+import {
+  aggregatePrepIngredients,
+  detectWorkoutFuelProfile,
+  findDepletedFridgeMatches,
+  getTopFrequentMealsForSlot,
+} from '../../utils/kitchenEngine';
 import {
   CartIcon,
   CheckIcon,
@@ -66,6 +73,9 @@ export interface KitchenTabProps {
   setNewShoppingInput: React.Dispatch<React.SetStateAction<string>>;
   handleAddManualShoppingItem: () => void;
   prevNutritionDay: NutritionDayRecord | null;
+  nutritionDays?: NutritionDayRecord[];
+  todayWorkoutTitle?: string;
+  todayWorkoutExercises?: string[];
   handleRepeatYesterdayMeals: () => void;
   addMealToLog: (meal: MealTemplate, scale?: number) => void;
   setIsQuickAddMealOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -159,6 +169,9 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   setNewShoppingInput,
   handleAddManualShoppingItem,
   prevNutritionDay,
+  nutritionDays = [],
+  todayWorkoutTitle = '',
+  todayWorkoutExercises = [],
   handleRepeatYesterdayMeals,
   addMealToLog,
   setIsQuickAddMealOpen,
@@ -176,6 +189,49 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   const [waterTrainingBoost, setWaterTrainingBoost] = useState<boolean>(false);
   const [showMealPrep, setShowMealPrep] = useState<boolean>(false);
   const [prepDayKey, setPrepDayKey] = useState<string>('Пн');
+  const [prepBatchDays, setPrepBatchDays] = useState<2 | 3>(3);
+  const [cookModeRecipe, setCookModeRecipe] = useState<MealTemplate | null>(null);
+  const [autoDeductFridge, setAutoDeductFridge] = useState<boolean>(true);
+  const [lowStockPrompt, setLowStockPrompt] = useState<string[]>([]);
+
+  const workoutFuel = useMemo(
+    () =>
+      detectWorkoutFuelProfile(
+        todayWorkoutTitle,
+        todayWorkoutExercises,
+        targetKcal,
+        targetProtein,
+        seasonPhase
+      ),
+    [todayWorkoutTitle, todayWorkoutExercises, targetKcal, targetProtein, seasonPhase]
+  );
+
+  const frequentBySlot = useMemo(
+    () => ({
+      Завтрак: getTopFrequentMealsForSlot('Завтрак', nutritionDays, mealTemplates),
+      Обед: getTopFrequentMealsForSlot('Обед', nutritionDays, mealTemplates),
+      Ужин: getTopFrequentMealsForSlot('Ужин', nutritionDays, mealTemplates),
+      Перекус: getTopFrequentMealsForSlot('Перекус', nutritionDays, mealTemplates),
+    }),
+    [nutritionDays, mealTemplates]
+  );
+
+  const prepSummary = useMemo(() => {
+    const dayMealIds = mealPrepPlan[prepDayKey] || [];
+    const fallbackIds = dayMealIds.length > 0 ? dayMealIds : Object.values(mealPrepPlan).flat();
+    return aggregatePrepIngredients(fallbackIds, prepBatchDays, mealTemplates, selectedFridgeItems);
+  }, [mealPrepPlan, prepDayKey, prepBatchDays, mealTemplates, selectedFridgeItems]);
+
+  const handleLogWithFridgeCheck = (meal: MealTemplate, scale = 1) => {
+    addMealToLog(meal, scale);
+    if (autoDeductFridge && selectedFridgeItems.length > 0) {
+      const matched = findDepletedFridgeMatches(meal, selectedFridgeItems);
+      if (matched.length > 0) {
+        setLowStockPrompt(matched.slice(0, 2));
+      }
+    }
+  };
+  
 
   const handleBuildWeeklyShopping = () => {
     const allIds = Object.values(mealPrepPlan).flat();
@@ -373,6 +429,81 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
           key="ration"
           className={`space-y-5 ${subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'}`}
         >
+          {/* Workout-Synced Fuel Banner (Auto Carb Cycling + Pre/Post-Workout Windows) */}
+          <div className="slate-card rounded-[20px] p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-[var(--ic-accent)] shrink-0" />
+                <span className="text-xs font-semibold luma-title truncate">
+                  Топливо под тренировку · {workoutFuel.label}
+                </span>
+              </div>
+              <span className="font-mono tabular text-[10.5px] font-semibold px-2 py-0.5 rounded-full luma-surface-pill ic-signal-text shrink-0">
+                {workoutFuel.carbDeltaPct >= 0 ? `+${workoutFuel.carbDeltaPct}%` : `${workoutFuel.carbDeltaPct}%`} углев.
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="slate-well rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                <span className="luma-muted">До зала (1.5ч)</span>
+                <span className="font-mono tabular font-semibold luma-title">
+                  У {workoutFuel.preWorkoutCarbs}г · Б {workoutFuel.preWorkoutProtein}г
+                </span>
+              </div>
+              <div className="slate-well rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                <span className="luma-muted">После зала</span>
+                <span className="font-mono tabular font-semibold luma-title">
+                  Б {workoutFuel.postWorkoutProtein}г · У {workoutFuel.postWorkoutCarbs}г
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {lowStockPrompt.length > 0 && (
+            <div className="slate-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 border border-amber-400/25">
+              <div className="text-[11px] luma-title min-w-0 truncate">
+                Заканчивается в Базе: <span className="font-semibold">{lowStockPrompt.join(', ')}</span>?
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                    setShoppingList((prev) => {
+                      const existing = new Set(prev.map((x) => x.text.toLowerCase()));
+                      const next = [...prev];
+                      for (const fid of lowStockPrompt) {
+                        const prod = FRIDGE_PRODUCTS.find((fp) => fp.id === fid);
+                        const label = prod ? prod.label : fid;
+                        if (!existing.has(label.toLowerCase())) {
+                          next.unshift({
+                            id: `low-${Date.now()}-${fid}`,
+                            text: label,
+                            recipeName: 'База',
+                            done: false,
+                          });
+                          existing.add(label.toLowerCase());
+                        }
+                      }
+                      return next;
+                    });
+                    setLowStockPrompt([]);
+                    showToast('Добавлено в список покупок ✓', 2000);
+                  }}
+                  className="luma-primary-btn px-2.5 py-1 rounded-lg text-[10.5px] font-semibold active:scale-95"
+                >
+                  + В покупки
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLowStockPrompt([])}
+                  className="text-xs luma-muted px-1"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* 1. СВОДКА (Clean Open Arc + Monochrome Telemetry) */}
           <div className="slate-card rounded-[20px] p-5 space-y-5">
             <div className="flex items-center justify-between gap-2">
@@ -602,13 +733,20 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   </button>
                 </div>
                 <div className="space-y-1.5">
-                  {suggestMacroFinishers(remainProt, remainKcal, mealTemplates).map((opt) => (
+                  {suggestMacroFinishers(remainProt, remainKcal, mealTemplates, selectedFridgeItems).map((opt) => (
                     <div
                       key={opt.id}
                       className="slate-well rounded-xl px-3 py-2 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold luma-title truncate">{opt.title}</div>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-semibold luma-title truncate">{opt.title}</span>
+                          {opt.fromFridge && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-semibold text-emerald-300 shrink-0">
+                              Из Базы
+                            </span>
+                          )}
+                        </div>
                         <div className="font-mono tabular text-[10px] luma-muted">
                           {opt.kcal} ккал · Б {opt.p} · Ж {opt.f} · У {opt.c}
                         </div>
@@ -725,10 +863,42 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                       </button>
                     </div>
 
-                    {rows.length > 0 && (
-                      <div className={`ic-accordion !mt-0 ${isExpanded ? 'is-open' : ''}`} aria-hidden={!isExpanded}>
-                        <div className="ic-accordion-inner">
-                          <div className="px-4 pb-3 pt-1 space-y-1 bg-black/15">
+                    <div className={`ic-accordion !mt-0 ${isExpanded ? 'is-open' : ''}`} aria-hidden={!isExpanded}>
+                      <div className="ic-accordion-inner">
+                        <div className="px-4 pb-3 pt-1.5 space-y-2 bg-black/15">
+                          {/* Zero-Friction Slot Controls: Repeat Yesterday + Top 3 Frequent */}
+                          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                            {prevNutritionDay &&
+                              prevNutritionDay.entries.some((e) => getMealSlot(e.category) === slot) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const yEntries = prevNutritionDay.entries.filter(
+                                      (e) => getMealSlot(e.category) === slot
+                                    );
+                                    NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                                    yEntries.forEach((ye) => handleLogWithFridgeCheck(ye, 1));
+                                    showToast(`Повторили вчерашний ${slot.toLowerCase()} ✓`, 1800);
+                                  }}
+                                  className="shrink-0 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/15 text-[10.5px] font-semibold luma-title active:scale-95"
+                                >
+                                  ↺ Вчерашний
+                                </button>
+                              )}
+                            {frequentBySlot[slot].map((fm) => (
+                              <button
+                                key={`fq-${slot}-${fm.id}`}
+                                type="button"
+                                onClick={() => {
+                                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                  handleLogWithFridgeCheck({ ...fm, category: slot }, 1);
+                                }}
+                                className="shrink-0 px-2.5 py-1 rounded-full luma-surface-tile text-[10.5px] luma-title active:scale-95"
+                              >
+                                + {fm.name.slice(0, 18)}
+                              </button>
+                            ))}
+                          </div>
                             {rows.map(({ item, origIdx }) => (
                               <div
                                 key={item.uid || `${item.id}-${origIdx}`}
@@ -755,10 +925,9 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                                 </div>
                               </div>
                             ))}
-                          </div>
                         </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}
@@ -957,6 +1126,16 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                       <div key={`${mId}-${idx}`} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl slate-well text-xs">
                         <span className="luma-title truncate">{m.name}</span>
                         <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                              setCookModeRecipe(m);
+                            }}
+                            className="px-2 py-0.5 rounded-full luma-surface-pill text-[10px] font-semibold ic-signal-text active:scale-95"
+                          >
+                            Шеф
+                          </button>
                           <span className="font-mono text-[11px] luma-muted">{m.kcal} ккал</span>
                           <button
                             type="button"
@@ -995,14 +1174,73 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   ))}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={Object.values(mealPrepPlan).flat().length === 0}
-                  onClick={handleBuildWeeklyShopping}
-                  className="luma-primary-btn w-full h-10 rounded-xl text-xs font-semibold disabled:opacity-40 active:scale-[0.98]"
-                >
-                  Собрать список покупок на неделю
-                </button>
+                {/* 2-3 Day Batch Multiplier & Missing-from-Fridge Diff */}
+                <div className="slate-well rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold luma-title">Заготовка наперёд</span>
+                    <div className="flex items-center gap-1">
+                      {([2, 3] as const).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => {
+                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                            setPrepBatchDays(d);
+                          }}
+                          className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                            prepBatchDays === d ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                          }`}
+                        >
+                          {d} дня
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {(prepSummary.missing.length > 0 || prepSummary.inFridge.length > 0) && (
+                    <div className="text-[10.5px] luma-muted">
+                      Докупить: <span className="luma-title font-semibold">{prepSummary.missing.length}</span> · Уже в Базе:{' '}
+                      <span className="text-emerald-300 font-semibold">{prepSummary.inFridge.length}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={prepSummary.missing.length === 0}
+                    onClick={() => {
+                      NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
+                      setShoppingList((prev) => {
+                        const existing = new Set(prev.map((x) => x.text.toLowerCase()));
+                        const next = [...prev];
+                        for (const item of prepSummary.missing) {
+                          if (!existing.has(item.toLowerCase())) {
+                            next.unshift({
+                              id: `prep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                              text: item,
+                              recipeName: `Заготовка (${prepBatchDays} дн.)`,
+                              done: false,
+                            });
+                            existing.add(item.toLowerCase());
+                          }
+                        }
+                        return next;
+                      });
+                      showToast(`Добавлено ${prepSummary.missing.length} поз. на ${prepBatchDays} дн. (без Базы) ✓`, 2400);
+                    }}
+                    className="luma-primary-btn w-full h-10 rounded-xl text-xs font-semibold disabled:opacity-40 active:scale-[0.98]"
+                  >
+                    Докупить на {prepBatchDays} дн. ({prepSummary.missing.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Object.values(mealPrepPlan).flat().length === 0}
+                    onClick={handleBuildWeeklyShopping}
+                    className="luma-surface-pill w-full h-10 rounded-xl text-xs font-semibold luma-title disabled:opacity-40 active:scale-[0.98]"
+                  >
+                    Весь список на неделю
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1304,6 +1542,14 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
           )}
         </div>
       )}
+      <CookModeModal
+        recipe={cookModeRecipe}
+        onClose={() => setCookModeRecipe(null)}
+        hapticsEnabled={iosSettings.hapticsEnabled}
+        soundEnabled={iosSettings.soundEffectsEnabled}
+        onLogRecipe={(rec, sc) => handleLogWithFridgeCheck(rec, sc)}
+      />
+
       <BarcodeScannerSheet
         isOpen={isBarcodeOpen}
         onClose={() => setIsBarcodeOpen(false)}
