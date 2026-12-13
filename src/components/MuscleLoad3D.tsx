@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createDarkStudioEnvironment, createDracoGLTFLoader, getMicroReliefBumpMap } from '../utils/studio3dEnv';
 import { createAnatomicalHand, FORE_VEC_LEFT, FORE_VEC_RIGHT, trimPrimitiveHands, WRIST_POS_LEFT, WRIST_POS_RIGHT } from '../utils/humanHands3D';
-import { applyAnatomyMorph, AthleteGender, buildApparelOverlayGeometry, createFemalePonytail, createPremiumApparelMaterial, getApparelShadeMultiplier } from '../utils/athleteAnatomy3D';
+import { applyAnatomyMorph, applyAthletePoseSmooth, AthleteGender, AthletePoseId, AthletePoseRig, attachAthleteSkinWeights, buildApparelOverlayGeometry, createFemalePonytail, createPremiumApparelMaterial, getApparelShadeMultiplier } from '../utils/athleteAnatomy3D';
 import { BodyMeasurementEntry, MuscleGroupId } from '../types';
 import type { UserProfile } from '../utils/appHelpers';
 import { NativeiOSBridge } from '../engine/iosBridge';
@@ -120,6 +120,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   const [isAutoSpin, setIsAutoSpin] = useState<boolean>(true);
   const [renderMode, setRenderMode] = useState<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
   const renderModeRef = useRef<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
+  const [poseId, setPoseId] = useState<AthletePoseId>('stance');
+  const poseIdRef = useRef<AthletePoseId>('stance');
   const winterModeRef = useRef<boolean>(winterMode);
   winterModeRef.current = winterMode;
   const sortedMeasurements = useMemo(
@@ -173,6 +175,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   useEffect(() => {
     renderModeRef.current = renderMode;
   }, [renderMode]);
+
+  useEffect(() => {
+    poseIdRef.current = poseId;
+  }, [poseId]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'webgl-error' | 'model-error'>('loading');
   const [retryTick, setRetryTick] = useState<number>(0);
 
@@ -449,7 +455,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     let leftHandGroup: THREE.Group | null = null;
     let rightHandGroup: THREE.Group | null = null;
     let femalePonytailGroup: THREE.Group | null = null;
-    let femaleApparelMesh: THREE.Mesh | null = null;
+    let femaleApparelMesh: THREE.SkinnedMesh | null = null;
     let femaleApparelGeo: THREE.BufferGeometry | null = null;
     let femaleApparelMat: THREE.MeshStandardMaterial | null = null;
     let femaleApparelMap: Int32Array | null = null;
@@ -497,11 +503,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       const handScale = mp.isFemale ? 0.90 : 1.0;
       if (leftHandGroup) {
         leftHandGroup.scale.setScalar(handScale);
-        leftHandGroup.position.copy(WRIST_POS_LEFT);
       }
       if (rightHandGroup) {
         rightHandGroup.scale.setScalar(handScale);
-        rightHandGroup.position.copy(WRIST_POS_RIGHT);
       }
       if (femalePonytailGroup) {
         femalePonytailGroup.visible = mp.isFemale && !customGlbGroup;
@@ -525,7 +529,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         femaleApparelMesh.visible = mp.isFemale && !customGlbGroup && renderModeRef.current !== 'wireframe' && renderModeRef.current !== 'xray';
       }
     };
-    let bodyMesh: THREE.Mesh | null = null;
+    let bodyMesh: THREE.SkinnedMesh | null = null;
+    let poseRig: AthletePoseRig | null = null;
     let muscleData: Uint8Array | null = null;
     let aoData: Float32Array | null = null;
     let colorAttr: THREE.BufferAttribute | null = null;
@@ -728,45 +733,58 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             );
         };
 
-        bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+        poseRig = attachAthleteSkinWeights(bodyGeo, baseTrimmedPos);
+        bodyMesh = new THREE.SkinnedMesh(bodyGeo, bodyMat);
+        bodyMesh.frustumCulled = false;
+        bodyMesh.add(poseRig.pelvis);
+        bodyMesh.bind(poseRig.skeleton);
         athleteGroup.add(bodyMesh);
 
-        // Attach sculpted 5-finger human hands at exact anatomical wrist landmarks
+        // Attach sculpted 5-finger human hands to forearm bones so they follow every pose cleanly
         handMat = new THREE.MeshPhysicalMaterial({
           color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
-          roughness: 0.34,
-          metalness: 0.38,
-          clearcoat: 0.52,
-          clearcoatRoughness: 0.24,
+          roughness: 0.64,
+          metalness: 0.14,
+          clearcoat: 0.08,
+          clearcoatRoughness: 0.55,
           bumpMap: getMicroReliefBumpMap(),
           bumpScale: 0.008,
         });
         const downAxis = new THREE.Vector3(0, -1, 0);
         leftHandGroup = createAnatomicalHand('left', 'relaxed', handMat);
-        leftHandGroup.position.copy(WRIST_POS_LEFT);
+        leftHandGroup.position.set(WRIST_POS_LEFT.x + 0.355, WRIST_POS_LEFT.y - 0.29, WRIST_POS_LEFT.z + 0.014);
         leftHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_LEFT.clone().normalize());
 
         rightHandGroup = createAnatomicalHand('right', 'relaxed', handMat);
-        rightHandGroup.position.copy(WRIST_POS_RIGHT);
+        rightHandGroup.position.set(WRIST_POS_RIGHT.x - 0.355, WRIST_POS_RIGHT.y - 0.29, WRIST_POS_RIGHT.z + 0.014);
         rightHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_RIGHT.clone().normalize());
         if (customGlbGroup) {
           leftHandGroup.visible = false;
           rightHandGroup.visible = false;
         }
+        poseRig.lForeArm.add(leftHandGroup);
+        poseRig.rForeArm.add(rightHandGroup);
+
         femalePonytailGroup = createFemalePonytail(handMat);
+        femalePonytailGroup.position.set(0, -0.14, 0);
         femalePonytailGroup.visible = morphParamsRef.current.isFemale && !customGlbGroup;
+        poseRig.torso.add(femalePonytailGroup);
+
         if (bodyGeo && baseTrimmedPos) {
           const builtApp = buildApparelOverlayGeometry(bodyGeo, baseTrimmedPos, 'female', 0.008);
           femaleApparelGeo = builtApp.geo;
           femaleApparelMap = builtApp.sourceVertexMap;
           femaleApparelMat = createPremiumApparelMaterial(isLightStudio);
-          femaleApparelMesh = new THREE.Mesh(femaleApparelGeo, femaleApparelMat);
+          femaleApparelMesh = new THREE.SkinnedMesh(femaleApparelGeo, femaleApparelMat);
           femaleApparelMesh.castShadow = true;
           femaleApparelMesh.receiveShadow = true;
+          femaleApparelMesh.frustumCulled = false;
+          femaleApparelMesh.bind(poseRig.skeleton, bodyMesh.bindMatrix);
           femaleApparelMesh.visible = morphParamsRef.current.isFemale && !customGlbGroup;
           athleteGroup.add(femaleApparelMesh);
         }
-        athleteGroup.add(leftHandGroup, rightHandGroup, femalePonytailGroup);
+        // Start immediately in natural relaxed athletic stance
+        applyAthletePoseSmooth(poseRig, poseIdRef.current, morphParamsRef.current.gender, 1.0);
         updateVertexHeatmap(0.5);
         dirtyColorsRef.current = false;
         setStatus('ready');
@@ -1001,6 +1019,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         scrollTiltX = Math.max(-0.06, Math.min(0.06, centerOffset * 0.055));
       }
 
+      if (poseRig) {
+        applyAthletePoseSmooth(poseRig, poseIdRef.current, morphParamsRef.current.gender, 0.12, t);
+      }
       athleteGroup.rotation.y = currentAngleRef.current;
       athleteGroup.rotation.x = currentPitchRef.current + scrollTiltX;
       athleteGroup.rotation.z = !isDraggingRef.current ? Math.sin(t * 0.85) * 0.011 : 0;
@@ -1065,6 +1086,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       handMat?.dispose();
       femaleApparelGeo?.dispose();
       femaleApparelMat?.dispose();
+      poseRig?.skeleton.dispose();
       wireBodyMat.dispose();
       wireHandMat.dispose();
       snowGeo.dispose();
@@ -1387,6 +1409,32 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           </div>
         </div>
       )}
+
+      {/* 3D Studio Pose Switcher (Стойка / Пояс) */}
+      <div className="flex items-center justify-center pt-1.5">
+        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill border border-white/[0.08]">
+          {(
+            [
+              { id: 'stance', label: 'Стойка' },
+              { id: 'hips', label: 'Пояс' },
+            ] as { id: AthletePoseId; label: string }[]
+          ).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', hapticsEnabled);
+                setPoseId(p.id);
+              }}
+              className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all active:scale-95 ${
+                poseId === p.id ? 'ic-mono-pill-active luma-title font-semibold' : 'luma-muted'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* 3D Render Mode Switcher (full-width below viewport so it never overlaps 360° on iPhone) */}
       <div className="flex items-center justify-center pt-1">

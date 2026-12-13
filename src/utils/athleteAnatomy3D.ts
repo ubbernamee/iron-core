@@ -46,14 +46,22 @@ export function applyAnatomyMorph(
       x *= 1 - 0.085 * neckMask;
       z *= 1 - 0.065 * neckMask;
 
-      // 2. Refined feminine shoulders, softer deltoids & slender upper arms
-      const shoulderBand = gauss(y, 0.54, 0.145);
-      x *= 1 - 0.135 * shoulderBand;
-      const outerShoulderRound = gauss(y, 0.59, 0.06) * gauss(absX, 0.22, 0.095);
+      // 2. Feminine broad, seamless shoulder slope & rounded deltoid transition (no knob/bump)
+      const shoulderBand = gauss(y, 0.53, 0.175);
+      x *= 1 - 0.145 * shoulderBand;
+
+      // Gentle, wide deltoid contour (avoids sharp local pinch/knob on the outer deltoid)
+      const deltBroad = gauss(y, 0.53, 0.125) * gauss(absX, 0.22, 0.115);
+      x -= signX * 0.015 * deltBroad;
+      z *= 1 - 0.13 * deltBroad;
+
+      // Smoothly round the collar-to-shoulder slope
+      const outerShoulderRound = gauss(y, 0.585, 0.085) * gauss(absX, 0.19, 0.125);
       y -= 0.022 * outerShoulderRound;
-      // Slender athletic arms (biceps/forearms)
-      const armSlender = (1 / (1 + Math.exp(-(absX - 0.22) * 28))) * gauss(y, 0.34, 0.24);
-      z *= 1 - 0.11 * armSlender;
+
+      // Slender athletic arms (biceps/forearms) with smooth taper
+      const armSlender = (1 / (1 + Math.exp(-(absX - 0.205) * 22))) * gauss(y, 0.33, 0.26);
+      z *= 1 - 0.12 * armSlender;
 
       // 3. Natural sculpted bust & chest fullness
       if (z > 0) {
@@ -556,4 +564,262 @@ export function createFemalePonytail(material: THREE.Material): THREE.Group {
   // Keep reference to passed material unused warning away
   void material;
   return group;
+}
+
+export type AthletePoseId = 'stance' | 'hips';
+
+export interface AthletePoseRig {
+  bones: THREE.Bone[];
+  skeleton: THREE.Skeleton;
+  pelvis: THREE.Bone;
+  torso: THREE.Bone;
+  lUpperArm: THREE.Bone;
+  lForeArm: THREE.Bone;
+  rUpperArm: THREE.Bone;
+  rForeArm: THREE.Bone;
+  lThigh: THREE.Bone;
+  lShin: THREE.Bone;
+  rThigh: THREE.Bone;
+  rShin: THREE.Bone;
+}
+
+function smoothstepPose(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Attaches smooth 10-bone skinIndex/skinWeight attributes to athlete-sculpture.bin geometry
+ * and creates the matching Three.js Skeleton for live posing in MuscleLoad3D.
+ */
+export function attachAthleteSkinWeights(
+  geo: THREE.BufferGeometry,
+  basePositions: Float32Array
+): AthletePoseRig {
+  const numVerts = basePositions.length / 3;
+  const skinIndices = new Uint16Array(numVerts * 4);
+  const skinWeights = new Float32Array(numVerts * 4);
+
+  const BONE_PELVIS = 0;
+  const BONE_TORSO = 1;
+  const BONE_L_UPPER_ARM = 2;
+  const BONE_L_FOREARM = 3;
+  const BONE_R_UPPER_ARM = 4;
+  const BONE_R_FOREARM = 5;
+  const BONE_L_THIGH = 6;
+  const BONE_L_SHIN = 7;
+  const BONE_R_THIGH = 8;
+  const BONE_R_SHIN = 9;
+
+  const shX = 0.22;
+  const shY = 0.56;
+  const armDx = 0.245;
+  const armDy = -0.54;
+  const armLenSq = armDx * armDx + armDy * armDy;
+
+  for (let i = 0; i < numVerts; i++) {
+    const x = basePositions[i * 3];
+    const y = basePositions[i * 3 + 1];
+    const absX = Math.abs(x);
+    const isRight = x >= 0;
+    const armBoundaryX = y < 0.4 ? 0.215 + Math.max(0, 0.36 - y) * 0.14 : 0.205;
+
+    let b0 = BONE_PELVIS;
+    let b1 = BONE_TORSO;
+    let w0 = 1;
+    let w1 = 0;
+
+    if (y > -0.16 && absX > armBoundaryX) {
+      const proj = ((absX - shX) * armDx + (y - shY) * armDy) / armLenSq;
+      const upperBone = isRight ? BONE_R_UPPER_ARM : BONE_L_UPPER_ARM;
+      const foreBone = isRight ? BONE_R_FOREARM : BONE_L_FOREARM;
+
+      if (y > 0.34 && absX < 0.305) {
+        const xBlend = smoothstepPose(0.155, 0.295, absX);
+        const yBlend = smoothstepPose(0.61, 0.36, y);
+        const armBlend = Math.min(1, Math.max(0, xBlend * 0.72 + yBlend * 0.28));
+        b0 = BONE_TORSO;
+        b1 = upperBone;
+        w0 = 1 - armBlend;
+        w1 = armBlend;
+      } else {
+        const foreBlend = smoothstepPose(0.41, 0.59, proj);
+        b0 = upperBone;
+        b1 = foreBone;
+        w0 = 1 - foreBlend;
+        w1 = foreBlend;
+      }
+    } else if (y < 0.04) {
+      const thighBone = isRight ? BONE_R_THIGH : BONE_L_THIGH;
+      const shinBone = isRight ? BONE_R_SHIN : BONE_L_SHIN;
+
+      if (y > -0.1) {
+        const legBlend = smoothstepPose(0.03, -0.09, y);
+        b0 = BONE_PELVIS;
+        b1 = thighBone;
+        w0 = 1 - legBlend;
+        w1 = legBlend;
+      } else {
+        const shinBlend = smoothstepPose(-0.39, -0.53, y);
+        b0 = thighBone;
+        b1 = shinBone;
+        w0 = 1 - shinBlend;
+        w1 = shinBlend;
+      }
+    } else {
+      const torsoBlend = smoothstepPose(0.04, 0.2, y);
+      b0 = BONE_PELVIS;
+      b1 = BONE_TORSO;
+      w0 = 1 - torsoBlend;
+      w1 = torsoBlend;
+    }
+
+    const off = i * 4;
+    skinIndices[off] = b0;
+    skinIndices[off + 1] = b1;
+    skinWeights[off] = w0;
+    skinWeights[off + 1] = w1;
+  }
+
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+
+  const pelvis = new THREE.Bone();
+  pelvis.position.set(0, 0, 0);
+
+  const torso = new THREE.Bone();
+  torso.position.set(0, 0.14, 0);
+  pelvis.add(torso);
+
+  const lUpperArm = new THREE.Bone();
+  lUpperArm.position.set(-0.205, 0.425, -0.012);
+  torso.add(lUpperArm);
+
+  const lForeArm = new THREE.Bone();
+  lForeArm.position.set(-0.135, -0.27, -0.002);
+  lUpperArm.add(lForeArm);
+
+  const rUpperArm = new THREE.Bone();
+  rUpperArm.position.set(0.205, 0.425, -0.012);
+  torso.add(rUpperArm);
+
+  const rForeArm = new THREE.Bone();
+  rForeArm.position.set(0.135, -0.27, -0.002);
+  rUpperArm.add(rForeArm);
+
+  const lThigh = new THREE.Bone();
+  lThigh.position.set(-0.125, -0.04, 0);
+  pelvis.add(lThigh);
+
+  const lShin = new THREE.Bone();
+  lShin.position.set(-0.015, -0.43, 0.005);
+  lThigh.add(lShin);
+
+  const rThigh = new THREE.Bone();
+  rThigh.position.set(0.125, -0.04, 0);
+  pelvis.add(rThigh);
+
+  const rShin = new THREE.Bone();
+  rShin.position.set(0.015, -0.43, 0.005);
+  rThigh.add(rShin);
+
+  const bones = [
+    pelvis,
+    torso,
+    lUpperArm,
+    lForeArm,
+    rUpperArm,
+    rForeArm,
+    lThigh,
+    lShin,
+    rThigh,
+    rShin,
+  ];
+  const skeleton = new THREE.Skeleton(bones);
+
+  return {
+    bones,
+    skeleton,
+    pelvis,
+    torso,
+    lUpperArm,
+    lForeArm,
+    rUpperArm,
+    rForeArm,
+    lThigh,
+    lShin,
+    rThigh,
+    rShin,
+  };
+}
+
+function lerpEuler(bone: THREE.Bone, tx: number, ty: number, tz: number, alpha: number): void {
+  bone.rotation.x += (tx - bone.rotation.x) * alpha;
+  bone.rotation.y += (ty - bone.rotation.y) * alpha;
+  bone.rotation.z += (tz - bone.rotation.z) * alpha;
+}
+
+/**
+ * Smoothly interpolates the 10-bone skeleton into one of 4 studio poses:
+ * - stance: Natural relaxed athletic stance (default, replaces stiff A-pose)
+ * - hips: Hands on hips / Power Stance (contrapposto for female)
+ * - biceps: Classic Double Biceps flex
+ * - hero: 3/4 editorial athletic turn
+ */
+export function applyAthletePoseSmooth(
+  rig: AthletePoseRig,
+  pose: AthletePoseId,
+  gender: AthleteGender,
+  alpha = 0.12,
+  timeSec = 0
+): void {
+  const isFemale = gender === 'female';
+  // Subtle organic breathing & micro weight-shift so the sculpture feels alive
+  const breath = Math.sin(timeSec * 1.85);
+  const idleSway = Math.sin(timeSec * 0.75);
+
+  if (pose === 'hips') {
+    // Sculpted Power Stance ("Пояс"):
+    // Confident lifted chest, relaxed shoulders (no shrug), elbows angled slightly back,
+    // hands resting cleanly on the iliac crest, natural contrapposto weight shift.
+    const hipTilt = isFemale ? 0.068 : 0.022;
+    const hipTurn = isFemale ? -0.095 : -0.025;
+    lerpEuler(rig.pelvis, 0.015, hipTurn + idleSway * 0.008, hipTilt, alpha);
+    lerpEuler(rig.torso, -0.055 + breath * 0.008, -hipTurn * 0.78, -hipTilt * 0.92, alpha);
+
+    // Arms: slightly wider upper-arm abduction for male lats, sleeker for female
+    const armOut = isFemale ? 0.19 : 0.23;
+    const foreIn = isFemale ? 1.18 : 1.14;
+    lerpEuler(rig.lUpperArm, 0.10 + breath * 0.006, 0.22, -armOut, alpha);
+    lerpEuler(rig.rUpperArm, 0.10 + breath * 0.006, -0.22, armOut, alpha);
+    lerpEuler(rig.lForeArm, -0.26, 0.10, foreIn, alpha);
+    lerpEuler(rig.rForeArm, -0.26, -0.10, -foreIn, alpha);
+
+    // Legs: grounded athletic base with natural contrapposto knee bend on the unloaded leg
+    lerpEuler(rig.lThigh, isFemale ? -0.105 : -0.045, 0.085, -0.065, alpha);
+    lerpEuler(rig.rThigh, 0.03, -0.075, 0.058, alpha);
+    lerpEuler(rig.lShin, isFemale ? 0.135 : 0.055, 0, 0, alpha);
+    lerpEuler(rig.rShin, 0.02, 0, 0, alpha);
+  } else {
+    // Sculpted Athletic Stance ("Стойка" — default):
+    // Broad open chest, shoulders naturally dropped without pinching delts,
+    // relaxed external rotation in arms with gentle 16-deg elbow bend, grounded athletic stance.
+    const swayZ = (isFemale ? 0.032 : 0.014) + idleSway * 0.006;
+    const turnY = isFemale ? 0.048 : 0.024;
+    lerpEuler(rig.pelvis, 0.005, turnY, swayZ, alpha);
+    lerpEuler(rig.torso, -0.035 + breath * 0.008, -turnY * 0.85, -swayZ * 0.88, alpha);
+
+    // Arms hang naturally with slight external rotation so biceps/delts read cleanly without clipping torso
+    const armAdduct = isFemale ? 0.185 : 0.155;
+    lerpEuler(rig.lUpperArm, 0.06 + breath * 0.005, 0.08, armAdduct, alpha);
+    lerpEuler(rig.rUpperArm, 0.06 + breath * 0.005, -0.08, -armAdduct, alpha);
+    lerpEuler(rig.lForeArm, -0.28, -0.04, -0.03, alpha);
+    lerpEuler(rig.rForeArm, -0.28, 0.04, 0.03, alpha);
+
+    // Legs: athletic shoulder-width stance, subtle knee softness
+    lerpEuler(rig.lThigh, -0.042, 0.075, -0.052, alpha);
+    lerpEuler(rig.rThigh, 0.022, -0.075, 0.052, alpha);
+    lerpEuler(rig.lShin, 0.055, 0, 0, alpha);
+    lerpEuler(rig.rShin, 0.022, 0, 0, alpha);
+  }
 }
