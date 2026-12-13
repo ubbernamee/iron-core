@@ -2085,13 +2085,19 @@ html[data-theme="luma-light"][data-live-state="countdown"] .ic-app-shell::after 
 /* ================= ORGANIC NEW YEAR VIBE (CHAOTIC 3D SNOWBALLS + FROST + MAGIC) ================= */
 
 /* 1. Cards across ALL tabs: override content-visibility:auto so snowballs never clip */
-html.ic-winter-mode .ic-app-shell .slate-card,
-html.ic-winter-mode .ic-app-shell .slate-card.perf-card {
+html.ic-winter-mode .ic-app-shell .slate-card {
   position: relative;
+  border-top-color: rgba(224, 242, 254, 0.24) !important;
+}
+html.ic-winter-mode .ic-app-shell .slate-card.perf-card:not(:nth-child(3n+1)) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+html.ic-winter-mode .ic-app-shell .slate-card:nth-child(3n+1),
+html.ic-winter-mode .ic-app-shell .slate-card.perf-card:nth-child(3n+1) {
   overflow: visible !important;
   contain: style !important;
   content-visibility: visible !important;
-  border-top-color: rgba(224, 242, 254, 0.24) !important;
 }
 
 /* Base frost specular rim across top of every card */

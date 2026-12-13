@@ -1229,12 +1229,25 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     let lastTime = performance.now();
     let isBgPaused = false;
     let isInView = true;
+    const startLoop = () => {
+      if (!frameId && isInView && !isBgPaused && !document.hidden) {
+        lastTime = performance.now();
+        frameId = requestAnimationFrame(animate);
+      }
+    };
+    const stopLoop = () => {
+      if (frameId) {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+    };
     const io =
       typeof IntersectionObserver !== 'undefined'
         ? new IntersectionObserver(
             (entries) => {
               isInView = Boolean(entries[0]?.isIntersecting);
-              if (isInView) lastTime = performance.now();
+              if (isInView && !isBgPaused) startLoop();
+              else stopLoop();
             },
             { threshold: 0.05 }
           )
@@ -1242,9 +1255,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     io?.observe(container);
     const unsubscribeLifecycle = subscribeAppLifecycle((state) => {
       isBgPaused = state === 'background' || state === 'hidden';
-      if (!isBgPaused) {
-        lastTime = performance.now();
-      }
+      if (!isBgPaused && isInView) startLoop();
+      else stopLoop();
     });
     const loadRatio = Math.max(0, Math.min(1, (localWeight - 60) / 140)); // 0 at <=60kg, 1 at >=200kg
 
@@ -1255,8 +1267,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
     };
 
     const animate = (now: number) => {
-      if (isBgPaused || !isInView) {
-        frameId = requestAnimationFrame(animate);
+      if (isBgPaused || !isInView || document.hidden) {
+        frameId = 0;
         return;
       }
       const dt = Math.min(0.05, (now - lastTime) / 1000);

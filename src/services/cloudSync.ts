@@ -29,6 +29,7 @@ export async function getSupabaseClient(): Promise<SupabaseClient | null> {
             auth: {
               persistSession: true,
               autoRefreshToken: true,
+              detectSessionInUrl: true,
             },
           });
         }
@@ -364,15 +365,47 @@ function deriveAccountCryptoKey(userId: string): string {
  * Full account-wide encrypted push (works identically for Google, Email, and Apple auth).
  * Uses deterministic sync_code = 'account_primary' under RLS-protected user_id.
  */
+async function getValidAccountUser(
+  sb: SupabaseClient,
+  forceRefresh = false
+): Promise<{ id: string } | null> {
+  try {
+    if (!forceRefresh) {
+      const { data: sessionData } = await sb.auth.getSession();
+      const session = sessionData.session;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const isFresh =
+        Boolean(session?.access_token) &&
+        (!session?.expires_at || session.expires_at - nowSec > 90);
+      if (isFresh && session?.user?.id && !session.user.is_anonymous) {
+        return { id: session.user.id };
+      }
+    }
+    const { data: refreshed } = await sb.auth.refreshSession();
+    const user = refreshed.session?.user;
+    if (user?.id && !user.is_anonymous) {
+      return { id: user.id };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function isAuthRetryableError(msg?: string): boolean {
+  if (!msg) return false;
+  const low = msg.toLowerCase();
+  return low.includes('jwt') || low.includes('expired') || low.includes('401') || low.includes('unauthorized');
+}
+
 export async function pushAccountStateToCloud(
   payload: FullBackupPayload
 ): Promise<{ ok: boolean; updatedAt?: string; error?: string }> {
   const sb = await getSupabaseClient();
   if (!sb) return { ok: false, error: 'Облако не настроено.' };
 
-  const { data: sessionData } = await sb.auth.getSession();
-  const user = sessionData.session?.user;
-  if (!user?.id || user.is_anonymous) {
+  let user = await getValidAccountUser(sb, false);
+  if (!user) {
     return { ok: false, error: 'Требуется вход в аккаунт.' };
   }
 
@@ -384,7 +417,7 @@ export async function pushAccountStateToCloud(
   }
 
   const nowIso = new Date().toISOString();
-  const { error } = await sb.from('ironcore_backups').upsert(
+  let { error } = await sb.from('ironcore_backups').upsert(
     {
       sync_code: ACCOUNT_PRIMARY_SYNC_CODE,
       user_id: user.id,
@@ -393,6 +426,22 @@ export async function pushAccountStateToCloud(
     },
     { onConflict: 'user_id,sync_code' }
   );
+
+  if (error && isAuthRetryableError(error.message)) {
+    user = await getValidAccountUser(sb, true);
+    if (user) {
+      const retryRes = await sb.from('ironcore_backups').upsert(
+        {
+          sync_code: ACCOUNT_PRIMARY_SYNC_CODE,
+          user_id: user.id,
+          payload: storedPayload,
+          updated_at: nowIso,
+        },
+        { onConflict: 'user_id,sync_code' }
+      );
+      error = retryRes.error;
+    }
+  }
 
   if (error) return { ok: false, error: error.message };
   return { ok: true, updatedAt: nowIso };
@@ -411,18 +460,31 @@ export async function pullAccountStateFromCloud(): Promise<{
   const sb = await getSupabaseClient();
   if (!sb) return { ok: false, found: false, error: 'Облако не настроено.' };
 
-  const { data: sessionData } = await sb.auth.getSession();
-  const user = sessionData.session?.user;
-  if (!user?.id || user.is_anonymous) {
+  let user = await getValidAccountUser(sb, false);
+  if (!user) {
     return { ok: false, found: false, error: 'Требуется вход в аккаунт.' };
   }
 
-  const { data, error } = await sb
+  let { data, error } = await sb
     .from('ironcore_backups')
     .select('payload, updated_at')
     .eq('sync_code', ACCOUNT_PRIMARY_SYNC_CODE)
     .eq('user_id', user.id)
     .maybeSingle();
+
+  if (error && isAuthRetryableError(error.message)) {
+    user = await getValidAccountUser(sb, true);
+    if (user) {
+      const retryRes = await sb
+        .from('ironcore_backups')
+        .select('payload, updated_at')
+        .eq('sync_code', ACCOUNT_PRIMARY_SYNC_CODE)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      data = retryRes.data;
+      error = retryRes.error;
+    }
+  }
 
   if (error) return { ok: false, found: false, error: error.message };
   if (!data?.payload) {

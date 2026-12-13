@@ -65,6 +65,14 @@ select,
 /* Guarantee crisp frosted glass on iOS Safari / WKWebView */
 .luma-floating-nav,
 .island-pill {
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+@media (max-width: 768px) {
+  .luma-floating-nav,
+  .island-pill {
+    -webkit-backdrop-filter: blur(10px) saturate(135%);
+    backdrop-filter: blur(10px) saturate(135%);
+  }
 }

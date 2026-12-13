@@ -33,7 +33,16 @@ export const PwaUpdateBanner: React.FC<PwaUpdateBannerProps> = ({ hapticsEnabled
         <button
           onClick={() => {
             NativeiOSBridge.haptic('medium', hapticsEnabled);
-            void updateServiceWorker(true);
+            let done = false;
+            const proceed = () => {
+              if (done) return;
+              done = true;
+              window.removeEventListener('ironcore:flush-sync-done', proceed);
+              void updateServiceWorker(true);
+            };
+            window.addEventListener('ironcore:flush-sync-done', proceed, { once: true });
+            window.dispatchEvent(new CustomEvent('ironcore:flush-sync-before-update'));
+            window.setTimeout(proceed, 1200);
           }}
           className="px-3 py-1.5 rounded-xl luma-primary-btn text-xs font-extrabold shrink-0 active:scale-90 transition-transform"
         >

@@ -2789,6 +2789,15 @@ export default function App() {
     } else {
       setCloudSyncStatus('error');
       if (!silent && res.error) showToast(res.error, 2600);
+      if (silent && navigator.onLine) {
+        if (syncDebounceTimerRef.current !== null) {
+          window.clearTimeout(syncDebounceTimerRef.current);
+        }
+        syncDebounceTimerRef.current = window.setTimeout(() => {
+          syncDebounceTimerRef.current = null;
+          void runAccountPush(true);
+        }, 8000);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudAccount]);
@@ -2880,20 +2889,34 @@ export default function App() {
     const uid = cloudAccount && !cloudAccount.isAnonymous ? cloudAccount.userId : null;
     if (!uid) return;
 
+    const flushPendingPush = () => {
+      if (syncDebounceTimerRef.current !== null) {
+        window.clearTimeout(syncDebounceTimerRef.current);
+        syncDebounceTimerRef.current = null;
+      }
+      return runAccountPush(true);
+    };
+
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
-        if (syncDebounceTimerRef.current !== null) {
-          window.clearTimeout(syncDebounceTimerRef.current);
-          syncDebounceTimerRef.current = null;
-          void runAccountPush(true);
-        }
+        void flushPendingPush();
       } else if (document.visibilityState === 'visible') {
         const now = Date.now();
-        if (now - lastForegroundPullAtRef.current > 15_000) {
+        if (now - lastForegroundPullAtRef.current > 8_000) {
           lastForegroundPullAtRef.current = now;
           void runAccountPull(uid, { silent: true });
         }
       }
+    };
+
+    const onPageHide = () => {
+      void flushPendingPush();
+    };
+
+    const onFlushBeforeUpdate = () => {
+      void flushPendingPush().finally(() => {
+        window.dispatchEvent(new CustomEvent('ironcore:flush-sync-done'));
+      });
     };
 
     const onOnline = () => {
@@ -2902,9 +2925,13 @@ export default function App() {
     };
 
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('ironcore:flush-sync-before-update', onFlushBeforeUpdate);
     window.addEventListener('online', onOnline);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('ironcore:flush-sync-before-update', onFlushBeforeUpdate);
       window.removeEventListener('online', onOnline);
     };
   }, [cloudAccount, runAccountPush, runAccountPull]);

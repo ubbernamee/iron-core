@@ -285,10 +285,25 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
     let currentWind = 0;
     let targetWind = (Math.random() - 0.5) * 0.6;
     let nextGustAt = 3 + Math.random() * 4;
+    let lastDrawAt = 0;
+    let scrollPauseUntil = 0;
+    const isMobile = width < 768;
 
-    const render = () => {
+    const onScrollOrTouchMove = () => {
+      if (isMobile) {
+        scrollPauseUntil = performance.now() + 130;
+      }
+    };
+
+    const render = (now: number) => {
       rafId = window.requestAnimationFrame(render);
-      tick += 0.016;
+      if (isMobile && now < scrollPauseUntil && snowballs.length === 0) return;
+      const hasAction = snowballs.length > 0 || bursts.length > 0;
+      const minFrameMs = isMobile && !hasAction ? 28 : 16; // ~35fps idle on mobile, 60fps during action
+      if (lastDrawAt && now - lastDrawAt < minFrameMs) return;
+      const dt = lastDrawAt ? Math.min(0.05, (now - lastDrawAt) / 1000) : 0.016;
+      lastDrawAt = now;
+      tick += dt;
 
       if (tick > nextGustAt) {
         targetWind = (Math.random() - 0.5) * 1.1;
@@ -397,6 +412,8 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
     window.addEventListener('ironcore:throw-snowball', onThrowSnowball);
     window.addEventListener('ironcore:ny-firework', onNewYearFirework);
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('scroll', onScrollOrTouchMove, { passive: true, capture: true });
+    window.addEventListener('touchmove', onScrollOrTouchMove, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
     startLoop();
 
@@ -406,6 +423,8 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
       window.removeEventListener('ironcore:throw-snowball', onThrowSnowball);
       window.removeEventListener('ironcore:ny-firework', onNewYearFirework);
       window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('scroll', onScrollOrTouchMove, true);
+      window.removeEventListener('touchmove', onScrollOrTouchMove);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [enabled, isLightTheme]);
@@ -416,7 +435,7 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
     <>
       <div
         aria-hidden="true"
-        className="fixed top-0 left-0 right-0 h-28 z-[44] pointer-events-none"
+        className="fixed top-0 left-0 right-0 h-28 z-[124] pointer-events-none"
         style={{
           background: isLightTheme
             ? 'radial-gradient(60% 100% at 15% 0%, rgba(186, 230, 253, 0.24) 0%, transparent 70%), radial-gradient(50% 100% at 85% 0%, rgba(254, 243, 199, 0.24) 0%, transparent 70%)'
@@ -426,7 +445,7 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="fixed inset-0 z-[45] pointer-events-none"
+        className="fixed inset-0 z-[125] pointer-events-none"
       />
     </>
   );
