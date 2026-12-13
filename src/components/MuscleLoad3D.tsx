@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createDarkStudioEnvironment, createDracoGLTFLoader, getMicroReliefBumpMap } from '../utils/studio3dEnv';
 import { createAnatomicalHand, FORE_VEC_LEFT, FORE_VEC_RIGHT, trimPrimitiveHands, WRIST_POS_LEFT, WRIST_POS_RIGHT } from '../utils/humanHands3D';
-import { applyAnatomyMorph, AthleteGender, createFemalePonytail, getApparelShadeMultiplier } from '../utils/athleteAnatomy3D';
+import { applyAnatomyMorph, AthleteGender, buildApparelOverlayGeometry, createFemalePonytail, createPremiumApparelMaterial, getApparelShadeMultiplier } from '../utils/athleteAnatomy3D';
 import { BodyMeasurementEntry, MuscleGroupId } from '../types';
 import type { UserProfile } from '../utils/appHelpers';
 import { NativeiOSBridge } from '../engine/iosBridge';
@@ -17,6 +17,7 @@ interface MuscleLoad3DProps {
   bodyWeightKg?: number;
   bodyMeasurements?: BodyMeasurementEntry[];
   onGenderChange?: (gender: AthleteGender) => void;
+  winterMode?: boolean;
 }
 
 type BodySide = 'front' | 'back';
@@ -103,6 +104,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   bodyWeightKg,
   bodyMeasurements = [],
   onGenderChange,
+  winterMode = false,
 }) => {
   const [period, setPeriod] = useState<'week' | 'today'>(() =>
     Object.keys(todayLoad).length > 0 ? 'today' : 'week'
@@ -118,6 +120,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   const [isAutoSpin, setIsAutoSpin] = useState<boolean>(true);
   const [renderMode, setRenderMode] = useState<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
   const renderModeRef = useRef<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
+  const winterModeRef = useRef<boolean>(winterMode);
+  winterModeRef.current = winterMode;
   const sortedMeasurements = useMemo(
     () => [...bodyMeasurements].sort((a, b) => a.date.localeCompare(b.date)),
     [bodyMeasurements]
@@ -339,6 +343,32 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const athleteGroup = new THREE.Group();
     scene.add(athleteGroup);
 
+    // Lightweight 3D Winter Snow Particles around the studio podium
+    const snowCount = 72;
+    const snowPositions = new Float32Array(snowCount * 3);
+    for (let i = 0; i < snowCount; i++) {
+      snowPositions[i * 3] = (Math.random() - 0.5) * 2.4;
+      snowPositions[i * 3 + 1] = -0.95 + Math.random() * 2.3;
+      snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 2.0;
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    const snowMat = new THREE.PointsMaterial({
+      color: 0xdbeafe,
+      size: 0.022,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+    });
+    const snowPoints = new THREE.Points(snowGeo, snowMat);
+    const shaderUniforms = {
+      uTime: { value: 0 },
+      uMode: { value: 0 },
+      uWinter: { value: winterModeRef.current ? 1 : 0 },
+    };
+    snowPoints.visible = shaderUniforms.uWinter.value > 0.5;
+    scene.add(snowPoints);
+
     // Dual concentric calibrated studio turntable pedestal under feet
     const ringGeo = new THREE.RingGeometry(0.42, 0.44, 72);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -371,8 +401,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const ftCtx = ftShadowCanvas.getContext('2d');
     if (ftCtx) {
       const g = ftCtx.createRadialGradient(64, 64, 6, 64, 64, 58);
-      g.addColorStop(0, isLightStudio ? 'rgba(15,23,42,0.34)' : 'rgba(0,0,0,0.72)');
-      g.addColorStop(0.55, isLightStudio ? 'rgba(15,23,42,0.12)' : 'rgba(0,0,0,0.28)');
+      g.addColorStop(0, isLightStudio ? 'rgba(15,23,42,0.48)' : 'rgba(0,0,0,0.90)');
+      g.addColorStop(0.55, isLightStudio ? 'rgba(15,23,42,0.18)' : 'rgba(0,0,0,0.42)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ftCtx.fillStyle = g;
       ftCtx.fillRect(0, 0, 128, 128);
@@ -400,7 +430,6 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
     let bodyGeo: THREE.BufferGeometry | null = null;
     let bodyMat: THREE.MeshPhysicalMaterial | null = null;
-    const shaderUniforms = { uTime: { value: 0 }, uMode: { value: 0 } };
     let baseTrimmedPos: Float32Array | null = null;
     let posAttr: THREE.BufferAttribute | null = null;
     let customGlbGroup: THREE.Group | null = null;
@@ -420,6 +449,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     let leftHandGroup: THREE.Group | null = null;
     let rightHandGroup: THREE.Group | null = null;
     let femalePonytailGroup: THREE.Group | null = null;
+    let femaleApparelMesh: THREE.Mesh | null = null;
+    let femaleApparelGeo: THREE.BufferGeometry | null = null;
+    let femaleApparelMat: THREE.MeshStandardMaterial | null = null;
+    let femaleApparelMap: Int32Array | null = null;
 
     // X-Ray / Biomechanics internal joint stress indicators (shoulders, lower back, knees)
     const jointNodesGroup = new THREE.Group();
@@ -473,6 +506,24 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       if (femalePonytailGroup) {
         femalePonytailGroup.visible = mp.isFemale && !customGlbGroup;
       }
+      if (femaleApparelMesh && femaleApparelGeo && femaleApparelMap && bodyGeo) {
+        const bPos = bodyGeo.getAttribute('position') as THREE.BufferAttribute;
+        const bNorm = bodyGeo.getAttribute('normal') as THREE.BufferAttribute;
+        const aPos = femaleApparelGeo.getAttribute('position') as THREE.BufferAttribute;
+        const aNorm = femaleApparelGeo.getAttribute('normal') as THREE.BufferAttribute;
+        const offset = 0.008;
+        for (let i = 0; i < femaleApparelMap.length; i++) {
+          const src = femaleApparelMap[i];
+          const nx = bNorm.getX(src);
+          const ny = bNorm.getY(src);
+          const nz = bNorm.getZ(src);
+          aPos.setXYZ(i, bPos.getX(src) + nx * offset, bPos.getY(src) + ny * offset, bPos.getZ(src) + nz * offset);
+          aNorm.setXYZ(i, nx, ny, nz);
+        }
+        aPos.needsUpdate = true;
+        aNorm.needsUpdate = true;
+        femaleApparelMesh.visible = mp.isFemale && !customGlbGroup && renderModeRef.current !== 'wireframe' && renderModeRef.current !== 'xray';
+      }
     };
     let bodyMesh: THREE.Mesh | null = null;
     let muscleData: Uint8Array | null = null;
@@ -522,7 +573,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
         if (heat > 1) heat = 1;
         // Smooth organic falloff on the skin
-        const smoothHeat = heat * heat * (3 - 2 * heat);
+        const rawSmooth = heat * heat * (3 - 2 * heat);
+        const smoothHeat = Math.pow(rawSmooth, 1.32);
         const smoothFoc = foc * foc * (3 - 2 * foc);
 
         const shade = aoData ? aoData[i] : 1.0;
@@ -614,17 +666,18 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         bodyMat = new THREE.MeshPhysicalMaterial({
           vertexColors: true,
           bumpMap: getMicroReliefBumpMap(),
-          bumpScale: 0.008,
-          roughness: 0.34,
-          metalness: 0.38,
-          clearcoat: 0.52,
-          clearcoatRoughness: 0.24,
+          bumpScale: 0.011,
+          roughness: 0.68,
+          metalness: 0.14,
+          clearcoat: 0.08,
+          clearcoatRoughness: 0.55,
         });
 
         // Custom Titanium / Bioscan / Wireframe Studio Shader Patch
         bodyMat.onBeforeCompile = (shader) => {
           shader.uniforms.uTime = shaderUniforms.uTime;
           shader.uniforms.uMode = shaderUniforms.uMode;
+          shader.uniforms.uWinter = shaderUniforms.uWinter;
           shader.vertexShader = shader.vertexShader
             .replace(
               '#include <common>',
@@ -636,13 +689,13 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               vGlow = aGlow;
               vLocalY = position.y;
               float chestMask = smoothstep(0.18, 0.44, position.y) * (1.0 - smoothstep(0.56, 0.78, position.y));
-              float breath = sin(uTime * 1.85) * 0.0042 * chestMask;
+              float breath = sin(uTime * 1.85) * 0.0058 * chestMask;
               transformed.xz *= (1.0 + breath);`
             );
           shader.fragmentShader = shader.fragmentShader
             .replace(
               '#include <common>',
-              '#include <common>\nvarying float vGlow;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uMode;'
+              '#include <common>\nvarying float vGlow;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uMode;\nuniform float uWinter;'
             )
             .replace(
               '#include <emissivemap_fragment>',
@@ -654,7 +707,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               if (uMode > 2.5) {
                 totalEmissiveRadiance += vec3(0.42, 0.86, 1.0) * fresnel * 0.78;
               } else {
-                totalEmissiveRadiance += vec3(0.84, 0.90, 1.0) * fresnel * (uMode > 0.5 ? 0.32 : 0.18);
+                vec3 baseRim = mix(vec3(0.84, 0.90, 1.0), vec3(0.54, 0.86, 1.0), uWinter * (1.0 - smoothstep(0.05, 0.45, vGlow)));
+                totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.32 : (uWinter > 0.5 ? 0.28 : 0.18));
               }
               // 3-tier subsurface muscle heatmap: ice-silver (low) -> amber (mid) -> coral-crimson (peak)
               vec3 lowHeat = vec3(0.66, 0.80, 0.96);
@@ -701,6 +755,17 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         }
         femalePonytailGroup = createFemalePonytail(handMat);
         femalePonytailGroup.visible = morphParamsRef.current.isFemale && !customGlbGroup;
+        if (bodyGeo && baseTrimmedPos) {
+          const builtApp = buildApparelOverlayGeometry(bodyGeo, baseTrimmedPos, 'female', 0.008);
+          femaleApparelGeo = builtApp.geo;
+          femaleApparelMap = builtApp.sourceVertexMap;
+          femaleApparelMat = createPremiumApparelMaterial(isLightStudio);
+          femaleApparelMesh = new THREE.Mesh(femaleApparelGeo, femaleApparelMat);
+          femaleApparelMesh.castShadow = true;
+          femaleApparelMesh.receiveShadow = true;
+          femaleApparelMesh.visible = morphParamsRef.current.isFemale && !customGlbGroup;
+          athleteGroup.add(femaleApparelMesh);
+        }
         athleteGroup.add(leftHandGroup, rightHandGroup, femalePonytailGroup);
         updateVertexHeatmap(0.5);
         dirtyColorsRef.current = false;
@@ -833,6 +898,17 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
       const t = clock.getElapsedTime();
       shaderUniforms.uTime.value = t;
+      shaderUniforms.uWinter.value = winterModeRef.current ? 1 : 0;
+      snowPoints.visible = shaderUniforms.uWinter.value > 0.5;
+      if (snowPoints.visible) {
+        const sp = snowGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < snowCount; i++) {
+          let sy = sp.getY(i) - 0.0035;
+          if (sy < -1.0) sy = 1.35;
+          sp.setY(i, sy);
+        }
+        sp.needsUpdate = true;
+      }
       if (dirtyMorphRef.current && baseTrimmedPos) {
         applyDigitalTwinMorph();
         dirtyMorphRef.current = false;
@@ -870,6 +946,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             handMat.depthWrite = !wantXray;
             handMat.needsUpdate = true;
           }
+        }
+        if (femaleApparelMesh) {
+          femaleApparelMesh.visible = morphParamsRef.current.isFemale && !customGlbGroup && !wantWire && !wantXray;
         }
         if (femalePonytailGroup) {
           femalePonytailGroup.traverse((obj) => {
@@ -924,6 +1003,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
       athleteGroup.rotation.y = currentAngleRef.current;
       athleteGroup.rotation.x = currentPitchRef.current + scrollTiltX;
+      athleteGroup.rotation.z = !isDraggingRef.current ? Math.sin(t * 0.85) * 0.011 : 0;
 
       // Smooth cinematic camera framing onto focused muscle group
       currentCamYRef.current += (targetCamYRef.current - currentCamYRef.current) * 0.09;
@@ -983,8 +1063,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       bodyGeo?.dispose();
       bodyMat?.dispose();
       handMat?.dispose();
+      femaleApparelGeo?.dispose();
+      femaleApparelMat?.dispose();
       wireBodyMat.dispose();
       wireHandMat.dispose();
+      snowGeo.dispose();
+      snowMat.dispose();
       const disposedMats = new Set<THREE.Material>();
       [leftHandGroup, rightHandGroup, femalePonytailGroup, customGlbGroup].forEach((grp) => {
         grp?.traverse((obj) => {

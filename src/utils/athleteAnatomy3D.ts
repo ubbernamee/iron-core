@@ -46,28 +46,31 @@ export function applyAnatomyMorph(
       x *= 1 - 0.085 * neckMask;
       z *= 1 - 0.065 * neckMask;
 
-      // 2. Narrower shoulders & softly rounded outer shoulder slope (pure 2D Gaussian, no boxy corners)
-      const shoulderBand = gauss(y, 0.53, 0.14);
-      x *= 1 - 0.095 * shoulderBand;
-      const outerShoulderRound = gauss(y, 0.60, 0.055) * gauss(absX, 0.23, 0.085);
-      y -= 0.016 * outerShoulderRound;
+      // 2. Refined feminine shoulders, softer deltoids & slender upper arms
+      const shoulderBand = gauss(y, 0.54, 0.145);
+      x *= 1 - 0.135 * shoulderBand;
+      const outerShoulderRound = gauss(y, 0.59, 0.06) * gauss(absX, 0.22, 0.095);
+      y -= 0.022 * outerShoulderRound;
+      // Slender athletic arms (biceps/forearms)
+      const armSlender = (1 / (1 + Math.exp(-(absX - 0.22) * 28))) * gauss(y, 0.34, 0.24);
+      z *= 1 - 0.11 * armSlender;
 
       // 3. Natural sculpted bust & chest fullness
       if (z > 0) {
-        const bustL = gauss(x, -0.072, 0.055) * gauss(y, 0.44, 0.065);
-        const bustR = gauss(x, 0.072, 0.055) * gauss(y, 0.44, 0.065);
+        const bustL = gauss(x, -0.068, 0.056) * gauss(y, 0.445, 0.062);
+        const bustR = gauss(x, 0.068, 0.056) * gauss(y, 0.445, 0.062);
         const bustW = (bustL + bustR) * (1 / (1 + Math.exp(-(z - 0.02) * 30)));
-        z += 0.042 * bustW;
+        z += 0.040 * bustW;
       }
 
-      // 4. Smooth feminine waist taper
-      const waistMask = gauss(y, 0.18, 0.12) * gauss(absX, 0, 0.24);
-      x *= 1 - 0.105 * waistMask;
-      z *= 1 - 0.055 * waistMask;
+      // 4. Smooth natural athletic waist taper (wide sigma avoids unnatural pinch)
+      const waistMask = gauss(y, 0.19, 0.155) * gauss(absX, 0, 0.25);
+      x *= 1 - 0.075 * waistMask;
+      z *= 1 - 0.048 * waistMask;
 
-      // 5. Rounded hips & fuller sculpted glutes
-      const hipMask = gauss(y, -0.09, 0.14) * gauss(absX, 0, 0.28);
-      x *= 1 + 0.11 * hipMask;
+      // 5. Smoothly rounded hips & sculpted glutes
+      const hipMask = gauss(y, -0.08, 0.16) * gauss(absX, 0, 0.28);
+      x *= 1 + 0.095 * hipMask;
       if (z < 0) {
         const gluteMask = gauss(y, -0.10, 0.125) * gauss(absX, 0.075, 0.13);
         z *= 1 + 0.22 * gluteMask;
@@ -111,22 +114,229 @@ export function applyAnatomyMorph(
  * - Male: matte graphite compression shorts
  * - Female: matte sports top + high-waisted compression shorts
  */
-export function getApparelShadeMultiplier(
+export function isApparelPoint(
   x: number,
   y: number,
   _z: number,
   gender: AthleteGender
-): number {
+): boolean {
   const absX = Math.abs(x);
   if (gender === 'female') {
-    const isHighWaistShorts = y <= 0.12 && y >= -0.22 && absX < 0.26;
-    const isSportsTop = y >= 0.35 && y <= 0.54 && absX < 0.20;
-    if (isHighWaistShorts) return 0.52;
-    if (isSportsTop) return 0.56;
+    // Generous padded triangle hull for per-pixel SDF clipping in fragment shader
+    // (guarantees zero jagged triangle edges and zero gaps on shoulders/hips)
+    const inShortsHull = y >= -0.20 && y <= 0.19 && absX < 0.34;
+    const inTopHull = y >= 0.31 && y <= 0.76 && absX < 0.28;
+    return inShortsHull || inTopHull;
+  }
+  return y <= 0.03 && y >= -0.24 && absX < 0.25;
+}
+
+export function getApparelShadeMultiplier(
+  x: number,
+  y: number,
+  z: number,
+  gender: AthleteGender
+): number {
+  // Female model uses the dedicated pixel-perfect SDF 3D apparel overlay mesh,
+  // so the underlying body stays clean without dark bleed halos.
+  if (gender === 'female') {
     return 1.0;
   }
-  const isMaleShorts = y <= 0.03 && y >= -0.24 && absX < 0.25;
-  return isMaleShorts ? 0.54 : 1.0;
+  return isApparelPoint(x, y, z, 'male') ? 0.46 : 1.0;
+}
+
+/**
+ * Builds a dedicated physical 3D apparel overlay mesh (sports top + biker shorts)
+ * with rest-pose `aBasePos` attribute for smooth per-pixel SDF clipping in the fragment shader.
+ * Offset outward along vertex normals so it NEVER clips into the body.
+ */
+export function buildApparelOverlayGeometry(
+  sourceGeo: THREE.BufferGeometry,
+  basePositions: Float32Array,
+  gender: AthleteGender,
+  normalOffset = 0.0065
+): { geo: THREE.BufferGeometry; sourceVertexMap: Int32Array } {
+  const posAttr = sourceGeo.getAttribute('position') as THREE.BufferAttribute;
+  const normAttr = sourceGeo.getAttribute('normal') as THREE.BufferAttribute;
+  const skinIdxAttr = sourceGeo.getAttribute('skinIndex') as THREE.BufferAttribute | undefined;
+  const skinWtAttr = sourceGeo.getAttribute('skinWeight') as THREE.BufferAttribute | undefined;
+  const index = sourceGeo.getIndex();
+
+  const keptTris: number[] = [];
+  const usedVerts = new Map<number, number>();
+  const srcList: number[] = [];
+
+  const getNewIdx = (oldIdx: number): number => {
+    const existing = usedVerts.get(oldIdx);
+    if (existing !== undefined) return existing;
+    const next = srcList.length;
+    usedVerts.set(oldIdx, next);
+    srcList.push(oldIdx);
+    return next;
+  };
+
+  const triCount = index ? index.count / 3 : posAttr.count / 3;
+  for (let t = 0; t < triCount; t++) {
+    const a = index ? index.getX(t * 3) : t * 3;
+    const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+    const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+
+    const cx = (basePositions[a * 3] + basePositions[b * 3] + basePositions[c * 3]) / 3;
+    const cy = (basePositions[a * 3 + 1] + basePositions[b * 3 + 1] + basePositions[c * 3 + 1]) / 3;
+    const cz = (basePositions[a * 3 + 2] + basePositions[b * 3 + 2] + basePositions[c * 3 + 2]) / 3;
+
+    if (isApparelPoint(cx, cy, cz, gender)) {
+      keptTris.push(getNewIdx(a), getNewIdx(b), getNewIdx(c));
+    }
+  }
+
+  const vCount = srcList.length;
+  const outPos = new Float32Array(vCount * 3);
+  const outNorm = new Float32Array(vCount * 3);
+  const outBasePos = new Float32Array(vCount * 3);
+  const outSkinIdx = skinIdxAttr ? new Uint16Array(vCount * 4) : null;
+  const outSkinWt = skinWtAttr ? new Float32Array(vCount * 4) : null;
+
+  for (let i = 0; i < vCount; i++) {
+    const src = srcList[i];
+    const nx = normAttr ? normAttr.getX(src) : 0;
+    const ny = normAttr ? normAttr.getY(src) : 0;
+    const nz = normAttr ? normAttr.getZ(src) : 1;
+    outPos[i * 3] = posAttr.getX(src) + nx * normalOffset;
+    outPos[i * 3 + 1] = posAttr.getY(src) + ny * normalOffset;
+    outPos[i * 3 + 2] = posAttr.getZ(src) + nz * normalOffset;
+    outNorm[i * 3] = nx;
+    outNorm[i * 3 + 1] = ny;
+    outNorm[i * 3 + 2] = nz;
+
+    outBasePos[i * 3] = basePositions[src * 3];
+    outBasePos[i * 3 + 1] = basePositions[src * 3 + 1];
+    outBasePos[i * 3 + 2] = basePositions[src * 3 + 2];
+
+    if (outSkinIdx && skinIdxAttr) {
+      outSkinIdx[i * 4] = skinIdxAttr.getX(src);
+      outSkinIdx[i * 4 + 1] = skinIdxAttr.getY(src);
+      outSkinIdx[i * 4 + 2] = skinIdxAttr.getZ(src);
+      outSkinIdx[i * 4 + 3] = skinIdxAttr.getW(src);
+    }
+    if (outSkinWt && skinWtAttr) {
+      outSkinWt[i * 4] = skinWtAttr.getX(src);
+      outSkinWt[i * 4 + 1] = skinWtAttr.getY(src);
+      outSkinWt[i * 4 + 2] = skinWtAttr.getZ(src);
+      outSkinWt[i * 4 + 3] = skinWtAttr.getW(src);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
+  geo.setAttribute('aBasePos', new THREE.BufferAttribute(outBasePos, 3));
+  if (outSkinIdx) geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(outSkinIdx, 4));
+  if (outSkinWt) geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(outSkinWt, 4));
+  geo.setIndex(keptTris);
+
+  return { geo, sourceVertexMap: new Int32Array(srcList) };
+}
+
+/**
+ * Luxury athletic fabric material with per-pixel analytical SDF clipping:
+ * - Smooth curved U-neckline, anatomical armholes & racerback (never boxy/square)
+ * - High-waisted biker shorts with contoured waistband & clean leg hems
+ * - Subtle fabric sheen + darker elastic trim bands so 3D form & lighting read naturally
+ */
+export function createPremiumApparelMaterial(isLightTheme: boolean): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    color: isLightTheme ? 0x2f3545 : 0x262b38,
+    roughness: 0.66,
+    metalness: 0.06,
+    envMapIntensity: isLightTheme ? 0.65 : 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    side: THREE.FrontSide,
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec3 aBasePos;\nvarying vec3 vBasePos;'
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvBasePos = aBasePos;'
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vBasePos;'
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        float ax = abs(vBasePos.x);
+        float ay = vBasePos.y;
+        float az = vBasePos.z;
+
+        // 1. Ultra-short high-waisted athletic shorts ("короткие шорты")
+        float waistTop = 0.125 - 0.010 * smoothstep(0.0, 0.14, ax) * step(0.0, az);
+        // Very short cheeky/athletic cut: hugs just below glute crease in back, slightly higher on outer hip
+        float legBottom = -0.118 + 0.022 * smoothstep(0.07, 0.19, ax) + 0.012 * step(0.0, az);
+        bool inShorts = (ay >= legBottom) && (ay <= waistTop) && (ax <= 0.285);
+
+        // 2. Sculpted Athletic Sports Bra / Crop Top with continuous over-the-shoulder straps
+        float underbust = 0.368;
+        // Smooth blend between front (0) and back (1) across z so there is NEVER a seam gap on the shoulders
+        float backBlend = smoothstep(0.025, -0.035, az);
+
+        // Curved armhole sweeps smoothly from underarm (x=0.198) to unified shoulder strap outer edge (x=0.114)
+        float armT = smoothstep(0.39, 0.62, ay);
+        float frontOuterX = mix(0.198, 0.114, armT);
+        float backOuterX = mix(0.195, 0.114, armT);
+        // Subtle racerback pinch mid-back (y ~ 0.52) that widens back to 0.114 at the shoulder crest
+        float racerPinch = 0.028 * sin(clamp((ay - 0.43) / 0.20, 0.0, 1.0) * 3.14159);
+        float maxSideX = mix(frontOuterX, backOuterX - racerPinch, backBlend);
+
+        // Unified inner neckline: U-scoop in front, slightly higher in back, meeting cleanly at x=0.076 on shoulder top
+        float frontInnerX = 0.076 * pow(clamp((ay - 0.495) / 0.155, 0.0, 1.0), 0.55);
+        float backInnerX = 0.076 * pow(clamp((ay - 0.555) / 0.105, 0.0, 1.0), 0.55);
+        float minInnerX = mix(frontInnerX, backInnerX, backBlend);
+
+        // Continuous shoulder strap cap over the entire shoulder crest (up to y=0.74)
+        bool inShoulderStrap = (ay >= 0.58) && (ay <= 0.74) && (ax >= 0.074) && (ax <= 0.116);
+        bool inBodyTop = (ay >= underbust) && (ay <= 0.74) && (ax <= maxSideX) && (ax >= minInnerX);
+        bool inTop = inBodyTop || inShoulderStrap;
+
+        if (!inShorts && !inTop) {
+          discard;
+        }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        // Subtle elastic waistband, underbust band & crisp stitched piping trim + micro ribbed weave
+        float isBand = 0.0;
+        if (vBasePos.y >= 0.092 && vBasePos.y <= 0.128) isBand = 1.0;
+        if (vBasePos.y >= 0.368 && vBasePos.y <= 0.394) isBand = 1.0;
+        float seamHighlight = 0.0;
+        if (abs(vBasePos.y - 0.092) < 0.004 || abs(vBasePos.y - 0.394) < 0.004) seamHighlight = 1.0;
+        float rib = 0.96 + 0.04 * sin(vBasePos.x * 260.0);
+        diffuseColor.rgb *= mix(rib, 0.76, isBand);
+        diffuseColor.rgb += vec3(0.035, 0.04, 0.055) * seamHighlight;`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        // Subtle athletic microfiber sheen so 3D form reads cleanly under studio light
+        vec3 fN = normalize(vNormal);
+        vec3 fV = normalize(vViewPosition);
+        float fabricSheen = pow(1.0 - clamp(abs(dot(fN, fV)), 0.0, 1.0), 2.6);
+        totalEmissiveRadiance += vec3(0.16, 0.19, 0.26) * fabricSheen * 0.42;`
+      );
+  };
+
+  return mat;
 }
 
 /**

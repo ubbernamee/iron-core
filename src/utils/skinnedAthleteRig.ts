@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getMicroReliefBumpMap } from './studio3dEnv';
 import { createBarbellGripHand, trimPrimitiveHands } from './humanHands3D';
-import { applyAnatomyMorph, AthleteGender, createFemalePonytail, getApparelShadeMultiplier } from './athleteAnatomy3D';
+import { applyAnatomyMorph, AthleteGender, buildApparelOverlayGeometry, createFemalePonytail, createPremiumApparelMaterial, getApparelShadeMultiplier } from './athleteAnatomy3D';
 import { ExerciseId, MuscleGroupId } from '../types';
 import { DecodedSculpture } from './athleteSculptureLoader';
 
@@ -314,9 +314,9 @@ export function createSkinnedAthleteRig(
     color: isLightTheme ? 0xffffff : 0xbcc6d4,
     vertexColors: true,
     bumpMap: getMicroReliefBumpMap(),
-    bumpScale: 0.008,
-    roughness: isLightTheme ? 0.54 : 0.48,
-    metalness: isLightTheme ? 0.12 : 0.32,
+    bumpScale: 0.011,
+    roughness: isLightTheme ? 0.68 : 0.64,
+    metalness: isLightTheme ? 0.08 : 0.14,
     envMapIntensity: isLightTheme ? 0.72 : 0.78,
   });
 
@@ -329,6 +329,22 @@ export function createSkinnedAthleteRig(
   const skeleton = new THREE.Skeleton(bones);
   mesh.bind(skeleton);
   root.add(mesh);
+
+  // Dedicated physical matte apparel SkinnedMesh for female model (never clips or gets covered by muscle heatmap)
+  let apparelMesh: THREE.SkinnedMesh | null = null;
+  let apparelGeo: THREE.BufferGeometry | null = null;
+  let apparelMat: THREE.MeshStandardMaterial | null = null;
+  if (isFemale) {
+    const built = buildApparelOverlayGeometry(geo, trimmed.positions, 'female', 0.008);
+    apparelGeo = built.geo;
+    apparelMat = createPremiumApparelMaterial(isLightTheme);
+    apparelMesh = new THREE.SkinnedMesh(apparelGeo, apparelMat);
+    apparelMesh.castShadow = true;
+    apparelMesh.receiveShadow = true;
+    apparelMesh.frustumCulled = false;
+    apparelMesh.bind(skeleton, mesh.bindMatrix);
+    root.add(apparelMesh);
+  }
 
   // Attach bar-aligned powerlifting grip hands to root so fingers ALWAYS wrap cleanly around the steel shaft
   const gripHandMat = new THREE.MeshStandardMaterial({
@@ -425,7 +441,8 @@ export function createSkinnedAthleteRig(
       if (m1 < 14) heat += muscleIntensity[m1] * w1;
       if (m2 < 14) heat += muscleIntensity[m2] * w2 * 0.75;
       if (heat > 1) heat = 1;
-      const smoothHeat = heat * heat * (3 - 2 * heat);
+      const rawSmooth = heat * heat * (3 - 2 * heat);
+      const smoothHeat = Math.pow(rawSmooth, 1.32);
 
       const shade = aoData[i];
       const bR = baseR * shade;
@@ -547,6 +564,55 @@ export function createSkinnedAthleteRig(
         rUpperArm.getWorldPosition(tmpWorldB);
         faultPosA = tmpWorldA.clone();
         faultPosB = tmpWorldB.clone();
+      }
+    } else if (station === 'hip_thrust') {
+      // True scapulae-pivoted Hip Thrust biomechanics:
+      // Upper back stays pinned to the bench front roller (scapZ = -0.30, scapY = 0.47).
+      // Pelvis arcs around the scapulae pivot so the back never slides off or clips the bench.
+      const scapY = 0.47;
+      const scapZ = -0.30;
+      const torsoLen = 0.44;
+      const hingeAngle = rep * 0.60; // 0 rad (horizontal lockout) -> 0.60 rad (~34 deg bottom)
+      const pelvisY = scapY - Math.sin(hingeAngle) * torsoLen;
+      const pelvisZ = scapZ + Math.cos(hingeAngle) * torsoLen;
+      const pelvisPitch = -Math.PI / 2 + hingeAngle;
+      const lumbarHyperFault = isFault ? -(1 - rep) * 0.26 : 0;
+
+      pelvis.position.set(0, pelvisY / MODEL_SCALE, pelvisZ / MODEL_SCALE);
+      pelvis.rotation.set(pelvisPitch, 0, 0);
+      torso.rotation.set(0.10 + lumbarHyperFault, 0, 0);
+      syncParentMatrices();
+
+      // Barbell with foam pad sits cleanly across the hip crease (plates clear mat at bottom)
+      outBarY = pelvisY + 0.105;
+      outBarZ = pelvisZ + 0.04;
+
+      // Hands stabilize the barbell outside the thighs
+      const hipGripX = isFemale ? 0.28 : 0.32;
+      tmpTargetL.set(-hipGripX, outBarY + 0.01, outBarZ - 0.045).applyMatrix4(invTorsoMat);
+      tmpTargetR.set(hipGripX, outBarY + 0.01, outBarZ - 0.045).applyMatrix4(invTorsoMat);
+      tmpPoleL.set(-0.82, -0.28, -0.50).normalize();
+      tmpPoleR.set(0.82, -0.28, -0.50).normalize();
+      solveTwoBoneIK(lUpperArm, lForeArm, lUpperDir, L1_ARM, lForeDir, L2_ARM, tmpTargetL, tmpPoleL);
+      solveTwoBoneIK(rUpperArm, rForeArm, rUpperDir, L1_ARM, rForeDir, L2_ARM, tmpTargetR, tmpPoleR);
+      alignGripHand(lGripHand, lForeArm, -hipGripX, outBarY, outBarZ, 1);
+      alignGripHand(rGripHand, rForeArm, hipGripX, outBarY, outBarZ, 1);
+
+      // Feet planted flat on rubber mat (y = 0.02); shins vertical (90 deg) at top lockout
+      const footZ = isFault ? 0.74 : 0.57;
+      tmpFootL.set(-0.21, 0.02, footZ).applyMatrix4(invPelvisMat);
+      tmpFootR.set(0.21, 0.02, footZ).applyMatrix4(invPelvisMat);
+      tmpKneePoleL.set(-0.18, -0.78, 0.60).normalize();
+      tmpKneePoleR.set(0.18, -0.78, 0.60).normalize();
+      solveTwoBoneIK(lThigh, lShin, lThighDir, L1_LEG, lShinDir, L2_LEG, tmpFootL, tmpKneePoleL);
+      solveTwoBoneIK(rThigh, rShin, rThighDir, L1_LEG, rShinDir, L2_LEG, tmpFootR, tmpKneePoleR);
+
+      if (isFault) {
+        mesh.updateMatrixWorld(true);
+        pelvis.getWorldPosition(tmpWorldA);
+        tmpWorldA.y += 0.08;
+        tmpWorldA.z -= 0.08;
+        faultPosA = tmpWorldA.clone();
       }
     } else if (station === 'squat') {
       // Feet ALWAYS planted flat on podium floor (y = 0.005); pelvis + torso hinge together naturally
@@ -680,6 +746,8 @@ export function createSkinnedAthleteRig(
         }
       });
     });
+    apparelGeo?.dispose();
+    apparelMat?.dispose();
     skeleton.dispose();
   };
 
