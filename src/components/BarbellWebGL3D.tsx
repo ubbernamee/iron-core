@@ -329,8 +329,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = ({
   }, [targetWeight]);
 
   useEffect(() => {
-    setLocalBarbell(barbellWeight);
-  }, [barbellWeight]);
+    setLocalBarbell(resolvedBarbell);
+  }, [resolvedBarbell]);
 
   useEffect(() => {
     setActiveStation(exerciseType || detectExerciseFromTitle(title));
