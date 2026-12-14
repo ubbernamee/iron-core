@@ -122,6 +122,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   const renderModeRef = useRef<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
   const [poseId, setPoseId] = useState<AthletePoseId>('stance');
   const poseIdRef = useRef<AthletePoseId>('stance');
+  const cachedScrollTiltRef = useRef<number>(0);
+  const lastRectReadRef = useRef<number>(0);
   const winterModeRef = useRef<boolean>(winterMode);
   winterModeRef.current = winterMode;
   const sortedMeasurements = useMemo(
@@ -907,6 +909,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     };
     document.addEventListener('visibilitychange', onVisChange);
 
+    let lastMobileRenderMs = 0;
+    const isMobileViewport = window.innerWidth < 768;
+
     const animate = () => {
       if (!isVisible || document.hidden) {
         frameId = 0;
@@ -914,6 +919,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       }
       frameId = requestAnimationFrame(animate);
 
+      const now = performance.now();
       const t = clock.getElapsedTime();
       shaderUniforms.uTime.value = t;
       shaderUniforms.uWinter.value = winterModeRef.current ? 1 : 0;
@@ -1010,13 +1016,15 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       currentAngleRef.current += (targetAngleRef.current - currentAngleRef.current) * 0.11;
       currentPitchRef.current += (targetPitchRef.current - currentPitchRef.current) * 0.11;
 
-      // Subtle living-metal scroll parallax tilt (±3.5°) when not dragging
-      let scrollTiltX = 0;
-      if (!isDraggingRef.current && host) {
+      // Subtle living-metal scroll parallax tilt (±3.5°) — throttled rect read avoids 120Hz layout thrashing
+      let scrollTiltX = cachedScrollTiltRef.current;
+      if (!isDraggingRef.current && host && now - lastRectReadRef.current > 250) {
+        lastRectReadRef.current = now;
         const rect = host.getBoundingClientRect();
         const vh = window.innerHeight || 800;
         const centerOffset = ((rect.top + rect.height * 0.5) / vh - 0.5) * 2;
         scrollTiltX = Math.max(-0.06, Math.min(0.06, centerOffset * 0.055));
+        cachedScrollTiltRef.current = scrollTiltX;
       }
 
       if (poseRig) {
@@ -1040,7 +1048,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         dirtyColorsRef.current = false;
       }
 
-      if (!contextLost && !document.hidden) renderer.render(scene, camera);
+      const isInteractive = isDraggingRef.current || autoSpinRef.current || dirtyColorsRef.current;
+      const shouldRenderFrame = !isMobileViewport || isInteractive || (now - lastMobileRenderMs >= 32);
+      if (shouldRenderFrame && !contextLost && !document.hidden) {
+        lastMobileRenderMs = now;
+        renderer.render(scene, camera);
+      }
 
       // Project 3D muscle anchor to 2D HUD callout without React re-renders
       const calloutEl = calloutElRef.current;
