@@ -2266,3 +2266,143 @@ html[data-theme="luma-light"].ic-winter-mode .ic-winter-snowball-btn {
     -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
   }
 }
+
+
+/* =========================================================================
+   FORGED CARBON BESPOKE LUXURY SUITE ([data-theme="titanium"])
+   Hyper-Tactile Chopped Carbon · Dynamic Accent Foil Flecks · Sapphire Glass
+   ========================================================================= */
+
+[data-theme="titanium"] .ic-app-shell {
+  background-color: #0e1114 !important;
+  background-image:
+    radial-gradient(ellipse 68% 52% at 50% 18%, rgba(6, 8, 10, 0.66) 0%, rgba(7, 9, 11, 0.22) 58%, rgba(4, 6, 8, 0.62) 100%),
+    linear-gradient(128deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 18%, transparent 38%, rgba(255, 255, 255, 0.06) 66%, transparent 84%),
+    radial-gradient(54% 24% at 50% -4%, rgba(var(--ic-accent-rgb), 0.16) 0%, transparent 70%),
+    url('/textures/forged-carbon-base.webp') !important;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 580px 580px !important;
+  background-attachment: fixed, fixed, fixed, fixed !important;
+}
+
+/* Dynamic Metallic Foil Flecks Layer — automatically matches selected button accent color! */
+[data-theme="titanium"] .ic-app-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-color: var(--ic-accent);
+  background-image: linear-gradient(
+    130deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.05) 35%,
+    rgba(255, 255, 255, 0.28) 68%,
+    rgba(255, 255, 255, 0.0) 100%
+  );
+  -webkit-mask-image: url('/textures/forged-carbon-flecks-mask.webp');
+  mask-image: url('/textures/forged-carbon-flecks-mask.webp');
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-size: 580px 580px;
+  mask-size: 580px 580px;
+  opacity: 0.92;
+  transition: background-color 0.35s ease;
+}
+
+/* Smoked Sapphire Glass Cards with Machined Top Bevel & Dynamic Accent Rim */
+[data-theme="titanium"] .ic-app-shell .slate-card {
+  background-color: rgba(9, 12, 13, 0.85) !important;
+  background-image: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.012) 28%,
+    transparent 56%,
+    rgba(var(--ic-accent-rgb), 0.04) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, 0.095) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(var(--ic-accent-rgb), 0.10),
+    0 22px 48px rgba(0, 0, 0, 0.72) !important;
+  backdrop-filter: blur(18px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
+}
+
+/* CNC-Milled Recessed Obsidian Input Wells */
+[data-theme="titanium"] .ic-app-shell .slate-well,
+[data-theme="titanium"] .ic-app-shell .slate-card .slate-well,
+[data-theme="titanium"] .ic-app-shell .slate-card input[type="number"],
+[data-theme="titanium"] .ic-app-shell .slate-card input[type="text"] {
+  background-color: rgba(5, 7, 8, 0.90) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.68),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+[data-theme="titanium"] .ic-app-shell .slate-card input[type="number"]:focus,
+[data-theme="titanium"] .ic-app-shell .slate-card input[type="text"]:focus {
+  border-color: rgba(var(--ic-accent-rgb), 0.50) !important;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(var(--ic-accent-rgb), 0.26) !important;
+}
+
+/* Machined Dark-Metal Surface Tiles & Secondary Buttons */
+[data-theme="titanium"] .ic-app-shell .luma-surface-tile {
+  background-color: rgba(14, 17, 19, 0.86) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 6px 18px rgba(0, 0, 0, 0.44) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+}
+
+[data-theme="titanium"] .ic-app-shell .luma-surface-tile:hover {
+  background-color: rgba(20, 25, 28, 0.92) !important;
+  border-color: rgba(var(--ic-accent-rgb), 0.32) !important;
+}
+
+/* Primary CTA Button: Specular Top Sheen + Dynamic Accent Glow */
+[data-theme="titanium"] .ic-app-shell .luma-primary-btn {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.0) 48%, rgba(0, 0, 0, 0.14) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 10px 28px rgba(var(--ic-accent-rgb), 0.30),
+    0 4px 12px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Active Segmented Pills */
+[data-theme="titanium"] .ic-app-shell .ic-mono-pill-active {
+  background-color: rgba(22, 27, 30, 0.95) !important;
+  border: 1px solid rgba(var(--ic-accent-rgb), 0.36) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 4px 14px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Dynamic Island & Floating Tab Dock: Billet Sapphire Hardware Look */
+[data-theme="titanium"] .ic-island-spring {
+  background-color: rgba(8, 10, 12, 0.90) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 16px 40px rgba(0, 0, 0, 0.72) !important;
+  backdrop-filter: blur(20px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+}
+
+/* Grouped Sections inside Modals / BottomSheets */
+[data-theme="titanium"] .ic-grouped-section {
+  background-color: rgba(12, 15, 17, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Crisp Title Contrast over Forged Carbon */
+[data-theme="titanium"] .ic-app-shell h1,
+[data-theme="titanium"] .ic-app-shell .luma-title {
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.68);
+}
