@@ -2292,12 +2292,12 @@ html[data-theme="luma-light"].ic-winter-mode .ic-winter-snowball-btn {
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background-color: var(--ic-accent);
+  background-color: rgb(var(--ic-accent-rgb));
   background-image: linear-gradient(
     130deg,
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(255, 255, 255, 0.05) 35%,
-    rgba(255, 255, 255, 0.28) 68%,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.0) 35%,
+    rgba(255, 255, 255, 0.14) 68%,
     rgba(255, 255, 255, 0.0) 100%
   );
   -webkit-mask-image: url('/textures/forged-carbon-flecks-mask.webp');
@@ -2306,7 +2306,7 @@ html[data-theme="luma-light"].ic-winter-mode .ic-winter-snowball-btn {
   mask-repeat: repeat;
   -webkit-mask-size: 580px 580px;
   mask-size: 580px 580px;
-  opacity: 0.92;
+  opacity: 0.88;
   transition: background-color 0.35s ease;
 }
 
