@@ -80,7 +80,8 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
   showToast,
 }) => {
   const [subTab, setSubTab] = useState<CoopSubTab>('live');
-  const { roomMode, oneBarMode } = useCoopStore();
+  const { roomMode, oneBarMode, pairHistory } = useCoopStore();
+  const activePairStreak = pairHistory[(coopRoomCode.trim() || 'GYM77A').toUpperCase()] || null;
   const [weeklyDuelGoal, setWeeklyDuelGoal] = useState<number>(20000);
 
   const weeklyStats = useMemo(() => {
@@ -300,6 +301,19 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                     {oneBarMode ? 'ВКЛ' : 'ВЫКЛ'}
                   </span>
                 </button>
+
+                {activePairStreak && (
+                  <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/25 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-emerald-200 truncate">
+                        Вместе в зале: {activePairStreak.sessionsCount} трен.
+                      </div>
+                      <div className="font-mono text-[10px] text-emerald-300/80">
+                        С {activePairStreak.partnerName} · {(activePairStreak.totalTonnageKg / 1000).toFixed(1)} т общего тоннажа
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Quick Peer Reactions */}

@@ -20,6 +20,7 @@ import {
   WorkoutSessionRecord,
 } from '../../types';
 import type { UserProfile } from '../../utils/appHelpers';
+import { useCoopStore } from '../../stores/coopStore';
 
 const MuscleLoad3D = lazy(() =>
   import('../../components/MuscleLoad3D').then((m) => ({ default: m.MuscleLoad3D }))
@@ -72,6 +73,9 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   const { acwr, lvpSamples } = useTelemetry80();
   const [calcSubTab, setCalcSubTab] = useState<'strength' | 'body3d' | 'progress'>('strength');
   const [calcExId, setCalcExId] = useState<ExerciseId>('bench');
+  const coopState = useCoopStore();
+  const [bodyOwner, setBodyOwner] = useState<'me' | 'partner'>('me');
+  const activeCoopPartner = coopState.isConnected ? coopState.peers[coopState.activePeerIdx] || coopState.peers[0] || null : null;
   const [calcWeight, setCalcWeight] = useState<number>(85);
   const [calcReps, setCalcReps] = useState<number>(5);
   const [prSheenKey, setPrSheenKey] = useState<number>(0);
@@ -345,9 +349,41 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                 </div>
               );
             })()}
+            {activeCoopPartner && (
+              <div className="flex items-center justify-center mb-2">
+                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full slate-well border border-emerald-400/25">
+                  <button
+                    type="button"
+                    onClick={() => setBodyOwner('me')}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                      bodyOwner === 'me' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
+                    }`}
+                  >
+                    Я
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBodyOwner('partner')}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                      bodyOwner === 'partner' ? 'ic-mono-pill-active text-emerald-300' : 'luma-muted'
+                    }`}
+                  >
+                    {activeCoopPartner.name} (3D)
+                  </button>
+                </div>
+              </div>
+            )}
             <MuscleLoad3D
-                      todayLoad={todayMuscleLoad}
-                      weekLoad={weekMuscleLoad}
+                      todayLoad={
+                        bodyOwner === 'partner' && activeCoopPartner?.todayMuscleLoad
+                          ? (activeCoopPartner.todayMuscleLoad as Partial<Record<MuscleGroupId, number>>)
+                          : todayMuscleLoad
+                      }
+                      weekLoad={
+                        bodyOwner === 'partner' && activeCoopPartner?.todayMuscleLoad
+                          ? (activeCoopPartner.todayMuscleLoad as Partial<Record<MuscleGroupId, number>>)
+                          : weekMuscleLoad
+                      }
                       hapticsEnabled={iosSettings.hapticsEnabled}
                       userProfile={userProfile}
                       bodyWeightKg={nutritionLog.bodyweight}

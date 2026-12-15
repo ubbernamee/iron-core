@@ -60,3 +60,44 @@ export function formatTime(sec: number): string {
   const s = safe % 60;
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
+
+export interface PlateDeltaResult {
+  keep: number[];
+  remove: number[];
+  add: number[];
+  summary: string;
+}
+
+/**
+ * Computes minimal per-side plate changes when switching barbell weight between two lifters
+ * in One-Bar Co-op mode (keeps the longest shared inner plate prefix on the sleeve).
+ */
+export function calculatePlateDelta(
+  fromWeightKg: number,
+  toWeightKg: number,
+  barbellWeight = 20
+): PlateDeltaResult {
+  const fromList = calculatePlatesPerSide(fromWeightKg, barbellWeight).plates.map((p) => p.weight);
+  const toList = calculatePlatesPerSide(toWeightKg, barbellWeight).plates.map((p) => p.weight);
+
+  let prefix = 0;
+  while (prefix < fromList.length && prefix < toList.length && fromList[prefix] === toList[prefix]) {
+    prefix++;
+  }
+
+  const keep = fromList.slice(0, prefix);
+  const remove = fromList.slice(prefix);
+  const add = toList.slice(prefix);
+
+  const fmtList = (arr: number[]) => arr.map((w) => `${w}`).join(' + ') + ' кг';
+  let summary = 'Вес совпадает — блины менять не нужно';
+  if (remove.length > 0 && add.length > 0) {
+    summary = `Снять ${fmtList(remove)} → надеть ${fmtList(add)} на сторону`;
+  } else if (remove.length > 0) {
+    summary = `Снять ${fmtList(remove)} с каждой стороны`;
+  } else if (add.length > 0) {
+    summary = `Надеть ${fmtList(add)} на каждую сторону`;
+  }
+
+  return { keep, remove, add, summary };
+}

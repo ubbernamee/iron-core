@@ -583,11 +583,21 @@ export interface LiveGymPeerState {
   roomMode?: 'sync' | 'free';
   oneBarMode?: boolean;
   turnOwner?: string | null;
+  turnUpdatedAt?: number;
+  dotsScore?: number;
+  intensityPct?: number;
+  todayMuscleLoad?: Record<string, number>;
   dayTitle?: string;
   programName?: string;
   prBanner?: string | null;
   workoutBlocks?: CoopExerciseSnapshot[];
   updatedAt: number;
+}
+
+export interface LiveGymTurnPass {
+  from: string;
+  to: string;
+  at: number;
 }
 
 export interface LiveGymReaction {
@@ -660,6 +670,24 @@ function sanitizePeerState(raw: unknown): LiveGymPeerState | null {
     oneBarMode: Boolean(obj.oneBarMode),
     turnOwner:
       typeof obj.turnOwner === 'string' ? sanitizePlainText(obj.turnOwner, 28) || null : null,
+    turnUpdatedAt:
+      obj.turnUpdatedAt !== undefined
+        ? clampFiniteNumber(obj.turnUpdatedAt, 0, Number.MAX_SAFE_INTEGER, 0, false)
+        : undefined,
+    dotsScore:
+      obj.dotsScore !== undefined ? clampFiniteNumber(obj.dotsScore, 0, 1000, 0, true) : undefined,
+    intensityPct:
+      obj.intensityPct !== undefined ? clampFiniteNumber(obj.intensityPct, 0, 130, 0, false) : undefined,
+    todayMuscleLoad: (() => {
+      if (!obj.todayMuscleLoad || typeof obj.todayMuscleLoad !== 'object') return undefined;
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(obj.todayMuscleLoad as Record<string, unknown>)) {
+        if (typeof k === 'string' && k.length <= 20) {
+          out[k] = clampFiniteNumber(v, 0, 100, 0, false);
+        }
+      }
+      return out;
+    })(),
     dayTitle: typeof obj.dayTitle === 'string' ? sanitizePlainText(obj.dayTitle, 48) : undefined,
     programName:
       typeof obj.programName === 'string' ? sanitizePlainText(obj.programName, 48) : undefined,
@@ -674,10 +702,12 @@ export function joinLiveGymRoom(
   roomCode: string,
   myState: LiveGymPeerState,
   onPeersChange: (peers: LiveGymPeerState[]) => void,
-  onReaction?: (reaction: LiveGymReaction) => void
+  onReaction?: (reaction: LiveGymReaction) => void,
+  onTurnPass?: (turn: LiveGymTurnPass) => void
 ): {
   updateMyState: (next: LiveGymPeerState) => void;
   sendReaction: (emoji: string, label: string) => void;
+  passTurn: (toName: string) => void;
   requestSnapshots: () => void;
   leave: () => void;
 } | null {
@@ -789,6 +819,16 @@ export function joinLiveGymRoom(
         });
       }
     })
+    .on('broadcast', { event: 'turn-pass' }, ({ payload }) => {
+      const senderKey = typeof payload?.key === 'string' ? payload.key : '';
+      if (!senderKey || senderKey === myKey) return;
+      const to = sanitizePlainText(payload?.to, 28);
+      const from = sanitizePlainText(payload?.from, 28) || 'Напарник';
+      const at = clampFiniteNumber(payload?.at, 0, Number.MAX_SAFE_INTEGER, Date.now(), false);
+      if (to) {
+        onTurnPass?.({ from, to, at });
+      }
+    })
     .on('broadcast', { event: 'request-snapshot' }, ({ payload }) => {
       const senderKey = typeof payload?.key === 'string' ? payload.key : '';
       if (!senderKey || senderKey === myKey) return;
@@ -852,6 +892,25 @@ export function joinLiveGymRoom(
           event: 'gym-reaction',
           payload: { key: myKey, from: latestState.name, emoji: safeEmoji, label: safeLabel, at: Date.now() },
         });
+      }
+    },
+    passTurn: (toName: string) => {
+      const safeTo = sanitizePlainText(toName, 28);
+      if (!safeTo) return;
+      const now = Date.now();
+      latestState = { ...latestState, turnOwner: safeTo, turnUpdatedAt: now, updatedAt: now };
+      if (isSubscribed && activeChannel) {
+        void activeChannel.send({
+          type: 'broadcast',
+          event: 'turn-pass',
+          payload: { key: myKey, from: latestState.name, to: safeTo, at: now },
+        });
+        void activeChannel.send({
+          type: 'broadcast',
+          event: 'peer-update',
+          payload: { key: myKey, state: latestState },
+        });
+        void activeChannel.track(latestState);
       }
     },
     requestSnapshots: () => {

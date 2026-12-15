@@ -4,14 +4,46 @@ import type { LiveGymPeerState } from '../services/cloudSync';
 export type CoopViewMode = 'me' | 'partner' | 'split';
 export type CoopRoomMode = 'sync' | 'free';
 
+export interface CoopPairHistory {
+  roomCode: string;
+  partnerName: string;
+  sessionsCount: number;
+  totalTonnageKg: number;
+  lastDate: string;
+}
+
 export interface CoopStoreSnapshot {
   peers: LiveGymPeerState[];
   activePeerIdx: number;
   viewMode: CoopViewMode;
   roomMode: CoopRoomMode;
   oneBarMode: boolean;
+  turnOwner: string | null;
+  turnUpdatedAt: number;
   isConnected: boolean;
   roomCode: string;
+  pairHistory: Record<string, CoopPairHistory>;
+}
+
+const HISTORY_STORAGE_KEY = 'ironcore_coop_history_v1';
+
+function loadPairHistory(): Record<string, CoopPairHistory> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePairHistory(history: Record<string, CoopPairHistory>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
+  } catch {}
 }
 
 let state: CoopStoreSnapshot = {
@@ -20,8 +52,11 @@ let state: CoopStoreSnapshot = {
   viewMode: 'me',
   roomMode: 'sync',
   oneBarMode: false,
+  turnOwner: null,
+  turnUpdatedAt: 0,
   isConnected: false,
   roomCode: '',
+  pairHistory: loadPairHistory(),
 };
 
 const listeners = new Set<() => void>();
@@ -38,7 +73,22 @@ export const coopStore = {
   },
   setPeers: (peers: LiveGymPeerState[]) => {
     const nextIdx = peers.length === 0 ? 0 : Math.min(state.activePeerIdx, peers.length - 1);
-    state = { ...state, peers, activePeerIdx: nextIdx };
+    // Last-Write-Wins sync for turnOwner from incoming peer states
+    let nextTurnOwner = state.turnOwner;
+    let nextTurnUpdatedAt = state.turnUpdatedAt;
+    for (const p of peers) {
+      if (p.turnOwner && (p.turnUpdatedAt || 0) > nextTurnUpdatedAt) {
+        nextTurnOwner = p.turnOwner;
+        nextTurnUpdatedAt = p.turnUpdatedAt || Date.now();
+      }
+    }
+    state = {
+      ...state,
+      peers,
+      activePeerIdx: nextIdx,
+      turnOwner: nextTurnOwner,
+      turnUpdatedAt: nextTurnUpdatedAt,
+    };
     emit();
   },
   setActivePeerIdx: (idx: number) => {
@@ -62,13 +112,49 @@ export const coopStore = {
     state = { ...state, oneBarMode };
     emit();
   },
+  setTurnOwner: (turnOwner: string | null, updatedAt = Date.now()) => {
+    if (updatedAt < state.turnUpdatedAt) return;
+    state = { ...state, turnOwner, turnUpdatedAt: updatedAt };
+    emit();
+  },
+  recordCoopSession: (roomCode: string, partnerName: string, combinedTonnageKg: number) => {
+    const key = (roomCode || 'GYM77A').toUpperCase();
+    const today = new Date().toISOString().slice(0, 10);
+    const prev = state.pairHistory[key];
+    // Avoid double-counting the same day for the same room
+    if (prev && prev.lastDate === today) {
+      const updated: CoopPairHistory = {
+        ...prev,
+        partnerName: partnerName || prev.partnerName,
+        totalTonnageKg: Math.max(prev.totalTonnageKg, Math.round(combinedTonnageKg)),
+      };
+      const nextHistory = { ...state.pairHistory, [key]: updated };
+      savePairHistory(nextHistory);
+      state = { ...state, pairHistory: nextHistory };
+      emit();
+      return;
+    }
+    const nextEntry: CoopPairHistory = {
+      roomCode: key,
+      partnerName: partnerName || prev?.partnerName || 'Напарник',
+      sessionsCount: (prev?.sessionsCount || 0) + 1,
+      totalTonnageKg: (prev?.totalTonnageKg || 0) + Math.round(combinedTonnageKg),
+      lastDate: today,
+    };
+    const nextHistory = { ...state.pairHistory, [key]: nextEntry };
+    savePairHistory(nextHistory);
+    state = { ...state, pairHistory: nextHistory };
+    emit();
+  },
   setConnection: (isConnected: boolean, roomCode = '') => {
     state = {
       ...state,
       isConnected,
-      roomCode: isConnected ? roomCode : state.roomCode,
+      roomCode: isConnected ? roomCode.toUpperCase() : state.roomCode,
       peers: isConnected ? state.peers : [],
       viewMode: isConnected ? state.viewMode : 'me',
+      turnOwner: isConnected ? state.turnOwner : null,
+      turnUpdatedAt: isConnected ? state.turnUpdatedAt : 0,
     };
     emit();
   },
@@ -78,6 +164,8 @@ export const coopStore = {
       peers: [],
       activePeerIdx: 0,
       viewMode: 'me',
+      turnOwner: null,
+      turnUpdatedAt: 0,
       isConnected: false,
     };
     emit();

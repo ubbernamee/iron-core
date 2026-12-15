@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { calculatePlateDelta } from '../engine/math';
 import type { LiveGymPeerState } from '../services/cloudSync';
 import { coopStore, useCoopStore, type CoopViewMode } from '../stores/coopStore';
 import { getPeerAvatarStyle } from '../utils/appHelpers';
@@ -15,16 +16,22 @@ function formatCountdown(endsAt: number | null | undefined, nowMs: number): stri
 
 export interface CoopLiveHudBarProps {
   myName: string;
+  myWeightKg?: number | null;
   hapticsEnabled: boolean;
   onOpenLobby: () => void;
+  onPassTurn: (toName: string) => void;
+  onCelebratePr?: (partnerName: string) => void;
 }
 
 export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
   myName,
+  myWeightKg = null,
   hapticsEnabled,
   onOpenLobby,
+  onPassTurn,
+  onCelebratePr,
 }) => {
-  const { peers, activePeerIdx, viewMode, isConnected } = useCoopStore();
+  const { peers, activePeerIdx, viewMode, isConnected, oneBarMode, turnOwner } = useCoopStore();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const partner = peers[activePeerIdx] || peers[0] || null;
@@ -36,11 +43,18 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
     return () => window.clearInterval(id);
   }, [hasRestTimer]);
 
+  const plateDelta = useMemo(() => {
+    if (!partner || (!oneBarMode && !partner.oneBarMode)) return null;
+    if (!myWeightKg || !partner.weightKg || myWeightKg < 20 || partner.weightKg < 20) return null;
+    return calculatePlateDelta(partner.weightKg, myWeightKg, 20);
+  }, [partner, oneBarMode, myWeightKg]);
+
   if (!isConnected) return null;
 
   const restLabel = formatCountdown(partner?.restEndsAt, nowMs);
+  const isOneBarActive = Boolean(oneBarMode || partner?.oneBarMode);
   const isMyTurn = Boolean(
-    partner?.oneBarMode && partner?.turnOwner && partner.turnOwner.toLowerCase() === myName.trim().toLowerCase()
+    isOneBarActive && turnOwner && turnOwner.toLowerCase() === myName.trim().toLowerCase()
   );
 
   const switchMode = (next: CoopViewMode) => {
@@ -111,10 +125,21 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
           </button>
 
           <div className="flex items-center gap-1 shrink-0">
-            {isMyTurn && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-400/40 font-mono text-[9px] font-bold text-emerald-300">
-                ТВОЯ ОЧЕРЕДЬ
-              </span>
+            {isOneBarActive && partner && (
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('heavy', hapticsEnabled);
+                  onPassTurn(isMyTurn ? partner.name : myName.trim() || 'Атлет');
+                }}
+                className={`px-2 py-1 rounded-lg font-mono text-[9px] font-bold active:scale-95 transition-transform ${
+                  isMyTurn
+                    ? 'bg-emerald-400/20 border border-emerald-400/40 text-emerald-300'
+                    : 'luma-surface-tile luma-muted'
+                }`}
+              >
+                {isMyTurn ? 'ТВОЯ ОЧЕРЕДЬ · ПЕРЕДАТЬ' : turnOwner ? `ОЧЕРЕДЬ: ${turnOwner}` : 'ПЕРЕДАТЬ ШТАНГУ'}
+              </button>
             )}
             <button
               type="button"
@@ -128,6 +153,35 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
             </button>
           </div>
         </div>
+
+        {/* Live PR Congratulation Banner */}
+        {partner?.prBanner && (
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-amber-400/10 border border-amber-400/30">
+            <span className="text-[11px] font-semibold text-amber-200 truncate">
+              {partner.name}: {partner.prBanner}
+            </span>
+            {onCelebratePr && (
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('heavy', hapticsEnabled);
+                  onCelebratePr(partner.name);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-100 text-[10px] font-bold shrink-0 active:scale-95 transition-transform"
+              >
+                Поздравить
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Smart Plate Delta Strip (One-Bar Mode) */}
+        {plateDelta && (
+          <div className="px-2.5 py-1.5 rounded-xl slate-well border border-white/[0.06] flex items-center justify-between gap-2">
+            <span className="text-[10px] font-semibold text-emerald-300 shrink-0">Блины:</span>
+            <span className="font-mono text-[10px] luma-title truncate">{plateDelta.summary}</span>
+          </div>
+        )}
 
         {partner && (
           <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
@@ -190,9 +244,11 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
 export interface CoopPartnerWorkoutScreenProps {
   partner: LiveGymPeerState;
   myName: string;
+  myWeightKg?: number | null;
+  myDots?: number;
   hapticsEnabled: boolean;
   onSendNudge: (label: string) => void;
-  onPassTurn: (partnerName: string) => void;
+  onPassTurn: (toName: string) => void;
   onBackToMine?: () => void;
 }
 
@@ -201,11 +257,14 @@ const TACTICAL_NUDGES = ['Давай!', 'Страхую', 'Жду', 'Мощь'] 
 export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> = React.memo(({
   partner,
   myName,
+  myWeightKg = null,
+  myDots = 0,
   hapticsEnabled,
   onSendNudge,
   onPassTurn,
   onBackToMine,
 }) => {
+  const { oneBarMode, turnOwner } = useCoopStore();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -218,9 +277,15 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
   const pct = partner.totalSets > 0 ? Math.min(100, Math.round((partner.completedSets / partner.totalSets) * 100)) : 0;
   const av = getPeerAvatarStyle(partner.name);
   const blocks = partner.workoutBlocks || [];
+  const isOneBarActive = Boolean(oneBarMode || partner.oneBarMode);
   const isMyTurn = Boolean(
-    partner.oneBarMode && partner.turnOwner && partner.turnOwner.toLowerCase() === myName.trim().toLowerCase()
+    isOneBarActive && turnOwner && turnOwner.toLowerCase() === myName.trim().toLowerCase()
   );
+
+  const plateDelta = useMemo(() => {
+    if (!isOneBarActive || !myWeightKg || !partner.weightKg || myWeightKg < 20 || partner.weightKg < 20) return null;
+    return calculatePlateDelta(myWeightKg, partner.weightKg, 20);
+  }, [isOneBarActive, myWeightKg, partner.weightKg]);
 
   return (
     <div className="space-y-3 pb-24">
@@ -261,8 +326,8 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
           )}
         </div>
 
-        {/* Live Status Strip */}
-        <div className="grid grid-cols-3 gap-2">
+        {/* Live Status + Fair DOTS / Intensity Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div className="slate-well rounded-xl p-2.5">
             <div className="text-[10px] luma-muted">Статус</div>
             <div className="font-mono text-xs font-bold luma-title mt-0.5">
@@ -281,6 +346,18 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
               {Math.round(partner.tonnageKg || 0).toLocaleString('ru-RU')} кг
             </div>
           </div>
+          <div className="slate-well rounded-xl p-2.5">
+            <div className="text-[10px] luma-muted">DOTS · % 1ПМ</div>
+            <div className="font-mono text-xs font-bold luma-title mt-0.5">
+              {partner.dotsScore ? partner.dotsScore.toFixed(0) : '—'}
+              {partner.intensityPct ? ` · ${partner.intensityPct}%` : ''}
+            </div>
+            {myDots > 0 && partner.dotsScore ? (
+              <div className="font-mono text-[9px] luma-muted">
+                Вы: {myDots.toFixed(0)}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {/* Progress Bar */}
@@ -291,14 +368,34 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
           />
         </div>
 
-        {/* PR / Heavy Set Banner */}
-        {partner.prBanner && (
-          <div className="px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/30 text-[11px] font-semibold text-amber-200">
-            {partner.prBanner}
+        {/* Smart Plate Delta for Partner's Weight */}
+        {plateDelta && (
+          <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-[11px]">
+            <div className="font-semibold text-emerald-200">
+              Перестановка на вес {partner.name} ({partner.weightKg} кг)
+            </div>
+            <div className="font-mono text-[10px] text-emerald-300/90 mt-0.5">{plateDelta.summary}</div>
           </div>
         )}
 
-        {/* Tactical Haptic Nudges + One-Bar Turn Pass */}
+        {/* PR / Heavy Set Banner */}
+        {partner.prBanner && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/30 text-[11px] font-semibold text-amber-200">
+            <span className="truncate">{partner.prBanner}</span>
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('heavy', hapticsEnabled);
+                onSendNudge('С новым рекордом!');
+              }}
+              className="px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-100 text-[10px] font-bold shrink-0 active:scale-95 transition-transform"
+            >
+              Поздравить
+            </button>
+          </div>
+        )}
+
+        {/* Tactical Haptic Nudges + Fixed One-Bar Turn Pass */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
           {TACTICAL_NUDGES.map((label) => (
             <button
@@ -313,12 +410,12 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
               {label}
             </button>
           ))}
-          {partner.oneBarMode && (
+          {isOneBarActive && (
             <button
               type="button"
               onClick={() => {
                 NativeiOSBridge.haptic('heavy', hapticsEnabled);
-                onPassTurn(partner.name);
+                onPassTurn(isMyTurn ? partner.name : myName.trim() || 'Атлет');
               }}
               className={`ml-auto px-3 py-1.5 rounded-xl text-[11px] font-semibold active:scale-95 transition-all ${
                 isMyTurn
@@ -326,7 +423,7 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
                   : 'luma-primary-btn'
               }`}
             >
-              {isMyTurn ? 'Снаряд свободен · Передать' : 'Передать штангу'}
+              {isMyTurn ? `Передать ${partner.name}` : 'Забрать штангу'}
             </button>
           )}
         </div>

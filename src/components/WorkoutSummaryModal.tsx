@@ -20,6 +20,7 @@ interface WorkoutSummaryModalProps {
   hapticsEnabled: boolean;
   onShareWorkout: () => void;
   coopPartner?: LiveGymPeerState | null;
+  onShareCoopStory?: () => void;
 }
 
 const MUSCLE_LABELS: Record<MuscleGroupId, string> = {
@@ -53,6 +54,7 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
   hapticsEnabled,
   onShareWorkout,
   coopPartner = null,
+  onShareCoopStory,
 }) => {
   const topMuscles = useMemo(() => {
     return (Object.entries(todayMuscleLoad) as [MuscleGroupId, number][])
@@ -215,6 +217,18 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
                 </div>
               </div>
             </div>
+            {onShareCoopStory && (
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('medium', hapticsEnabled);
+                  onShareCoopStory();
+                }}
+                className="w-full py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-100 text-[11px] font-bold active:scale-[0.98] transition-transform"
+              >
+                Скачать Co-op Story 9×16
+              </button>
+            )}
           </div>
         )}
 
