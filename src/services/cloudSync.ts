@@ -798,24 +798,25 @@ export function joinLiveGymRoom(
     })
     .on('broadcast', { event: 'gym-reaction' }, ({ payload }) => {
       const senderKey = typeof payload?.key === 'string' ? payload.key : '';
-      if (!senderKey || senderKey === myKey || !verifiedPresenceKeys.has(senderKey)) return;
+      if (!senderKey || senderKey === myKey) return;
 
       const now = Date.now();
       const prevAt = lastReactionByKey.get(senderKey) || 0;
-      if (now - prevAt < 1500) return;
+      if (now - prevAt < 400) return;
       lastReactionByKey.set(senderKey, now);
       if (lastReactionByKey.size > 64) {
         const oldest = lastReactionByKey.keys().next().value;
         if (oldest) lastReactionByKey.delete(oldest);
       }
 
-      if (payload?.from) {
-        const rawEmoji = String(payload.emoji || '🔥');
+      const rawEmoji = typeof payload?.emoji === 'string' ? payload.emoji : '';
+      const safeLabel = sanitizePlainText(payload?.label, 48);
+      if (payload?.from || safeLabel) {
         onReaction?.({
-          from: sanitizePlainText(payload.from, 28) || 'Атлет',
-          emoji: ALLOWED_REACTION_EMOJIS.has(rawEmoji) ? rawEmoji : '🔥',
-          label: sanitizePlainText(payload.label, 24),
-          at: clampFiniteNumber(payload.at, 0, Number.MAX_SAFE_INTEGER, now, false),
+          from: sanitizePlainText(payload?.from, 28) || 'Напарник',
+          emoji: ALLOWED_REACTION_EMOJIS.has(rawEmoji) ? rawEmoji : '',
+          label: safeLabel || 'Мощно!',
+          at: clampFiniteNumber(payload?.at, 0, Number.MAX_SAFE_INTEGER, now, false),
         });
       }
     })
@@ -884,9 +885,9 @@ export function joinLiveGymRoom(
       }
     },
     sendReaction: (emoji: string, label: string) => {
-      if (isSubscribed && activeChannel) {
-        const safeEmoji = ALLOWED_REACTION_EMOJIS.has(emoji) ? emoji : '🔥';
-        const safeLabel = sanitizePlainText(label, 24);
+      if (activeChannel) {
+        const safeEmoji = ALLOWED_REACTION_EMOJIS.has(emoji) ? emoji : '';
+        const safeLabel = sanitizePlainText(label, 48);
         void activeChannel.send({
           type: 'broadcast',
           event: 'gym-reaction',

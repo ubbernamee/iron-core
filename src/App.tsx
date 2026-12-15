@@ -2593,7 +2593,15 @@ export default function App() {
       (reaction: LiveGymReaction) => {
         NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
         const prefix = reaction.emoji ? `${reaction.emoji} ` : '';
-        showToast(`${prefix}${reaction.from}: ${reaction.label || 'Мощно!'}`, 4000);
+        const text = `${prefix}${reaction.label || 'Мощно!'}`;
+        const nudgeAt = reaction.at || Date.now();
+        coopStore.setLastNudge({ from: reaction.from, label: text, at: nudgeAt });
+        window.setTimeout(() => {
+          if (coopStore.getSnapshot().lastNudge?.at === nudgeAt) {
+            coopStore.setLastNudge(null);
+          }
+        }, 5000);
+        showToast(`${reaction.from}: ${text}`, 4000);
       },
       (turn) => {
         coopStore.setTurnOwner(turn.to, turn.at);

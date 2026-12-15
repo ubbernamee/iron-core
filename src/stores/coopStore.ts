@@ -23,6 +23,7 @@ export interface CoopStoreSnapshot {
   isConnected: boolean;
   roomCode: string;
   pairHistory: Record<string, CoopPairHistory>;
+  lastNudge: { from: string; label: string; at: number } | null;
 }
 
 const HISTORY_STORAGE_KEY = 'ironcore_coop_history_v1';
@@ -57,6 +58,7 @@ let state: CoopStoreSnapshot = {
   isConnected: false,
   roomCode: '',
   pairHistory: loadPairHistory(),
+  lastNudge: null,
 };
 
 const listeners = new Set<() => void>();
@@ -110,6 +112,10 @@ export const coopStore = {
   setOneBarMode: (oneBarMode: boolean) => {
     if (state.oneBarMode === oneBarMode) return;
     state = { ...state, oneBarMode };
+    emit();
+  },
+  setLastNudge: (nudge: { from: string; label: string; at: number } | null) => {
+    state = { ...state, lastNudge: nudge };
     emit();
   },
   setTurnOwner: (turnOwner: string | null, updatedAt = Date.now()) => {
@@ -167,6 +173,7 @@ export const coopStore = {
       turnOwner: null,
       turnUpdatedAt: 0,
       isConnected: false,
+      lastNudge: null,
     };
     emit();
   },

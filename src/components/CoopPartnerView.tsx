@@ -31,7 +31,7 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
   onPassTurn,
   onCelebratePr,
 }) => {
-  const { peers, activePeerIdx, viewMode, isConnected, oneBarMode, turnOwner } = useCoopStore();
+  const { peers, activePeerIdx, viewMode, isConnected, oneBarMode, turnOwner, lastNudge } = useCoopStore();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const partner = peers[activePeerIdx] || peers[0] || null;
@@ -153,6 +153,22 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
             </button>
           </div>
         </div>
+
+        {/* Live Incoming Nudge Banner */}
+        {lastNudge && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/45 animate-cascade">
+            <span className="text-xs font-bold text-emerald-100 truncate">
+              {lastNudge.from}: {lastNudge.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => coopStore.setLastNudge(null)}
+              className="text-[10px] font-mono text-emerald-300/80 hover:text-emerald-100 shrink-0"
+            >
+              OK
+            </button>
+          </div>
+        )}
 
         {/* Live PR Congratulation Banner */}
         {partner?.prBanner && (
