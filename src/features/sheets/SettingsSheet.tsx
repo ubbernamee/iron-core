@@ -180,10 +180,10 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       },
                       {
                         id: 'titanium',
-                        label: 'Brushed Alloy',
-                        sub: 'Холодный металл',
-                        swatch: '#1e222b',
-                        dot: '#cbd5e1',
+                        label: 'Forged Carbon',
+                        sub: 'Карбон · Изумруд',
+                        swatch: '#111514',
+                        dot: '#10b981',
                       },
                       {
                         id: 'rose-quartz',
@@ -215,6 +215,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                         onClick={() => {
                           NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                           setVisualTheme(th.id);
+                          if (th.id === 'titanium') setAccentPreset('green');
                           if (th.id === 'rose-quartz') setAccentPreset('rose');
                           if (th.id === 'lilac-velvet') setAccentPreset('lavender');
                         }}
