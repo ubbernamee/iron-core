@@ -6,7 +6,7 @@ const RecipesTab = lazy(() => import('./features/recipes/RecipesTab').then((m) =
 const KitchenTab = lazy(() => import('./features/kitchen/KitchenTab').then((m) => ({ default: m.KitchenTab })));
 const AnalyticsTab = lazy(() => import('./features/analytics/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab })));
 import { WorkoutTab } from './features/workout/WorkoutTab';
-import { CoopLiveHudBar, CoopPartnerWorkoutScreen } from './components/CoopPartnerView';
+import { CoopLiveHudBar, CoopNudgeOverlay, CoopPartnerWorkoutScreen } from './components/CoopPartnerView';
 import { coopStore, useCoopStore } from './stores/coopStore';
 const ProgramsSheet = lazy(() => import('./features/sheets/ProgramsSheet').then((m) => ({ default: m.ProgramsSheet })));
 const SettingsSheet = lazy(() => import('./features/sheets/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
@@ -2595,13 +2595,14 @@ export default function App() {
         const prefix = reaction.emoji ? `${reaction.emoji} ` : '';
         const text = `${prefix}${reaction.label || 'Мощно!'}`;
         const nudgeAt = reaction.at || Date.now();
+        const pos = iosSettings.coopNudgePosition || 'dock';
+        const durationMs = pos === 'center' ? 2500 : pos === 'island' ? 3500 : 4500;
         coopStore.setLastNudge({ from: reaction.from, label: text, at: nudgeAt });
         window.setTimeout(() => {
           if (coopStore.getSnapshot().lastNudge?.at === nudgeAt) {
             coopStore.setLastNudge(null);
           }
-        }, 5000);
-        showToast(`${reaction.from}: ${text}`, 4000);
+        }, durationMs);
       },
       (turn) => {
         coopStore.setTurnOwner(turn.to, turn.at);
@@ -3391,6 +3392,12 @@ export default function App() {
         undoLabel={undoBanner}
         onUndo={handleUndoLastAction}
         ghostBadge={ghostPacer.compactBadge}
+        coopNudge={(iosSettings.coopNudgePosition || 'dock') === 'island' ? coopState.lastNudge : null}
+        onDismissCoopNudge={() => coopStore.setLastNudge(null)}
+      />
+      <CoopNudgeOverlay
+        position={iosSettings.coopNudgePosition || 'dock'}
+        hapticsEnabled={iosSettings.hapticsEnabled}
       />
 
       {/* ================= MAIN APP STAGE ================= */}

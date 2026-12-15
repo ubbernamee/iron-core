@@ -22,7 +22,8 @@ import {
 } from '../../storage/opfsVault';
 import { enableBackgroundPush } from '../../services/webPush';
 import { SnapshotRecord } from '../../storage/db';
-import { FullBackupPayload, IOSSettings } from '../../types';
+import { CoopNudgePosition, FullBackupPayload, IOSSettings } from '../../types';
+import { coopStore } from '../../stores/coopStore';
 import {
   ACCENT_PRESETS,
   type AccentPreset,
@@ -418,6 +419,57 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
             {/* Notifications & Dynamic Island */}
             <div className="ic-grouped-section">
+              <div className="ic-grouped-row space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-medium luma-title">Показ пингов Co-op</div>
+                    <div className="text-[11px] luma-muted mt-0.5">Куда выводить фразы напарника</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                      const now = Date.now();
+                      const pos = iosSettings.coopNudgePosition || 'dock';
+                      coopStore.setLastNudge({ from: 'Напарник', label: 'Страхую!', at: now });
+                      window.setTimeout(() => {
+                        if (coopStore.getSnapshot().lastNudge?.at === now) {
+                          coopStore.setLastNudge(null);
+                        }
+                      }, pos === 'center' ? 2500 : pos === 'island' ? 3500 : 4500);
+                    }}
+                    className="px-2.5 py-1 rounded-lg luma-surface-tile text-[11px] font-semibold text-emerald-300 active:scale-95 transition-transform"
+                  >
+                    Тест
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl slate-well">
+                  {(
+                    [
+                      { id: 'island', label: 'Остров' },
+                      { id: 'dock', label: 'Над доком' },
+                      { id: 'center', label: 'Центр' },
+                    ] as { id: CoopNudgePosition; label: string }[]
+                  ).map((opt) => {
+                    const active = (iosSettings.coopNudgePosition || 'dock') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setIosSettings((s) => ({ ...s, coopNudgePosition: opt.id }));
+                        }}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+                          active ? 'ic-mono-pill-active luma-title' : 'luma-muted'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="ic-grouped-row space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div>

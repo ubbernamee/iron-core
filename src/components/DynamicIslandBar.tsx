@@ -40,6 +40,8 @@ interface DynamicIslandBarProps {
   undoLabel?: string;
   onUndo?: () => void;
   ghostBadge?: string | null;
+  coopNudge?: { from: string; label: string; at: number } | null;
+  onDismissCoopNudge?: () => void;
 }
 
 export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
@@ -61,6 +63,8 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
   undoLabel,
   onUndo,
   ghostBadge,
+  coopNudge = null,
+  onDismissCoopNudge,
 }) => {
   const { timerSec, timerTotal, timerRunning } = useRestTimer();
   const prevRunningRef = useRef<boolean>(timerRunning);
@@ -128,7 +132,29 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
           </div>
         )}
 
-        {!expanded && (toastMessage || undoLabel) ? (
+        {!expanded && coopNudge ? (
+          <div
+            key={`coop-nudge-${coopNudge.at}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDismissCoopNudge?.();
+            }}
+            className="ic-island-toast-in flex items-center justify-between gap-2.5 min-w-0 px-0.5"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span className="text-[11px] font-semibold text-emerald-300 shrink-0">
+                {coopNudge.from}:
+              </span>
+              <span className="text-xs font-bold text-white truncate max-w-[46vw]">
+                {coopNudge.label}
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 font-mono text-[9px] font-bold text-emerald-200 shrink-0">
+              CO-OP
+            </span>
+          </div>
+        ) : !expanded && (toastMessage || undoLabel) ? (
           <div key={toastMessage || undoLabel} className="ic-island-toast-in flex items-center justify-between gap-2.5 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-4 h-4 rounded-full luma-primary-btn flex items-center justify-center shrink-0">

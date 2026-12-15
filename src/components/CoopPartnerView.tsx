@@ -31,7 +31,7 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
   onPassTurn,
   onCelebratePr,
 }) => {
-  const { peers, activePeerIdx, viewMode, isConnected, oneBarMode, turnOwner, lastNudge } = useCoopStore();
+  const { peers, activePeerIdx, viewMode, isConnected, oneBarMode, turnOwner } = useCoopStore();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const partner = peers[activePeerIdx] || peers[0] || null;
@@ -153,22 +153,6 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
             </button>
           </div>
         </div>
-
-        {/* Live Incoming Nudge Banner */}
-        {lastNudge && (
-          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/45 animate-cascade">
-            <span className="text-xs font-bold text-emerald-100 truncate">
-              {lastNudge.from}: {lastNudge.label}
-            </span>
-            <button
-              type="button"
-              onClick={() => coopStore.setLastNudge(null)}
-              className="text-[10px] font-mono text-emerald-300/80 hover:text-emerald-100 shrink-0"
-            >
-              OK
-            </button>
-          </div>
-        )}
 
         {/* Live PR Congratulation Banner */}
         {partner?.prBanner && (
@@ -596,6 +580,68 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
           </div>
         </div>
       )}
+    </div>
+  );
+});
+
+export interface CoopNudgeOverlayProps {
+  position: 'island' | 'dock' | 'center';
+  hapticsEnabled: boolean;
+}
+
+export const CoopNudgeOverlay: React.FC<CoopNudgeOverlayProps> = React.memo(({
+  position,
+  hapticsEnabled,
+}) => {
+  const { lastNudge } = useCoopStore();
+  if (!lastNudge || position === 'island') return null;
+
+  if (position === 'center') {
+    return (
+      <div className="fixed inset-0 z-[75] pointer-events-none flex items-center justify-center px-6">
+        <div
+          key={`center-nudge-${lastNudge.at}`}
+          className="animate-cascade max-w-sm w-full rounded-3xl bg-[#0e1218]/92 border border-emerald-400/40 px-6 py-5 text-center shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+        >
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 font-mono text-[10px] font-bold text-emerald-300 mb-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            {lastNudge.from}
+          </div>
+          <div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight break-words">
+            {lastNudge.label}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Default: 'dock' — floating capsule right above FloatingTabDock
+  return (
+    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[72] w-[calc(100%-2rem)] max-w-sm pointer-events-auto">
+      <button
+        type="button"
+        key={`dock-nudge-${lastNudge.at}`}
+        onClick={() => {
+          NativeiOSBridge.haptic('light', hapticsEnabled);
+          coopStore.setLastNudge(null);
+        }}
+        className="w-full animate-cascade rounded-2xl bg-[#10151d]/95 border border-emerald-400/45 px-4 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.55)] backdrop-blur-xl flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] font-semibold text-emerald-300 truncate">
+              {lastNudge.from}
+            </div>
+            <div className="text-sm font-bold text-white truncate">
+              {lastNudge.label}
+            </div>
+          </div>
+        </div>
+        <span className="px-2 py-0.5 rounded-lg bg-white/[0.08] font-mono text-[10px] font-semibold text-slate-300 shrink-0">
+          OK
+        </span>
+      </button>
     </div>
   );
 });

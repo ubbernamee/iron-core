@@ -158,6 +158,8 @@ export interface PlateSpec {
   label: string;
 }
 
+export type CoopNudgePosition = 'island' | 'dock' | 'center';
+
 export interface IOSSettings {
   hapticsEnabled: boolean;
   wakeLockEnabled: boolean;
@@ -166,6 +168,7 @@ export interface IOSSettings {
   soundEffectsEnabled: boolean;
   shakeTimerEnabled?: boolean;
   winterMode?: boolean;
+  coopNudgePosition?: CoopNudgePosition;
 }
 
 export interface ProgramPosition {
