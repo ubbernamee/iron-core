@@ -266,3 +266,132 @@ export async function shareOrDownloadStory9x16(params: StoryCard9x16Params): Pro
   URL.revokeObjectURL(url);
   return true;
 }
+
+export interface CoopStoryCard9x16Params {
+  myName: string;
+  partnerName: string;
+  programTitle: string;
+  dayTitle: string;
+  myTonnageKg: number;
+  partnerTonnageKg: number;
+  mySets: number;
+  partnerSets: number;
+  myDots: number;
+  partnerDots: number;
+  pairSessionsCount?: number;
+  pairTotalTonnageKg?: number;
+  accentPreset: AccentPreset;
+}
+
+export async function generateCoopStoryCard9x16Blob(params: CoopStoryCard9x16Params): Promise<Blob | null> {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1920;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const accentHex = ACCENT_PRESETS.find((p) => p.id === params.accentPreset)?.hex || '#10b981';
+
+  // Matte graphite studio gradient background
+  const bg = ctx.createLinearGradient(0, 0, 0, 1920);
+  bg.addColorStop(0, '#0c0f15');
+  bg.addColorStop(0.5, '#111622');
+  bg.addColorStop(1, '#090b10');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  // Subtle accent glow
+  const glow = ctx.createRadialGradient(540, 420, 40, 540, 420, 560);
+  glow.addColorStop(0, `${accentHex}2a`);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 1080, 1920);
+
+  // Brand Header
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 32px Inter, system-ui, sans-serif';
+  ctx.fillText('IRON CORE · CO-OP SESSION', 88, 130);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 68px Inter, system-ui, sans-serif';
+  ctx.fillText(`${params.myName} × ${params.partnerName}`, 88, 230);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '500 36px Inter, system-ui, sans-serif';
+  ctx.fillText(`${params.programTitle} · ${params.dayTitle}`.slice(0, 44), 88, 295);
+
+  // Combined Tonnage Hero Card
+  const combined = Math.round(params.myTonnageKg + params.partnerTonnageKg);
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(88, 380, 904, 340, 40);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 32px Inter, system-ui, sans-serif';
+  ctx.fillText('ОБЩИЙ ТОННАЖ ПАРЫ', 140, 465);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 128px monospace';
+  ctx.fillText(`${combined.toLocaleString('ru-RU')} кг`, 140, 610);
+
+  ctx.fillStyle = accentHex;
+  ctx.font = '700 34px monospace';
+  ctx.fillText(`Подходы: ${params.mySets} + ${params.partnerSets} = ${params.mySets + params.partnerSets}`, 140, 675);
+
+  // Side-by-side comparison cards
+  const drawAthleteCard = (x: number, name: string, tonnage: number, sets: number, dots: number) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath();
+    ctx.roundRect(x, 780, 434, 420, 36);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 44px Inter, system-ui, sans-serif';
+    ctx.fillText(name.slice(0, 14), x + 42, 865);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 28px Inter, system-ui, sans-serif';
+    ctx.fillText('Тоннаж', x + 42, 945);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 50px monospace';
+    ctx.fillText(`${Math.round(tonnage).toLocaleString('ru-RU')} кг`, x + 42, 1005);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 28px Inter, system-ui, sans-serif';
+    ctx.fillText(`Подходы: ${sets}`, x + 42, 1085);
+    ctx.fillText(`DOTS: ${dots > 0 ? dots.toFixed(1) : '—'}`, x + 42, 1140);
+  };
+
+  drawAthleteCard(88, params.myName, params.myTonnageKg, params.mySets, params.myDots);
+  drawAthleteCard(558, params.partnerName, params.partnerTonnageKg, params.partnerSets, params.partnerDots);
+
+  // Pair Streak Footer Card
+  if (params.pairSessionsCount && params.pairSessionsCount > 0) {
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.10)';
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.30)';
+    ctx.beginPath();
+    ctx.roundRect(88, 1270, 904, 180, 34);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#6ee7b7';
+    ctx.font = '700 34px Inter, system-ui, sans-serif';
+    ctx.fillText(`Вместе в зале: ${params.pairSessionsCount} трен.`, 140, 1345);
+    ctx.fillStyle = '#d1fae5';
+    ctx.font = '600 32px monospace';
+    const totalTons = ((params.pairTotalTonnageKg || combined) / 1000).toFixed(1);
+    ctx.fillText(`Накопленный тоннаж пары: ${totalTons} т`, 140, 1405);
+  }
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '600 30px monospace';
+  ctx.fillText(new Date().toLocaleDateString('ru-RU'), 88, 1820);
+
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png', 0.95));
+}

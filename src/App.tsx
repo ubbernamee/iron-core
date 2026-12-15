@@ -456,11 +456,12 @@ export default function App() {
   const liveRoomRef = useRef<{
     updateMyState: (s: LiveGymPeerState) => void;
     sendReaction: (emoji: string, label: string) => void;
+    passTurn?: (toName: string) => void;
     requestSnapshots?: () => void;
     leave: () => void;
   } | null>(null);
   const coopState = useCoopStore();
-  const [coopTurnOwner, setCoopTurnOwner] = useState<string | null>(null);
+  const [coopPrBanner, setCoopPrBanner] = useState<string | null>(null);
   const [aiFoodLoading, setAiFoodLoading] = useState(false);
   const [activePlateTarget, setActivePlateTarget] = useState<{
     weight: number;
@@ -1685,6 +1686,25 @@ export default function App() {
       showUndoBanner(matchedSet?.weightKg ? `Подход · ${matchedSet.weightKg} кг` : 'Подход засчитан');
       if (isBase) startTimer(effectivePct >= 88 ? 300 : 180);
       else startTimer(60);
+      // Auto-pass turn in One-Bar Co-op mode on set completion
+      if (isInLiveRoom && coopState.oneBarMode && livePeers.length > 0) {
+        const partner = livePeers[coopState.activePeerIdx] || livePeers[0];
+        if (partner) {
+          const now = Date.now();
+          coopStore.setTurnOwner(partner.name, now);
+          liveRoomRef.current?.passTurn?.(partner.name);
+        }
+      }
+      if (willCompleteAll && isInLiveRoom && livePeers.length > 0) {
+        const partner = livePeers[coopState.activePeerIdx] || livePeers[0];
+        if (partner) {
+          coopStore.recordCoopSession(
+            coopRoomCode || 'GYM77A',
+            partner.name,
+            dayTonnage + (partner.tonnageKg || 0)
+          );
+        }
+      }
     }
   };
 
@@ -2506,12 +2526,19 @@ export default function App() {
     return Array.from(map.values()).slice(0, 16);
   };
 
-  const buildMyCoopState = (overrideTurnOwner?: string | null): LiveGymPeerState => {
+  const buildMyCoopState = (overrideTurnOwner?: string | null, overrideTurnAt?: number): LiveGymPeerState => {
     const allDone = flatDaySets.length > 0 && completedSetsCount >= flatDaySets.length;
     const timerSnap = restTimerStore.getSnapshot();
     const isResting = Boolean(timerSnap.timerEndTime && timerSnap.timerEndTime > Date.now());
     const restEndsAt = isResting ? timerSnap.timerEndTime : null;
     const status: 'working' | 'resting' | 'done' = allDone ? 'done' : isResting ? 'resting' : 'working';
+    const snap = coopStore.getSnapshot();
+    const curTurnOwner = overrideTurnOwner !== undefined ? overrideTurnOwner : snap.turnOwner;
+    const curTurnAt = overrideTurnAt !== undefined ? overrideTurnAt : snap.turnUpdatedAt;
+    const intensityPct =
+      nextPendingSet && nextPendingSet.effectivePct > 0
+        ? Math.round(nextPendingSet.effectivePct)
+        : undefined;
     return {
       name: userProfile.name.trim() || 'Атлет',
       exercise: nextPendingSet?.exerciseName || (allDone ? 'Тренировка завершена' : 'Отдых'),
@@ -2522,14 +2549,26 @@ export default function App() {
       tonnageKg: dayTonnage,
       status,
       restEndsAt,
-      roomMode: coopState.roomMode,
-      oneBarMode: coopState.oneBarMode,
-      turnOwner: overrideTurnOwner !== undefined ? overrideTurnOwner : coopTurnOwner,
+      roomMode: snap.roomMode,
+      oneBarMode: snap.oneBarMode,
+      turnOwner: curTurnOwner,
+      turnUpdatedAt: curTurnAt,
+      dotsScore,
+      intensityPct,
+      todayMuscleLoad: todayMuscleLoad as Record<string, number>,
       dayTitle: dayObj?.title,
       programName: activeProgram?.title,
+      prBanner: coopPrBanner,
       workoutBlocks: buildMyCoopBlocks(),
       updatedAt: Date.now(),
     };
+  };
+
+  const handlePassCoopTurn = (toName: string) => {
+    const now = Date.now();
+    coopStore.setTurnOwner(toName, now);
+    liveRoomRef.current?.passTurn?.(toName);
+    showToast(`Штанга передана: ${toName}`, 2400);
   };
 
   const handleToggleLiveRoom = () => {
@@ -2538,7 +2577,7 @@ export default function App() {
       liveRoomRef.current = null;
       setIsInLiveRoom(false);
       setLivePeers([]);
-      setCoopTurnOwner(null);
+      setCoopPrBanner(null);
       coopStore.reset();
       setCloudStatus('Отключено от Live-комнаты.');
       return;
@@ -2555,6 +2594,11 @@ export default function App() {
         NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
         const prefix = reaction.emoji ? `${reaction.emoji} ` : '';
         showToast(`${prefix}${reaction.from}: ${reaction.label || 'Мощно!'}`, 4000);
+      },
+      (turn) => {
+        coopStore.setTurnOwner(turn.to, turn.at);
+        NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
+        showToast(`Штанга свободна — очередь: ${turn.to}`, 3500);
       }
     );
     if (!room) {
@@ -2591,7 +2635,8 @@ export default function App() {
     dayTonnage,
     coopState.roomMode,
     coopState.oneBarMode,
-    coopTurnOwner,
+    coopState.turnOwner,
+    coopPrBanner,
   ]);
 
   const prevAllSetsDoneRef = useRef<boolean>(false);
@@ -3462,8 +3507,14 @@ export default function App() {
         {isInLiveRoom && (
           <CoopLiveHudBar
             myName={userProfile.name.trim() || 'Атлет'}
+            myWeightKg={nextPendingSet?.weightKg ?? null}
             hapticsEnabled={iosSettings.hapticsEnabled}
             onOpenLobby={() => setIsCloudSheetOpen(true)}
+            onPassTurn={handlePassCoopTurn}
+            onCelebratePr={(partnerName) => {
+              liveRoomRef.current?.sendReaction('🏆', 'С новым рекордом!');
+              showToast(`Поздравление отправлено: ${partnerName}`, 2200);
+            }}
           />
         )}
 
@@ -3582,17 +3633,14 @@ export default function App() {
             <CoopPartnerWorkoutScreen
               partner={coopState.peers[coopState.activePeerIdx] || coopState.peers[0]}
               myName={userProfile.name.trim() || 'Атлет'}
+              myWeightKg={nextPendingSet?.weightKg ?? null}
+              myDots={dotsScore}
               hapticsEnabled={iosSettings.hapticsEnabled}
               onSendNudge={(label) => {
                 liveRoomRef.current?.sendReaction('', label);
                 showToast(`Отправлено напарнику: ${label}`, 2200);
               }}
-              onPassTurn={(partnerName) => {
-                setCoopTurnOwner(partnerName);
-                liveRoomRef.current?.updateMyState(buildMyCoopState(partnerName));
-                liveRoomRef.current?.sendReaction('', `Снаряд свободен — очередь ${partnerName}`);
-                showToast(`Очередь передана: ${partnerName}`, 2400);
-              }}
+              onPassTurn={handlePassCoopTurn}
               onBackToMine={coopState.viewMode === 'partner' ? () => coopStore.setViewMode('me') : undefined}
             />
           )}
