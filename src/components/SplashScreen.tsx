@@ -77,9 +77,20 @@ function readLiveAppPalette(): SplashPalette {
   const getVar = (name: string, fallback: string) => cs?.getPropertyValue(name).trim() || fallback;
 
   const isLight = theme === 'luma-light';
-  const surface = getVar('--ic-surface', isLight ? '#f2f2f0' : theme === 'ios-dark' ? '#000000' : '#0f1115');
-  const cardBg = getVar('--ic-card-bg', isLight ? '#ffffff' : theme === 'ios-dark' ? '#0c0d10' : '#181b21');
-  const wellBg = getVar('--ic-well-bg', isLight ? '#e8e8e4' : theme === 'ios-dark' ? '#050608' : '#111318');
+  const toOpaque = (val: string, fallback: string) =>
+    !val || val.startsWith('rgba') || val.startsWith('hsla') || val === 'transparent' ? fallback : val;
+  const surface = toOpaque(
+    getVar('--ic-surface', ''),
+    isLight ? '#f2f2f0' : theme === 'ios-dark' ? '#000000' : '#090b0b'
+  );
+  const cardBg = toOpaque(
+    getVar('--ic-card-solid', '') || getVar('--ic-card-bg', ''),
+    isLight ? '#ffffff' : theme === 'ios-dark' ? '#0c0d10' : '#101413'
+  );
+  const wellBg = toOpaque(
+    getVar('--ic-well-bg', ''),
+    isLight ? '#e8e8e4' : theme === 'ios-dark' ? '#050608' : '#060808'
+  );
   const ink = getVar('--ic-ink', isLight ? '#111214' : '#ffffff');
   const muted = getVar('--ic-ink-muted', isLight ? '#767c86' : '#8b93a1');
   const hairline = getVar('--ic-card-border', isLight ? 'rgba(17,18,20,0.1)' : 'rgba(255,255,255,0.09)');
@@ -324,6 +335,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(
         const releaseT = releaseStartMs !== null ? easeInOutQuart(releaseRawT) : 0;
 
         ctx.clearRect(0, 0, W, H);
+        if (releaseStartMs === null) {
+          ctx.fillStyle = pal.surface;
+          ctx.fillRect(0, 0, W, H);
+        }
 
         // Crisp micro-impact jolt (lightweight translate only, no expensive full-canvas scale)
         let shakeY = 0;
