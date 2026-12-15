@@ -410,11 +410,17 @@ export function createSkinnedAthleteRig(
 
   const muscleIntensity = new Float32Array(14);
   let lastHeatSig = '';
+  let lastHeatMs = -1;
+  let lastShowHeat: boolean | null = null;
 
   const updateMuscleHeatmap = (
     loads: Partial<Record<MuscleGroupId, number>>,
     showHeatmap: boolean
   ) => {
+    const nowMs = performance.now();
+    if (lastShowHeat === showHeatmap && lastHeatMs >= 0 && nowMs - lastHeatMs < 60) {
+      return;
+    }
     let sig = showHeatmap ? '1' : '0';
     for (let m = 0; m < 14; m++) {
       const val = showHeatmap ? Math.max(0, Math.min(1, loads[ALL_MUSCLE_IDS[m]] || 0)) : 0;
@@ -424,6 +430,8 @@ export function createSkinnedAthleteRig(
     }
     if (sig === lastHeatSig) return;
     lastHeatSig = sig;
+    lastHeatMs = nowMs;
+    lastShowHeat = showHeatmap;
 
     const cArr = colorAttr.array as Float32Array;
     const mData = sc.muscles;

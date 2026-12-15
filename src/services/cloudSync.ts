@@ -558,6 +558,18 @@ export async function pullBackupFromCloud(
   }
 }
 
+export interface CoopSetSnapshot {
+  weightKg: number | null;
+  reps: number;
+  done: boolean;
+  rpe?: number | null;
+}
+
+export interface CoopExerciseSnapshot {
+  name: string;
+  sets: CoopSetSnapshot[];
+}
+
 export interface LiveGymPeerState {
   name: string;
   exercise: string;
@@ -566,6 +578,15 @@ export interface LiveGymPeerState {
   completedSets: number;
   totalSets: number;
   tonnageKg?: number;
+  status?: 'working' | 'resting' | 'done';
+  restEndsAt?: number | null;
+  roomMode?: 'sync' | 'free';
+  oneBarMode?: boolean;
+  turnOwner?: string | null;
+  dayTitle?: string;
+  programName?: string;
+  prBanner?: string | null;
+  workoutBlocks?: CoopExerciseSnapshot[];
   updatedAt: number;
 }
 
@@ -576,13 +597,48 @@ export interface LiveGymReaction {
   at: number;
 }
 
-const ALLOWED_REACTION_EMOJIS = new Set(['🔥', '⚡', '🦾', '💪', '🏆']);
+const ALLOWED_REACTION_EMOJIS = new Set(['🔥', '⚡', '🦾', '💪', '🏆', '']);
+
+function sanitizeWorkoutBlocks(raw: unknown): CoopExerciseSnapshot[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: CoopExerciseSnapshot[] = [];
+  for (let i = 0; i < Math.min(raw.length, 16); i++) {
+    const item = raw[i] as Record<string, unknown> | null;
+    if (!item || typeof item !== 'object') continue;
+    const name = sanitizePlainText(item.name, 48);
+    if (!name) continue;
+    const rawSets = Array.isArray(item.sets) ? item.sets : [];
+    const sets: CoopSetSnapshot[] = [];
+    for (let s = 0; s < Math.min(rawSets.length, 12); s++) {
+      const st = rawSets[s] as Record<string, unknown> | null;
+      if (!st || typeof st !== 'object') continue;
+      sets.push({
+        weightKg:
+          st.weightKg === null || st.weightKg === undefined
+            ? null
+            : clampFiniteNumber(st.weightKg, 0, 600, 0, true),
+        reps: clampFiniteNumber(st.reps, 0, 200, 0, false),
+        done: Boolean(st.done),
+        rpe:
+          st.rpe === null || st.rpe === undefined
+            ? null
+            : clampFiniteNumber(st.rpe, 1, 10, 8, true),
+      });
+    }
+    out.push({ name, sets });
+  }
+  return out;
+}
 
 function sanitizePeerState(raw: unknown): LiveGymPeerState | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   const name = sanitizePlainText(obj.name, 28);
   if (!name) return null;
+  const rawStatus = obj.status;
+  const status: 'working' | 'resting' | 'done' =
+    rawStatus === 'resting' || rawStatus === 'done' ? rawStatus : 'working';
+  const roomMode: 'sync' | 'free' = obj.roomMode === 'free' ? 'free' : 'sync';
   return {
     name,
     exercise: sanitizePlainText(obj.exercise, 48) || 'Тренировка',
@@ -595,6 +651,21 @@ function sanitizePeerState(raw: unknown): LiveGymPeerState | null {
     totalSets: clampFiniteNumber(obj.totalSets, 0, 200, 0, false),
     tonnageKg:
       obj.tonnageKg !== undefined ? clampFiniteNumber(obj.tonnageKg, 0, 250000, 0, false) : undefined,
+    status,
+    restEndsAt:
+      obj.restEndsAt === null || obj.restEndsAt === undefined
+        ? null
+        : clampFiniteNumber(obj.restEndsAt, 0, Number.MAX_SAFE_INTEGER, 0, false),
+    roomMode,
+    oneBarMode: Boolean(obj.oneBarMode),
+    turnOwner:
+      typeof obj.turnOwner === 'string' ? sanitizePlainText(obj.turnOwner, 28) || null : null,
+    dayTitle: typeof obj.dayTitle === 'string' ? sanitizePlainText(obj.dayTitle, 48) : undefined,
+    programName:
+      typeof obj.programName === 'string' ? sanitizePlainText(obj.programName, 48) : undefined,
+    prBanner:
+      typeof obj.prBanner === 'string' ? sanitizePlainText(obj.prBanner, 64) || null : null,
+    workoutBlocks: sanitizeWorkoutBlocks(obj.workoutBlocks),
     updatedAt: clampFiniteNumber(obj.updatedAt, 0, Number.MAX_SAFE_INTEGER, Date.now(), false),
   };
 }
@@ -607,6 +678,7 @@ export function joinLiveGymRoom(
 ): {
   updateMyState: (next: LiveGymPeerState) => void;
   sendReaction: (emoji: string, label: string) => void;
+  requestSnapshots: () => void;
   leave: () => void;
 } | null {
   if (!isCloudConfigured()) return null;
@@ -717,13 +789,44 @@ export function joinLiveGymRoom(
         });
       }
     })
+    .on('broadcast', { event: 'request-snapshot' }, ({ payload }) => {
+      const senderKey = typeof payload?.key === 'string' ? payload.key : '';
+      if (!senderKey || senderKey === myKey) return;
+      if (isSubscribed && activeChannel) {
+        void activeChannel.send({
+          type: 'broadcast',
+          event: 'peer-update',
+          payload: { key: myKey, state: latestState },
+        });
+      }
+    })
     .subscribe(async (status) => {
       if (status === 'SUBSCRIBED' && !leftEarly) {
         isSubscribed = true;
         await channel.track(latestState);
+        void channel.send({
+          type: 'broadcast',
+          event: 'request-snapshot',
+          payload: { key: myKey },
+        });
       }
     });
   });
+
+  // iOS Safari lock-screen recovery: re-track & request fresh snapshots on wake
+  const onVisibilityWake = () => {
+    if (document.visibilityState === 'visible' && !leftEarly && isSubscribed && activeChannel) {
+      void activeChannel.track(latestState);
+      void activeChannel.send({
+        type: 'broadcast',
+        event: 'request-snapshot',
+        payload: { key: myKey },
+      });
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityWake);
+  }
 
   return {
     updateMyState: (next: LiveGymPeerState) => {
@@ -751,9 +854,21 @@ export function joinLiveGymRoom(
         });
       }
     },
+    requestSnapshots: () => {
+      if (isSubscribed && activeChannel) {
+        void activeChannel.send({
+          type: 'broadcast',
+          event: 'request-snapshot',
+          payload: { key: myKey },
+        });
+      }
+    },
     leave: () => {
       leftEarly = true;
       isSubscribed = false;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityWake);
+      }
       if (activeClient && activeChannel) {
         void activeClient.removeChannel(activeChannel);
       }

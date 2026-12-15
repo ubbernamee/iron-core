@@ -4,6 +4,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: './',
+  esbuild: {
+    drop: ['debugger'],
+  },
   build: {
     target: 'es2020',
     cssCodeSplit: true,

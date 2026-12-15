@@ -6,6 +6,8 @@ const RecipesTab = lazy(() => import('./features/recipes/RecipesTab').then((m) =
 const KitchenTab = lazy(() => import('./features/kitchen/KitchenTab').then((m) => ({ default: m.KitchenTab })));
 const AnalyticsTab = lazy(() => import('./features/analytics/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab })));
 import { WorkoutTab } from './features/workout/WorkoutTab';
+import { CoopLiveHudBar, CoopPartnerWorkoutScreen } from './components/CoopPartnerView';
+import { coopStore, useCoopStore } from './stores/coopStore';
 const ProgramsSheet = lazy(() => import('./features/sheets/ProgramsSheet').then((m) => ({ default: m.ProgramsSheet })));
 const SettingsSheet = lazy(() => import('./features/sheets/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
 const CloudCoopSheet = lazy(() => import('./features/sheets/CloudCoopSheet').then((m) => ({ default: m.CloudCoopSheet })));
@@ -100,6 +102,7 @@ import { analyzeFoodPhotoAI, analyzeProgramPhotoAI } from './services/aiVision';
 import {
   isCloudConfigured,
   joinLiveGymRoom,
+  CoopExerciseSnapshot,
   LiveGymPeerState,
   LiveGymReaction,
   pullBackupFromCloud,
@@ -453,8 +456,11 @@ export default function App() {
   const liveRoomRef = useRef<{
     updateMyState: (s: LiveGymPeerState) => void;
     sendReaction: (emoji: string, label: string) => void;
+    requestSnapshots?: () => void;
     leave: () => void;
   } | null>(null);
+  const coopState = useCoopStore();
+  const [coopTurnOwner, setCoopTurnOwner] = useState<string | null>(null);
   const [aiFoodLoading, setAiFoodLoading] = useState(false);
   const [activePlateTarget, setActivePlateTarget] = useState<{
     weight: number;
@@ -745,6 +751,16 @@ export default function App() {
       localStorage.setItem('ironcore_coop_room_v1', JSON.stringify(coopRoomCode));
     } catch {}
   }, [coopRoomCode]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteCode = params.get('coop');
+    if (inviteCode && inviteCode.trim().length >= 4) {
+      setCoopRoomCode(inviteCode.trim().toUpperCase().slice(0, 32));
+      setIsCloudSheetOpen(true);
+    }
+  }, []);
 
   useEffect(() => {
     try {
@@ -2472,32 +2488,73 @@ export default function App() {
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
   };
 
+  const buildMyCoopBlocks = (): CoopExerciseSnapshot[] => {
+    const map = new Map<string, CoopExerciseSnapshot>();
+    flatDaySets.forEach((s) => {
+      let entry = map.get(s.exerciseName);
+      if (!entry) {
+        entry = { name: s.exerciseName, sets: [] };
+        map.set(s.exerciseName, entry);
+      }
+      entry.sets.push({
+        weightKg: s.weightKg ?? null,
+        reps: s.reps || 0,
+        done: Boolean(s.done),
+        rpe: null,
+      });
+    });
+    return Array.from(map.values()).slice(0, 16);
+  };
+
+  const buildMyCoopState = (overrideTurnOwner?: string | null): LiveGymPeerState => {
+    const allDone = flatDaySets.length > 0 && completedSetsCount >= flatDaySets.length;
+    const timerSnap = restTimerStore.getSnapshot();
+    const isResting = Boolean(timerSnap.timerEndTime && timerSnap.timerEndTime > Date.now());
+    const restEndsAt = isResting ? timerSnap.timerEndTime : null;
+    const status: 'working' | 'resting' | 'done' = allDone ? 'done' : isResting ? 'resting' : 'working';
+    return {
+      name: userProfile.name.trim() || 'Атлет',
+      exercise: nextPendingSet?.exerciseName || (allDone ? 'Тренировка завершена' : 'Отдых'),
+      weightKg: nextPendingSet?.weightKg ?? null,
+      reps: nextPendingSet?.reps || 0,
+      completedSets: completedSetsCount,
+      totalSets: flatDaySets.length,
+      tonnageKg: dayTonnage,
+      status,
+      restEndsAt,
+      roomMode: coopState.roomMode,
+      oneBarMode: coopState.oneBarMode,
+      turnOwner: overrideTurnOwner !== undefined ? overrideTurnOwner : coopTurnOwner,
+      dayTitle: dayObj?.title,
+      programName: activeProgram?.title,
+      workoutBlocks: buildMyCoopBlocks(),
+      updatedAt: Date.now(),
+    };
+  };
+
   const handleToggleLiveRoom = () => {
     if (isInLiveRoom) {
       liveRoomRef.current?.leave();
       liveRoomRef.current = null;
       setIsInLiveRoom(false);
       setLivePeers([]);
+      setCoopTurnOwner(null);
+      coopStore.reset();
       setCloudStatus('Отключено от Live-комнаты.');
       return;
     }
-    const roomCode = normalizeRoomOrSyncCode(coopRoomCode, 6, 32) || 'gym-01-live';
+    const roomCode = normalizeRoomOrSyncCode(coopRoomCode, 6, 32) || 'GYM77A';
     const room = joinLiveGymRoom(
       roomCode,
-      {
-        name: userProfile.name.trim() || 'Атлет',
-        exercise: nextPendingSet?.exerciseName || 'Отдых',
-        weightKg: nextPendingSet?.weightKg || null,
-        reps: nextPendingSet?.reps || 0,
-        completedSets: completedSetsCount,
-        totalSets: flatDaySets.length,
-        tonnageKg: dayTonnage,
-        updatedAt: Date.now(),
+      buildMyCoopState(),
+      (peers) => {
+        setLivePeers(peers);
+        coopStore.setPeers(peers);
       },
-      (peers) => setLivePeers(peers),
       (reaction: LiveGymReaction) => {
         NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
-        showToast(`${reaction.emoji} ${reaction.from}: ${reaction.label || 'Мощно!'}`, 4000);
+        const prefix = reaction.emoji ? `${reaction.emoji} ` : '';
+        showToast(`${prefix}${reaction.from}: ${reaction.label || 'Мощно!'}`, 4000);
       }
     );
     if (!room) {
@@ -2506,6 +2563,7 @@ export default function App() {
     }
     liveRoomRef.current = room;
     setIsInLiveRoom(true);
+    coopStore.setConnection(true, roomCode);
     setCloudStatus(`В комнате «${roomCode}» в реальном времени ✓`);
   };
 
@@ -2521,16 +2579,7 @@ export default function App() {
 
   useEffect(() => {
     if (!isInLiveRoom || !liveRoomRef.current) return;
-    liveRoomRef.current.updateMyState({
-      name: userProfile.name.trim() || 'Атлет',
-      exercise: nextPendingSet?.exerciseName || 'Тренировка завершена',
-      weightKg: nextPendingSet?.weightKg ?? null,
-      reps: nextPendingSet?.reps || 0,
-      completedSets: completedSetsCount,
-      totalSets: flatDaySets.length,
-      tonnageKg: dayTonnage,
-      updatedAt: Date.now(),
-    });
+    liveRoomRef.current.updateMyState(buildMyCoopState());
   }, [
     isInLiveRoom,
     userProfile.name,
@@ -2540,6 +2589,9 @@ export default function App() {
     completedSetsCount,
     flatDaySets.length,
     dayTonnage,
+    coopState.roomMode,
+    coopState.oneBarMode,
+    coopTurnOwner,
   ]);
 
   const prevAllSetsDoneRef = useRef<boolean>(false);
@@ -3406,43 +3458,13 @@ export default function App() {
           </div>
         </header>
 
-        {/* ================= LIVE CO-OP PEER BANNER ON MAIN SCREEN ================= */}
-        {isInLiveRoom && livePeers.length > 0 && (
-          <div className="max-w-3xl mx-auto mb-3 animate-cascade">
-            <button
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                setIsCloudSheetOpen(true);
-              }}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 flex items-center justify-between gap-2 text-left active:scale-[0.99] transition-transform"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {(() => {
-                  const av = getPeerAvatarStyle(livePeers[0].name);
-                  return (
-                    <span className={`w-7 h-7 rounded-lg ${av.bg} ${av.text} font-mono text-xs font-extrabold flex items-center justify-center shrink-0`}>
-                      {av.initial}
-                    </span>
-                  );
-                })()}
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-emerald-200 truncate">
-                    {livePeers[0].name} · {livePeers[0].exercise}
-                  </div>
-                  <div className="font-mono text-[10px] text-emerald-300/80">
-                    {livePeers[0].weightKg
-                      ? `${livePeers[0].weightKg} кг × ${livePeers[0].reps}`
-                      : 'Без доп. веса'}{' '}
-                    · {livePeers[0].completedSets}/{livePeers[0].totalSets} подх.
-                    {livePeers.length > 1 ? ` · +${livePeers.length - 1} в зале` : ''}
-                  </div>
-                </div>
-              </div>
-              <span className="px-2 py-0.5 rounded-lg bg-emerald-400/15 font-mono text-[10px] font-bold text-emerald-300 shrink-0">
-                LIVE
-              </span>
-            </button>
-          </div>
+        {/* ================= LIVE CO-OP 2.0 PARTNER HUD ================= */}
+        {isInLiveRoom && (
+          <CoopLiveHudBar
+            myName={userProfile.name.trim() || 'Атлет'}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+            onOpenLobby={() => setIsCloudSheetOpen(true)}
+          />
         )}
 
         <div
@@ -3455,8 +3477,10 @@ export default function App() {
               : ''
           }
         >
-        {/* ================= TAB 1: АКТИВНАЯ ПРОГРАММА (ZERO-SCROLL FOCUS) ================= */}
+        {/* ================= TAB 1: АКТИВНАЯ ПРОГРАММА (ZERO-SCROLL FOCUS + CO-OP 2.0) ================= */}
         {activeTab === 'workout' && (
+          <div className={isInLiveRoom && coopState.viewMode === 'split' && coopState.peers.length > 0 ? 'max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-4 items-start' : ''}>
+          {(!isInLiveRoom || coopState.viewMode !== 'partner' || coopState.peers.length === 0) && (
           <ErrorBoundary moduleName="Тренировка" compact>
             <WorkoutTab
               isFreestyleMode={isFreestyleMode}
@@ -3553,6 +3577,26 @@ export default function App() {
               workoutSessions={workoutSessions}
             />
           </ErrorBoundary>
+          )}
+          {isInLiveRoom && (coopState.viewMode === 'partner' || coopState.viewMode === 'split') && coopState.peers.length > 0 && (
+            <CoopPartnerWorkoutScreen
+              partner={coopState.peers[coopState.activePeerIdx] || coopState.peers[0]}
+              myName={userProfile.name.trim() || 'Атлет'}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              onSendNudge={(label) => {
+                liveRoomRef.current?.sendReaction('', label);
+                showToast(`Отправлено напарнику: ${label}`, 2200);
+              }}
+              onPassTurn={(partnerName) => {
+                setCoopTurnOwner(partnerName);
+                liveRoomRef.current?.updateMyState(buildMyCoopState(partnerName));
+                liveRoomRef.current?.sendReaction('', `Снаряд свободен — очередь ${partnerName}`);
+                showToast(`Очередь передана: ${partnerName}`, 2400);
+              }}
+              onBackToMine={coopState.viewMode === 'partner' ? () => coopStore.setViewMode('me') : undefined}
+            />
+          )}
+          </div>
         )}
 
         {/* ================= TAB 2: КУХНЯ И РЕЦЕПТЫ (LAZY FEATURE) ================= */}

@@ -90,7 +90,12 @@ function evaluateFourPhaseRep(cycleTimeSec: number): {
   return { rep: 0, effort: 0.15, stickingPoint: 0, phaseLabel: 'Локаут' };
 }
 
+const plateTextureCache = new Map<string, THREE.CanvasTexture>();
+
 function createPlateLabelTexture(label: string, bgColor: string, lightText: boolean): THREE.CanvasTexture {
+  const cacheKey = `${label}|${bgColor}|${lightText ? 1 : 0}`;
+  const cached = plateTextureCache.get(cacheKey);
+  if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -153,6 +158,7 @@ function createPlateLabelTexture(label: string, bgColor: string, lightText: bool
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
+  plateTextureCache.set(cacheKey, tex);
   return tex;
 }
 
@@ -368,6 +374,25 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   const techniqueModeRef = useRef<'reference' | 'fault'>(techniqueMode);
   const manualCycleRef = useRef<number | null>(null);
   const lastUiSyncRef = useRef<number>(0);
+  const activeStationRef = useRef<ExerciseId>(activeStation);
+  const localWeightRef = useRef<number>(localWeight);
+  const platesRef = useRef<PlateSpec[]>(plates);
+  const syncStationVisibilityRef = useRef<((st: ExerciseId) => void) | null>(null);
+  const rebuildPlatesRef = useRef<((nextPlates: PlateSpec[]) => void) | null>(null);
+
+  useEffect(() => {
+    activeStationRef.current = activeStation;
+    syncStationVisibilityRef.current?.(activeStation);
+  }, [activeStation]);
+
+  useEffect(() => {
+    localWeightRef.current = localWeight;
+  }, [localWeight]);
+
+  useEffect(() => {
+    platesRef.current = plates;
+    rebuildPlatesRef.current?.(plates);
+  }, [plates, assemblyTick]);
 
   useEffect(() => {
     techniqueModeRef.current = techniqueMode;
@@ -798,24 +823,52 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     }
     const animatedPlates: AnimatedPlatePair[] = [];
     let animatedCollar: { rCol: THREE.Group; lCol: THREE.Group; rLever: THREE.Group; lLever: THREE.Group; targetX: number; startX: number; delaySec: number; snapped: boolean } | null = null;
-    const plateLoadStartMs = performance.now();
+    let plateLoadStartMs = performance.now();
+    const platesContainer = new THREE.Group();
+    barbellGroup.add(platesContainer);
+    let plateGeos: THREE.BufferGeometry[] = [];
+    let plateMats: THREE.Material[] = [];
+    let plateTexs: THREE.Texture[] = [];
 
-    let plateOffset = 0.05;
-    plates.forEach((plate: PlateSpec, plateIdx: number) => {
+    const addPlateGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+      plateGeos.push(g);
+      return g;
+    };
+    const addPlateMat = <T extends THREE.Material>(m: T): T => {
+      plateMats.push(m);
+      return m;
+    };
+
+    const rebuildPlates = (nextPlates: PlateSpec[]) => {
+      while (platesContainer.children.length > 0) {
+        platesContainer.remove(platesContainer.children[0]);
+      }
+      plateGeos.forEach((g) => g.dispose());
+      plateMats.forEach((m) => m.dispose());
+      plateTexs.forEach((t) => t.dispose());
+      plateGeos = [];
+      plateMats = [];
+      plateTexs = [];
+      animatedPlates.length = 0;
+      animatedCollar = null;
+      plateLoadStartMs = performance.now();
+
+      let plateOffset = 0.05;
+      nextPlates.forEach((plate: PlateSpec, plateIdx: number) => {
       const r = PLATE_RADIUS_MAP[plate.weight] || 0.3;
       const th = PLATE_THICKNESS_MAP[plate.weight] || 0.045;
       const lightText = plate.weight !== 5 && plate.weight !== 1.25;
       const tex = createPlateLabelTexture(plate.label, plate.color, lightText);
-      createdTextures.push(tex);
+      // Cached in plateTextureCache for instant 0ms weight changes
 
-      const rimMat = addMat(
+      const rimMat = addPlateMat(
         new THREE.MeshStandardMaterial({
           color: new THREE.Color(plate.edge),
           roughness: 0.54,
           metalness: 0.16,
         })
       );
-      const faceMat = addMat(
+      const faceMat = addPlateMat(
         new THREE.MeshPhysicalMaterial({
           map: tex,
           roughness: 0.3,
@@ -826,15 +879,15 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       );
 
       // Slightly recessed core disc so outer lip stands proud like a real Eleiko/IPF plate
-      const innerDiscGeo = addGeo(new THREE.CylinderGeometry(r * 0.94, r * 0.94, th * 0.78, 36));
+      const innerDiscGeo = addPlateGeo(new THREE.CylinderGeometry(r * 0.94, r * 0.94, th * 0.78, 36));
       innerDiscGeo.rotateZ(Math.PI / 2);
 
       // Rounded outer rubber bumper tire
-      const outerLipGeo = addGeo(new THREE.TorusGeometry(r - th * 0.34, th * 0.48, 12, 36));
+      const outerLipGeo = addPlateGeo(new THREE.TorusGeometry(r - th * 0.34, th * 0.48, 12, 36));
       outerLipGeo.rotateY(Math.PI / 2);
 
       // Brushed steel center hub insert
-      const hubGeo = addGeo(new THREE.CylinderGeometry(0.044, 0.044, th * 0.92, 22));
+      const hubGeo = addPlateGeo(new THREE.CylinderGeometry(0.044, 0.044, th * 0.92, 22));
       hubGeo.rotateZ(Math.PI / 2);
 
       const buildPlateMesh = () => {
@@ -870,12 +923,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     });
 
     // Competition Machined Metallic Lock-Jaw Collars with Snap-Shut Lever
-    if (plates.length > 0) {
-      const colBodyGeo = addGeo(new THREE.CylinderGeometry(0.058, 0.058, 0.052, 24));
+    if (nextPlates.length > 0) {
+      const colBodyGeo = addPlateGeo(new THREE.CylinderGeometry(0.058, 0.058, 0.052, 24));
       colBodyGeo.rotateZ(Math.PI / 2);
-      const colRingGeo = addGeo(new THREE.TorusGeometry(0.058, 0.005, 10, 24));
+      const colRingGeo = addPlateGeo(new THREE.TorusGeometry(0.058, 0.005, 10, 24));
       colRingGeo.rotateY(Math.PI / 2);
-      const leverGeo = addGeo(new THREE.BoxGeometry(0.024, 0.068, 0.018));
+      const leverGeo = addPlateGeo(new THREE.BoxGeometry(0.024, 0.068, 0.018));
 
       const buildCollar = () => {
         const cg = new THREE.Group();
@@ -907,10 +960,14 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         lLever: leftCol.leverPivot,
         targetX: colTargetX,
         startX: colStartX,
-        delaySec: plates.length * 0.055 + 0.04,
+        delaySec: nextPlates.length * 0.055 + 0.04,
         snapped: false,
       };
     }
+
+    };
+    rebuildPlates(platesRef.current);
+    rebuildPlatesRef.current = rebuildPlates;
 
     // Clean Studio Podium — GridHelper & neon rings removed in Studio Render 2.0
 
@@ -954,11 +1011,16 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     copRing.position.set(0, 0.078, 0.04);
     world.add(copRing);
 
-    // ================= BUILD STATION EQUIPMENT =================
+    // ================= BUILD ALL 4 STATION EQUIPMENT GROUPS ONCE (0ms INSTANT SWITCH) =================
     const rackUprights: Array<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }> = [];
-    if (activeStation === 'bench') {
-      const benchGroup = new THREE.Group();
-      world.add(benchGroup);
+    const benchGroup = new THREE.Group();
+    const htGroup = new THREE.Group();
+    const rackGroup = new THREE.Group();
+    const platGroup = new THREE.Group();
+    world.add(benchGroup, htGroup, rackGroup, platGroup);
+
+    // 1. Bench Press Equipment
+    {
 
       const baseBar = new THREE.Mesh(addGeo(new THREE.BoxGeometry(1.18, 0.06, 1.45)), frameAccentMat);
       baseBar.position.set(0, 0.03, 0.05);
@@ -1002,9 +1064,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       const rSafe = new THREE.Mesh(safeGeo, chromeMat);
       rSafe.position.set(0.56, 0.66, -0.2);
       benchGroup.add(lSafe, rSafe);
-    } else if (activeStation === 'hip_thrust') {
-      const htGroup = new THREE.Group();
-      world.add(htGroup);
+    }
+    // 2. Hip Thrust Equipment
+    {
 
       // Rubber floor mat under athlete's feet
       const matMesh = new THREE.Mesh(addGeo(new THREE.BoxGeometry(1.5, 0.02, 1.35)), frameAccentMat);
@@ -1043,10 +1105,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         leatherMat
       );
       barPad.rotation.z = Math.PI / 2;
+      barPad.name = 'hipThrustBarPad';
       barbellGroup.add(barPad);
-    } else if (activeStation === 'squat') {
-      const rackGroup = new THREE.Group();
-      world.add(rackGroup);
+    }
+    // 3. Squat Power Rack Equipment
+    {
 
       const postGeo = addGeo(new THREE.BoxGeometry(0.078, 2.25, 0.078));
       const rackTex = getPowerRackUprightTexture();
@@ -1112,9 +1175,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         sp.castShadow = true;
         rackGroup.add(sp);
       });
-    } else {
-      const platGroup = new THREE.Group();
-      world.add(platGroup);
+    }
+    // 4. Deadlift Oak Platform Equipment
+    {
 
       const centerOak = new THREE.Mesh(addGeo(new THREE.BoxGeometry(1.05, 0.07, 1.65)), oakMat);
       centerOak.position.set(0, 0.035, 0);
@@ -1133,6 +1196,18 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
 
       platGroup.add(centerOak, leftRub, rightRub, trimFront, trimBack);
     }
+
+    const syncStationVisibility = (st: ExerciseId) => {
+      benchGroup.visible = st === 'bench';
+      htGroup.visible = st === 'hip_thrust';
+      rackGroup.visible = st === 'squat';
+      platGroup.visible = st !== 'bench' && st !== 'hip_thrust' && st !== 'squat';
+      const padObj = barbellGroup.getObjectByName('hipThrustBarPad');
+      if (padObj) padObj.visible = st === 'hip_thrust';
+      barPathInitialized = false;
+    };
+    syncStationVisibility(activeStationRef.current);
+    syncStationVisibilityRef.current = syncStationVisibility;
 
     // ================= BUILD SCULPTED 3D ATHLETE MANNEQUIN + MUSCLE HEATMAP =================
     const athlete = new THREE.Group();
@@ -1475,7 +1550,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       }
 
       // Realistic Bar Whip Physics (activates from 140+ kg, elastic flex + bottom/liftoff vibration)
-      const whipLoad = localWeight >= 140 ? Math.min(1, (localWeight - 135) / 145) : 0;
+      const whipLoad = localWeightRef.current >= 140 ? Math.min(1, (localWeightRef.current - 135) / 145) : 0;
       const bottomBounce = rep > 0.85 ? (rep - 0.85) / 0.15 : 0;
       const whipOsc = Math.sin(now * 0.032) * (0.015 * stickingPoint + 0.011 * bottomBounce);
       const whipAngle = whipLoad * (0.055 + stickingPoint * 0.05 + bottomBounce * 0.025 + whipOsc);
@@ -1484,17 +1559,17 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       const microShake = (stickingPoint + bottomBounce * 0.4) * Math.max(whipLoad, loadRatio * 0.35) * Math.sin(now * 0.09) * 0.007;
 
       const isFault = techniqueModeRef.current === 'fault';
-      const driftZ = Math.abs(barbellGroup.position.z - (activeStation === 'deadlift' ? 0.12 : activeStation === 'squat' ? -0.05 : -0.11));
+      const driftZ = Math.abs(barbellGroup.position.z - (activeStationRef.current === 'deadlift' ? 0.12 : activeStationRef.current === 'squat' ? -0.05 : -0.11));
       const isDrifting = isFault || driftZ > 0.085;
       barPathMat.color.setHex(isDrifting ? 0xf43f5e : 0x34d399);
-      copRing.visible = showBarPathRef.current && activeStation !== 'bench';
-      copRing.position.set(0, activeStation === 'deadlift' ? 0.076 : 0.008, barbellGroup.position.z);
+      copRing.visible = showBarPathRef.current && activeStationRef.current !== 'bench';
+      copRing.position.set(0, activeStationRef.current === 'deadlift' ? 0.076 : 0.008, barbellGroup.position.z);
       (copRing.material as THREE.MeshBasicMaterial).color.setHex(isDrifting ? 0xf43f5e : 0x34d399);
 
       let activeReadout: { label: string; pct: number }[] = [];
 
       // Phase-Dynamic Muscle Activation + Reference vs. Fault Kinematics
-      if (activeStation === 'bench') {
+      if (activeStationRef.current === 'bench') {
         const pecInt = Math.min(1, (0.24 + rep * 0.76) * (0.55 + effort * 0.45));
         const deltInt = Math.min(1, (0.18 + stickingPoint * 0.62 + (1 - rep) * 0.3) * (0.5 + effort * 0.5));
         const triInt = Math.min(1, (0.14 + (1 - rep) * 0.86) * (0.48 + effort * 0.52));
@@ -1563,7 +1638,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
           faultHaloA.visible = false;
           faultHaloB.visible = false;
         }
-      } else if (activeStation === 'hip_thrust') {
+      } else if (activeStationRef.current === 'hip_thrust') {
         const gluteInt = Math.min(1, (0.28 + (1 - rep) * 0.72) * (0.58 + effort * 0.42));
         const hamInt = Math.min(1, (0.22 + (1 - rep) * 0.56 + stickingPoint * 0.25) * (0.5 + effort * 0.5));
         const quadInt = Math.min(1, (0.16 + rep * 0.44) * effort);
@@ -1598,7 +1673,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         barbellGroup.position.set(0, pelvisY + 0.115 + microShake, pelvisZ + 0.03);
         faultHaloA.visible = false;
         faultHaloB.visible = false;
-      } else if (activeStation === 'squat') {
+      } else if (activeStationRef.current === 'squat') {
         const gluteInt = Math.min(1, (0.2 + rep * 0.8) * (0.55 + effort * 0.45));
         const quadInt = Math.min(1, (0.3 + rep * 0.38 + stickingPoint * 0.35) * (0.55 + effort * 0.45));
         const backInt = Math.min(1, (0.22 + rep * 0.5) * effort);
@@ -1669,7 +1744,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
           { label: 'Ноги', pct: Math.round(quadInt * 100) },
         ];
 
-        const floorBarY = plates.length > 0 ? Math.max(0.24, (PLATE_RADIUS_MAP[plates[0].weight] || 0.44) + 0.07) : 0.24;
+        const floorBarY = platesRef.current.length > 0 ? Math.max(0.24, (PLATE_RADIUS_MAP[platesRef.current[0].weight] || 0.44) + 0.07) : 0.24;
         const lockoutBarY = 0.78;
         const barY = lockoutBarY - rep * (lockoutBarY - floorBarY) + microShake;
         const barZ = isFault ? 0.22 + rep * 0.15 : 0.22;
@@ -1709,9 +1784,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       // Sync Skinned Anatomical Sculpture (same model as 3D Muscle Map) with exact 3D IK & welded barbell position
       if (skinnedRig) {
         const deadliftPlateFloorY =
-          plates.length > 0 ? Math.max(0.38, (PLATE_RADIUS_MAP[plates[0].weight] || 0.44) + 0.072) : 0.38;
+          platesRef.current.length > 0 ? Math.max(0.38, (PLATE_RADIUS_MAP[platesRef.current[0].weight] || 0.44) + 0.072) : 0.38;
         const poseRes = skinnedRig.updatePose({
-          station: activeStation,
+          station: activeStationRef.current,
           rep,
           isFault,
           barY: barbellGroup.position.y,
@@ -1733,17 +1808,17 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         }
 
         const muscleLoads: Partial<Record<MuscleGroupId, number>> = {};
-        if (activeStation === 'bench') {
+        if (activeStationRef.current === 'bench') {
           muscleLoads.chest = Math.min(1, (0.24 + rep * 0.76) * (0.55 + effort * 0.45));
           muscleLoads.front_delts = Math.min(1, (0.18 + stickingPoint * 0.62 + (1 - rep) * 0.3) * (0.5 + effort * 0.5));
           muscleLoads.triceps = Math.min(1, (0.14 + (1 - rep) * 0.86) * (0.48 + effort * 0.52));
-        } else if (activeStation === 'hip_thrust') {
+        } else if (activeStationRef.current === 'hip_thrust') {
           muscleLoads.glutes = Math.min(1, (0.3 + (1 - rep) * 0.7) * (0.6 + effort * 0.4));
           muscleLoads.hamstrings = Math.min(1, (0.24 + (1 - rep) * 0.54) * (0.5 + effort * 0.5));
           muscleLoads.quads = Math.min(1, (0.16 + rep * 0.42) * effort);
           muscleLoads.lower_back = isFault ? 0.72 : Math.min(1, 0.18 * effort);
           muscleLoads.core = Math.min(1, 0.28 * effort);
-        } else if (activeStation === 'squat') {
+        } else if (activeStationRef.current === 'squat') {
           muscleLoads.quads = Math.min(1, (0.3 + rep * 0.38 + stickingPoint * 0.35) * (0.55 + effort * 0.45));
           muscleLoads.glutes = Math.min(1, (0.2 + rep * 0.8) * (0.55 + effort * 0.45));
           muscleLoads.lower_back = Math.min(1, (0.22 + rep * 0.5) * effort);
@@ -1811,7 +1886,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       // Studio Framing: 'macro' zooms in tightly onto the barbell & athlete's lift mechanics, 'quarter' shows full lift
       const isMacro = cameraPresetRef.current === 'macro';
       athlete.visible = !glbModel && !skinnedRig;
-      const isHipThrust = activeStation === 'hip_thrust';
+      const isHipThrust = activeStationRef.current === 'hip_thrust';
       const targetCamZ = isMacro ? (isHipThrust ? 2.15 : 3.25) : isHipThrust ? 3.05 : 4.85;
       const targetCamY = isMacro ? barbellGroup.position.y + 0.38 : isHipThrust ? 0.92 : 1.54;
       const targetLookY = isMacro ? barbellGroup.position.y * 0.65 + 0.2 : isHipThrust ? 0.36 : 0.86;
@@ -1836,7 +1911,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       world.rotation.y = st.rotY;
       world.rotation.x = st.rotX;
 
-      if (rackUprights.length > 0) {
+      if (activeStationRef.current === 'squat' && rackUprights.length > 0) {
         world.updateMatrixWorld(true);
         let nearestIdx = -1;
         let nearestDistSq = Infinity;
@@ -1881,6 +1956,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       cancelAnimationFrame(frameId);
       window.removeEventListener('resize', handleResize);
       envRT.dispose();
+      syncStationVisibilityRef.current = null;
+      rebuildPlatesRef.current = null;
+      plateGeos.forEach((g) => g.dispose());
+      plateMats.forEach((m) => m.dispose());
+      plateTexs.forEach((t) => t.dispose());
       createdTextures.forEach((t) => t.dispose());
       createdGeos.forEach((g) => g.dispose());
       vaporGeo.dispose();
@@ -1893,7 +1973,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         renderer.forceContextLoss();
       } catch {}
     };
-  }, [activeStation, plates, localWeight, assemblyTick, gender]);
+  }, [gender]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     orbitRef.current.isDragging = true;

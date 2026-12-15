@@ -50,3 +50,17 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     )}
   </React.StrictMode>
 );
+
+// Idle-preload 3D athlete sculpture binary so opening 3D Muscle Map or Barbell 3D is instant
+if (typeof window !== 'undefined') {
+  const prewarm3D = () => {
+    import('./utils/athleteSculptureLoader')
+      .then((m) => m.loadAthleteSculpture())
+      .catch(() => {});
+  };
+  if ('requestIdleCallback' in window) {
+    (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback(prewarm3D, { timeout: 2500 });
+  } else {
+    setTimeout(prewarm3D, 1400);
+  }
+}

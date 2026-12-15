@@ -192,7 +192,7 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
     };
     resize();
 
-    const flakeCount = width < 640 ? 44 : Math.min(96, Math.max(54, Math.floor(width / 17)));
+    const flakeCount = width < 640 ? 30 : Math.min(80, Math.max(46, Math.floor(width / 20)));
     const flakes: Flake[] = Array.from({ length: flakeCount }, (_, i) => {
       const kind: Flake['kind'] =
         i % 13 === 0 ? 'sparkle' : i % 7 === 0 ? 'crystal' : i % 4 === 0 ? 'bokeh' : 'dust';
@@ -305,7 +305,7 @@ export const WinterSnowOverlay: React.FC<WinterSnowOverlayProps> = ({
       rafId = window.requestAnimationFrame(render);
       if (isMobile && now < scrollPauseUntil && snowballs.length === 0) return;
       const hasAction = snowballs.length > 0 || bursts.length > 0;
-      const minFrameMs = isMobile && !hasAction ? 28 : 16; // ~35fps idle on mobile, 60fps during action
+      const minFrameMs = isMobile && !hasAction ? 33 : 16; // ~35fps idle on mobile, 60fps during action
       if (lastDrawAt && now - lastDrawAt < minFrameMs) return;
       const dt = lastDrawAt ? Math.min(0.05, (now - lastDrawAt) / 1000) : 0.016;
       lastDrawAt = now;

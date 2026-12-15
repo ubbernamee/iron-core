@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { MuscleGroupId } from '../types';
+import type { LiveGymPeerState } from '../services/cloudSync';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { AnimatedNumber } from './AnimatedNumber';
 import { CheckIcon, ChevronLeftIcon, CloseIcon, ShareIcon } from './Icons';
@@ -18,6 +19,7 @@ interface WorkoutSummaryModalProps {
   todayMuscleLoad: Partial<Record<MuscleGroupId, number>>;
   hapticsEnabled: boolean;
   onShareWorkout: () => void;
+  coopPartner?: LiveGymPeerState | null;
 }
 
 const MUSCLE_LABELS: Record<MuscleGroupId, string> = {
@@ -50,6 +52,7 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
   todayMuscleLoad,
   hapticsEnabled,
   onShareWorkout,
+  coopPartner = null,
 }) => {
   const topMuscles = useMemo(() => {
     return (Object.entries(todayMuscleLoad) as [MuscleGroupId, number][])
@@ -192,6 +195,29 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
         className="max-w-md w-full mx-auto space-y-2.5 ic-summary-item"
         style={{ animationDelay: '290ms' }}
       >
+        {coopPartner && (
+          <div className="rounded-2xl p-3.5 bg-emerald-500/10 border border-emerald-400/25 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-emerald-200">Co-op Итог пары</span>
+              <span className="font-mono text-[10px] text-emerald-300/80">Вы + {coopPartner.name}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="slate-well rounded-xl p-2.5">
+                <div className="text-[10px] luma-muted">Общий тоннаж</div>
+                <div className="font-mono text-sm font-bold luma-title mt-0.5">
+                  {Math.round(dayTonnage + (coopPartner.tonnageKg || 0)).toLocaleString('ru-RU')} кг
+                </div>
+              </div>
+              <div className="slate-well rounded-xl p-2.5">
+                <div className="text-[10px] luma-muted">Подходы пары</div>
+                <div className="font-mono text-sm font-bold luma-title mt-0.5">
+                  {completedSetsCount} + {coopPartner.completedSets}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => {

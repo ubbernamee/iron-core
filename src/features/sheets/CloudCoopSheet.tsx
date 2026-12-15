@@ -13,6 +13,7 @@ import {
   signOutCloudAccount,
 } from '../../services/cloudSync';
 import { FullBackupPayload, IOSSettings, WorkoutSessionRecord } from '../../types';
+import { coopStore, useCoopStore } from '../../stores/coopStore';
 import {
   generateUniqueSyncCode,
   getPeerAvatarStyle,
@@ -79,6 +80,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
   showToast,
 }) => {
   const [subTab, setSubTab] = useState<CoopSubTab>('live');
+  const { roomMode, oneBarMode } = useCoopStore();
   const [weeklyDuelGoal, setWeeklyDuelGoal] = useState<number>(20000);
 
   const weeklyStats = useMemo(() => {
@@ -201,8 +203,8 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   type="text"
                   value={coopRoomCode}
                   onChange={(e) => setCoopRoomCode(e.target.value)}
-                  placeholder="Код комнаты (напр. gym-77)"
-                  className="flex-1 slate-well rounded-xl px-3 py-2 font-mono text-xs luma-title placeholder:opacity-50 focus:outline-none"
+                  placeholder="Код комнаты (напр. GYM77A)"
+                  className="flex-1 slate-well rounded-xl px-3 py-2 font-mono text-xs uppercase luma-title placeholder:opacity-50 focus:outline-none"
                 />
                 <button
                   type="button"
@@ -215,6 +217,88 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   }`}
                 >
                   {isInLiveRoom ? 'Выйти' : 'Войти'}
+                </button>
+              </div>
+
+              {/* 3-Second Lobby Actions: Generate 6-char code + Copy Invite Link */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+                    let code = '';
+                    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+                    setCoopRoomCode(code);
+                    showToast(`Код лобби: ${code}`);
+                  }}
+                  className="py-2 px-3 rounded-xl luma-surface-tile text-[11px] font-semibold luma-title active:scale-95 transition-transform"
+                >
+                  Новый код
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    const cleanCode = (coopRoomCode.trim() || 'GYM77A').toUpperCase();
+                    const url = `${window.location.origin}${window.location.pathname}?coop=${encodeURIComponent(cleanCode)}`;
+                    navigator.clipboard?.writeText(url).catch(() => {});
+                    showToast('Ссылка-приглашение скопирована');
+                  }}
+                  className="py-2 px-3 rounded-xl luma-surface-tile text-[11px] font-semibold luma-title active:scale-95 transition-transform"
+                >
+                  Скопировать ссылку
+                </button>
+              </div>
+
+              {/* Room Mode & One-Bar Mode */}
+              <div className="space-y-2 pt-1 border-t border-white/[0.06]">
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl slate-well">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      coopStore.setRoomMode('sync');
+                    }}
+                    className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+                      roomMode === 'sync' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
+                    }`}
+                  >
+                    Синхронный
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                      coopStore.setRoomMode('free');
+                    }}
+                    className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+                      roomMode === 'free' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
+                    }`}
+                  >
+                    Свободный зал
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    coopStore.setOneBarMode(!oneBarMode);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl slate-well text-left"
+                >
+                  <div>
+                    <div className="text-[11px] font-semibold luma-title">Режим «Одна штанга»</div>
+                    <div className="text-[10px] luma-muted">Передача очереди после каждого подхода</div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold ${
+                      oneBarMode ? 'bg-emerald-400/20 text-emerald-300' : 'luma-surface-tile luma-muted'
+                    }`}
+                  >
+                    {oneBarMode ? 'ВКЛ' : 'ВЫКЛ'}
+                  </span>
                 </button>
               </div>
 
