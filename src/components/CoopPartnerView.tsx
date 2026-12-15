@@ -268,7 +268,24 @@ export interface CoopPartnerWorkoutScreenProps {
   onBackToMine?: () => void;
 }
 
-const TACTICAL_NUDGES = ['Давай!', 'Страхую', 'Жду', 'Мощь'] as const;
+const DEFAULT_TACTICAL_NUDGES = ['Давай!', 'Страхую', 'Жду', 'Мощь'] as const;
+const NUDGES_STORAGE_KEY = 'ironcore_coop_nudges_v1';
+
+function loadCustomNudges(): string[] {
+  if (typeof window === 'undefined') return [...DEFAULT_TACTICAL_NUDGES];
+  try {
+    const raw = localStorage.getItem(NUDGES_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_TACTICAL_NUDGES];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length === 4) {
+      return parsed.map((v, i) => {
+        const s = typeof v === 'string' ? v.trim().slice(0, 24) : '';
+        return s || DEFAULT_TACTICAL_NUDGES[i];
+      });
+    }
+  } catch {}
+  return [...DEFAULT_TACTICAL_NUDGES];
+}
 
 export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> = React.memo(({
   partner,
@@ -282,6 +299,19 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
 }) => {
   const { oneBarMode, turnOwner } = useCoopStore();
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [customNudges, setCustomNudges] = useState<string[]>(() => loadCustomNudges());
+  const [isEditingNudges, setIsEditingNudges] = useState(false);
+  const [draftNudges, setDraftNudges] = useState<string[]>(() => loadCustomNudges());
+
+  const saveCustomNudges = () => {
+    const cleaned = draftNudges.map((v, i) => v.trim().slice(0, 24) || DEFAULT_TACTICAL_NUDGES[i]);
+    setCustomNudges(cleaned);
+    setDraftNudges(cleaned);
+    try {
+      localStorage.setItem(NUDGES_STORAGE_KEY, JSON.stringify(cleaned));
+    } catch {}
+    setIsEditingNudges(false);
+  };
 
   useEffect(() => {
     if (!partner.restEndsAt || partner.restEndsAt <= Date.now()) return;
@@ -411,21 +441,36 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
           </div>
         )}
 
-        {/* Tactical Haptic Nudges + Fixed One-Bar Turn Pass */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          {TACTICAL_NUDGES.map((label) => (
+        {/* Tactical Haptic Nudges (Customizable) + Fixed One-Bar Turn Pass */}
+        <div className="space-y-2 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {customNudges.map((label, idx) => (
+              <button
+                key={`${idx}-${label}`}
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('medium', hapticsEnabled);
+                  onSendNudge(label);
+                }}
+                className="px-3 py-1.5 rounded-xl luma-surface-tile text-[11px] font-semibold luma-title hover:bg-white/[0.08] active:scale-95 transition-all"
+              >
+                {label}
+              </button>
+            ))}
             <button
-              key={label}
               type="button"
               onClick={() => {
-                NativeiOSBridge.haptic('medium', hapticsEnabled);
-                onSendNudge(label);
+                NativeiOSBridge.haptic('light', hapticsEnabled);
+                setDraftNudges([...customNudges]);
+                setIsEditingNudges((prev) => !prev);
               }}
-              className="px-3 py-1.5 rounded-xl luma-surface-tile text-[11px] font-semibold luma-title hover:bg-white/[0.08] active:scale-95 transition-all"
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-all active:scale-95 ${
+                isEditingNudges ? 'ic-mono-pill-active luma-title' : 'slate-well luma-muted hover:opacity-100'
+              }`}
+              title="Изменить фразы"
             >
-              {label}
+              {isEditingNudges ? 'Готово' : 'Изм.'}
             </button>
-          ))}
           {isOneBarActive && (
             <button
               type="button"
@@ -441,6 +486,57 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
             >
               {isMyTurn ? `Передать ${partner.name}` : 'Забрать штангу'}
             </button>
+          )}
+          </div>
+
+          {isEditingNudges && (
+            <div className="slate-well rounded-2xl p-2.5 space-y-2 border border-white/[0.08] animate-cascade">
+              <div className="grid grid-cols-2 gap-1.5">
+                {draftNudges.map((val, idx) => (
+                  <input
+                    key={idx}
+                    type="text"
+                    maxLength={24}
+                    value={val}
+                    onChange={(e) => {
+                      const next = [...draftNudges];
+                      next[idx] = e.target.value;
+                      setDraftNudges(next);
+                    }}
+                    placeholder={DEFAULT_TACTICAL_NUDGES[idx]}
+                    className="w-full rounded-xl bg-black/25 border border-white/[0.08] px-2.5 py-1.5 text-[11px] luma-title placeholder:opacity-40 focus:outline-none focus:border-emerald-400/50"
+                  />
+                ))}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', hapticsEnabled);
+                    const def = [...DEFAULT_TACTICAL_NUDGES];
+                    setDraftNudges(def);
+                    setCustomNudges(def);
+                    try {
+                      localStorage.removeItem(NUDGES_STORAGE_KEY);
+                    } catch {}
+                    setIsEditingNudges(false);
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-semibold luma-muted hover:opacity-100"
+                >
+                  Сбросить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('medium', hapticsEnabled);
+                    saveCustomNudges();
+                  }}
+                  className="px-3 py-1 rounded-lg luma-primary-btn text-[11px] font-semibold active:scale-95 transition-transform"
+                >
+                  Сохранить
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </div>
