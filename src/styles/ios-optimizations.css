@@ -62,7 +62,7 @@ select,
   }
 }
 
-/* Guarantee crisp frosted glass on iOS Safari / WKWebView */
+/* Frosted glass baseline for floating chrome (capped for mobile & WebGL in theme-tokens.css) */
 .luma-floating-nav,
 .island-pill {
   -webkit-backdrop-filter: blur(20px) saturate(160%);
@@ -74,6 +74,12 @@ select,
   .island-pill {
     -webkit-backdrop-filter: blur(10px) saturate(135%);
     backdrop-filter: blur(10px) saturate(135%);
+  }
+
+  html[data-webgl-active="true"] .luma-floating-nav,
+  html[data-webgl-active="true"] .island-pill {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

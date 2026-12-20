@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dampAlpha, mergeBufferGeometries } from './studio3dEnv';
 
 export type AthleteGender = 'male' | 'female';
 
@@ -114,6 +115,49 @@ export function applyAnatomyMorph(
     outPos[i * 3] = x * sx;
     outPos[i * 3 + 1] = y;
     outPos[i * 3 + 2] = z * sz;
+  }
+}
+
+/**
+ * Zero-GC linear morph blend between two precomputed anatomy states (positions + normals)
+ * with fast per-vertex normal renormalization so smooth gender/timeline transitions
+ * never trigger expensive `computeVertexNormals()` on every frame.
+ */
+export function blendMorphedGeometry(
+  fromPos: Float32Array,
+  toPos: Float32Array,
+  fromNorm: Float32Array,
+  toNorm: Float32Array,
+  outPos: Float32Array,
+  outNorm: Float32Array,
+  t: number
+): void {
+  const u = t <= 0 ? 0 : t >= 1 ? 1 : t;
+  const invU = 1 - u;
+
+  const pLen = Math.min(fromPos.length, toPos.length, outPos.length);
+  for (let i = 0; i < pLen; i += 3) {
+    outPos[i] = fromPos[i] * invU + toPos[i] * u;
+    outPos[i + 1] = fromPos[i + 1] * invU + toPos[i + 1] * u;
+    outPos[i + 2] = fromPos[i + 2] * invU + toPos[i + 2] * u;
+  }
+
+  const nLen = Math.min(fromNorm.length, toNorm.length, outNorm.length);
+  for (let i = 0; i < nLen; i += 3) {
+    const nx = fromNorm[i] * invU + toNorm[i] * u;
+    const ny = fromNorm[i + 1] * invU + toNorm[i + 1] * u;
+    const nz = fromNorm[i + 2] * invU + toNorm[i + 2] * u;
+    const sq = nx * nx + ny * ny + nz * nz;
+    if (sq > 1e-10) {
+      const invLen = 1 / Math.sqrt(sq);
+      outNorm[i] = nx * invLen;
+      outNorm[i + 1] = ny * invLen;
+      outNorm[i + 2] = nz * invLen;
+    } else {
+      outNorm[i] = toNorm[i];
+      outNorm[i + 1] = toNorm[i + 1];
+      outNorm[i + 2] = toNorm[i + 2];
+    }
   }
 }
 
@@ -417,16 +461,24 @@ function buildHairLockGeometry(
  */
 export function createFemalePonytail(material: THREE.Material): THREE.Group {
   const group = new THREE.Group();
+  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
 
-  // Soft satin-matte hair material (eliminates plastic helmet glare)
-  const hairMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x2a303d),
-    roughness: 0.64,
-    metalness: 0.08,
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.55,
-    side: THREE.DoubleSide,
-  });
+  // Soft satin-matte hair material (standard PBR on mobile avoids clearcoat dual-IBL cost)
+  const hairMat: THREE.Material = isMobileViewport
+    ? new THREE.MeshStandardMaterial({
+        color: new THREE.Color(0x2a303d),
+        roughness: 0.64,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(0x2a303d),
+        roughness: 0.64,
+        metalness: 0.08,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.55,
+        side: THREE.DoubleSide,
+      });
 
   const tieMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0x161922),
@@ -498,10 +550,6 @@ export function createFemalePonytail(material: THREE.Material): THREE.Group {
   capGeo.setIndex(keptIdx);
   capGeo.computeVertexNormals();
 
-  const capMesh = new THREE.Mesh(capGeo, hairMat);
-  capMesh.castShadow = true;
-  group.add(capMesh);
-
   // 2. Soft scrunchie / hair tie at the back crown
   const tie = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0085, 10, 20), tieMat);
   tie.position.set(0, 0.906, -0.110);
@@ -523,9 +571,6 @@ export function createFemalePonytail(material: THREE.Material): THREE.Group {
     20,
     14
   );
-  const mainTail = new THREE.Mesh(mainTailGeo, hairMat);
-  mainTail.castShadow = true;
-  group.add(mainTail);
 
   const leftLockGeo = buildHairLockGeometry(
     [
@@ -540,9 +585,6 @@ export function createFemalePonytail(material: THREE.Material): THREE.Group {
     16,
     10
   );
-  const leftLock = new THREE.Mesh(leftLockGeo, hairMat);
-  leftLock.castShadow = true;
-  group.add(leftLock);
 
   const rightLockGeo = buildHairLockGeometry(
     [
@@ -557,9 +599,15 @@ export function createFemalePonytail(material: THREE.Material): THREE.Group {
     16,
     10
   );
-  const rightLock = new THREE.Mesh(rightLockGeo, hairMat);
-  rightLock.castShadow = true;
-  group.add(rightLock);
+
+  // Merge all 4 hair meshes sharing `hairMat` into a single BufferGeometry (-3 draw calls)
+  const mergedHairGeo = mergeBufferGeometries(
+    [capGeo, mainTailGeo, leftLockGeo, rightLockGeo],
+    true
+  );
+  const hairMesh = new THREE.Mesh(mergedHairGeo, hairMat);
+  hairMesh.castShadow = true;
+  group.add(hairMesh);
 
   // Keep reference to passed material unused warning away
   void material;
@@ -759,24 +807,38 @@ function lerpEuler(bone: THREE.Bone, tx: number, ty: number, tz: number, alpha: 
   bone.rotation.z += (tz - bone.rotation.z) * alpha;
 }
 
+export interface AthletePoseSmoothOptions {
+  /** Clamped frame delta-time in seconds for frame-rate-independent damping. */
+  dt?: number;
+  /** Exponential damping speed (1/s). Defaults to 8.5 when `dt` is supplied. */
+  lambda?: number;
+  /** Disables idle breathing/sway and snaps immediately to target pose. */
+  reducedMotion?: boolean;
+}
+
 /**
- * Smoothly interpolates the 10-bone skeleton into one of 4 studio poses:
+ * Smoothly interpolates the 10-bone skeleton into one of the studio poses:
  * - stance: Natural relaxed athletic stance (default, replaces stiff A-pose)
  * - hips: Hands on hips / Power Stance (contrapposto for female)
- * - biceps: Classic Double Biceps flex
- * - hero: 3/4 editorial athletic turn
  */
 export function applyAthletePoseSmooth(
   rig: AthletePoseRig,
   pose: AthletePoseId,
   gender: AthleteGender,
   alpha = 0.12,
-  timeSec = 0
+  timeSec = 0,
+  options?: AthletePoseSmoothOptions
 ): void {
   const isFemale = gender === 'female';
+  const reducedMotion = Boolean(options?.reducedMotion);
+  const effectiveAlpha = reducedMotion
+    ? 1
+    : options?.dt !== undefined
+      ? dampAlpha(options.lambda ?? 8.5, options.dt)
+      : alpha;
   // Subtle organic breathing & micro weight-shift so the sculpture feels alive
-  const breath = Math.sin(timeSec * 1.85);
-  const idleSway = Math.sin(timeSec * 0.75);
+  const breath = reducedMotion ? 0 : Math.sin(timeSec * 1.85);
+  const idleSway = reducedMotion ? 0 : Math.sin(timeSec * 0.75);
 
   if (pose === 'hips') {
     // Sculpted Power Stance ("Пояс"):
@@ -784,42 +846,42 @@ export function applyAthletePoseSmooth(
     // hands resting cleanly on the iliac crest, natural contrapposto weight shift.
     const hipTilt = isFemale ? 0.068 : 0.022;
     const hipTurn = isFemale ? -0.095 : -0.025;
-    lerpEuler(rig.pelvis, 0.015, hipTurn + idleSway * 0.008, hipTilt, alpha);
-    lerpEuler(rig.torso, -0.055 + breath * 0.008, -hipTurn * 0.78, -hipTilt * 0.92, alpha);
+    lerpEuler(rig.pelvis, 0.015, hipTurn + idleSway * 0.008, hipTilt, effectiveAlpha);
+    lerpEuler(rig.torso, -0.055 + breath * 0.008, -hipTurn * 0.78, -hipTilt * 0.92, effectiveAlpha);
 
     // Arms: slightly wider upper-arm abduction for male lats, sleeker for female
     const armOut = isFemale ? 0.19 : 0.23;
     const foreIn = isFemale ? 1.18 : 1.14;
-    lerpEuler(rig.lUpperArm, 0.10 + breath * 0.006, 0.22, -armOut, alpha);
-    lerpEuler(rig.rUpperArm, 0.10 + breath * 0.006, -0.22, armOut, alpha);
-    lerpEuler(rig.lForeArm, -0.26, 0.10, foreIn, alpha);
-    lerpEuler(rig.rForeArm, -0.26, -0.10, -foreIn, alpha);
+    lerpEuler(rig.lUpperArm, 0.10 + breath * 0.006, 0.22, -armOut, effectiveAlpha);
+    lerpEuler(rig.rUpperArm, 0.10 + breath * 0.006, -0.22, armOut, effectiveAlpha);
+    lerpEuler(rig.lForeArm, -0.26, 0.10, foreIn, effectiveAlpha);
+    lerpEuler(rig.rForeArm, -0.26, -0.10, -foreIn, effectiveAlpha);
 
     // Legs: grounded athletic base with natural contrapposto knee bend on the unloaded leg
-    lerpEuler(rig.lThigh, isFemale ? -0.105 : -0.045, 0.085, -0.065, alpha);
-    lerpEuler(rig.rThigh, 0.03, -0.075, 0.058, alpha);
-    lerpEuler(rig.lShin, isFemale ? 0.135 : 0.055, 0, 0, alpha);
-    lerpEuler(rig.rShin, 0.02, 0, 0, alpha);
+    lerpEuler(rig.lThigh, isFemale ? -0.105 : -0.045, 0.085, -0.065, effectiveAlpha);
+    lerpEuler(rig.rThigh, 0.03, -0.075, 0.058, effectiveAlpha);
+    lerpEuler(rig.lShin, isFemale ? 0.135 : 0.055, 0, 0, effectiveAlpha);
+    lerpEuler(rig.rShin, 0.02, 0, 0, effectiveAlpha);
   } else {
     // Sculpted Athletic Stance ("Стойка" — default):
     // Broad open chest, shoulders naturally dropped without pinching delts,
     // relaxed external rotation in arms with gentle 16-deg elbow bend, grounded athletic stance.
     const swayZ = (isFemale ? 0.032 : 0.014) + idleSway * 0.006;
     const turnY = isFemale ? 0.048 : 0.024;
-    lerpEuler(rig.pelvis, 0.005, turnY, swayZ, alpha);
-    lerpEuler(rig.torso, -0.035 + breath * 0.008, -turnY * 0.85, -swayZ * 0.88, alpha);
+    lerpEuler(rig.pelvis, 0.005, turnY, swayZ, effectiveAlpha);
+    lerpEuler(rig.torso, -0.035 + breath * 0.008, -turnY * 0.85, -swayZ * 0.88, effectiveAlpha);
 
     // Arms hang naturally with slight external rotation so biceps/delts read cleanly without clipping torso
     const armAdduct = isFemale ? 0.185 : 0.155;
-    lerpEuler(rig.lUpperArm, 0.06 + breath * 0.005, 0.08, armAdduct, alpha);
-    lerpEuler(rig.rUpperArm, 0.06 + breath * 0.005, -0.08, -armAdduct, alpha);
-    lerpEuler(rig.lForeArm, -0.28, -0.04, -0.03, alpha);
-    lerpEuler(rig.rForeArm, -0.28, 0.04, 0.03, alpha);
+    lerpEuler(rig.lUpperArm, 0.06 + breath * 0.005, 0.08, armAdduct, effectiveAlpha);
+    lerpEuler(rig.rUpperArm, 0.06 + breath * 0.005, -0.08, -armAdduct, effectiveAlpha);
+    lerpEuler(rig.lForeArm, -0.28, -0.04, -0.03, effectiveAlpha);
+    lerpEuler(rig.rForeArm, -0.28, 0.04, 0.03, effectiveAlpha);
 
     // Legs: athletic shoulder-width stance, subtle knee softness
-    lerpEuler(rig.lThigh, -0.042, 0.075, -0.052, alpha);
-    lerpEuler(rig.rThigh, 0.022, -0.075, 0.052, alpha);
-    lerpEuler(rig.lShin, 0.055, 0, 0, alpha);
-    lerpEuler(rig.rShin, 0.022, 0, 0, alpha);
+    lerpEuler(rig.lThigh, -0.042, 0.075, -0.052, effectiveAlpha);
+    lerpEuler(rig.rThigh, 0.022, -0.075, 0.052, effectiveAlpha);
+    lerpEuler(rig.lShin, 0.055, 0, 0, effectiveAlpha);
+    lerpEuler(rig.rShin, 0.022, 0, 0, effectiveAlpha);
   }
 }

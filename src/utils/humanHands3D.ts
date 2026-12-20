@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeBufferGeometries } from './studio3dEnv';
 
 export type HandSide = 'left' | 'right';
 export type HandPose = 'relaxed' | 'grip';
@@ -229,10 +230,11 @@ export function createAnatomicalHand(
   const dir = side === 'left' ? -1 : 1;
   const isGrip = pose === 'grip';
   const hand = new THREE.Group();
+  const partGeos: THREE.BufferGeometry[] = [];
+  const tmpEuler = new THREE.Euler();
+  const tmpMat = new THREE.Matrix4();
 
-  const palmMesh = new THREE.Mesh(buildLoftedPalmGeometry(dir), material);
-  palmMesh.castShadow = true;
-  hand.add(palmMesh);
+  partGeos.push(buildLoftedPalmGeometry(dir));
 
   const fingers: Array<{
     pos: [number, number, number];
@@ -290,11 +292,10 @@ export function createAnatomicalHand(
       f.rz,
       10
     );
-    const fMesh = new THREE.Mesh(fGeo, material);
-    fMesh.position.set(f.pos[0], f.pos[1], f.pos[2]);
-    fMesh.rotation.x = isGrip ? f.splayX * 0.2 : f.splayX;
-    fMesh.castShadow = true;
-    hand.add(fMesh);
+    tmpEuler.set(isGrip ? f.splayX * 0.2 : f.splayX, 0, 0);
+    tmpMat.makeRotationFromEuler(tmpEuler).setPosition(f.pos[0], f.pos[1], f.pos[2]);
+    fGeo.applyMatrix4(tmpMat);
+    partGeos.push(fGeo);
   }
 
   // Smooth opposable thumb
@@ -306,15 +307,19 @@ export function createAnatomicalHand(
     0.0102,
     10
   );
-  const thumbMesh = new THREE.Mesh(thumbGeo, material);
-  thumbMesh.position.set(-dir * 0.007, -0.034, 0.026);
-  thumbMesh.rotation.set(
+  tmpEuler.set(
     isGrip ? 0.62 : 0.42,
     dir * (isGrip ? -0.68 : -0.32),
     -dir * (isGrip ? 0.35 : -0.16)
   );
-  thumbMesh.castShadow = true;
-  hand.add(thumbMesh);
+  tmpMat.makeRotationFromEuler(tmpEuler).setPosition(-dir * 0.007, -0.034, 0.026);
+  thumbGeo.applyMatrix4(tmpMat);
+  partGeos.push(thumbGeo);
+
+  const mergedHandGeo = mergeBufferGeometries(partGeos, true);
+  const handMesh = new THREE.Mesh(mergedHandGeo, material);
+  handMesh.castShadow = true;
+  hand.add(handMesh);
 
   return hand;
 }
@@ -437,9 +442,8 @@ export function createBarbellGripHand(
   palmGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
   palmGeo.setIndex(pIdx);
   palmGeo.computeVertexNormals();
-  const palmMesh = new THREE.Mesh(palmGeo, material);
-  palmMesh.castShadow = true;
-  hand.add(palmMesh);
+
+  const partGeos: THREE.BufferGeometry[] = [palmGeo];
 
   const fingerLayout: Array<{ x: number; rx: number; rz: number; endAng: number }> = [
     { x: inward * 0.026, rx: 0.0084, rz: 0.0088, endAng: Math.PI * 1.18 },
@@ -449,25 +453,26 @@ export function createBarbellGripHand(
   ];
 
   for (const f of fingerLayout) {
-    const fGeo = buildWrappedFingerGeometry(f.x, barR, f.rx, f.rz, 0.08, f.endAng, 12, 10);
-    const fMesh = new THREE.Mesh(fGeo, material);
-    fMesh.castShadow = true;
-    hand.add(fMesh);
+    partGeos.push(buildWrappedFingerGeometry(f.x, barR, f.rx, f.rz, 0.08, f.endAng, 12, 10));
   }
 
-  const thumbGeo = buildWrappedFingerGeometry(
-    inward * 0.022,
-    barR + 0.006,
-    0.0094,
-    0.0102,
-    Math.PI * 1.28,
-    Math.PI * 0.42,
-    10,
-    10
+  partGeos.push(
+    buildWrappedFingerGeometry(
+      inward * 0.022,
+      barR + 0.006,
+      0.0094,
+      0.0102,
+      Math.PI * 1.28,
+      Math.PI * 0.42,
+      10,
+      10
+    )
   );
-  const thumbMesh = new THREE.Mesh(thumbGeo, material);
-  thumbMesh.castShadow = true;
-  hand.add(thumbMesh);
+
+  const mergedGripGeo = mergeBufferGeometries(partGeos, true);
+  const handMesh = new THREE.Mesh(mergedGripGeo, material);
+  handMesh.castShadow = true;
+  hand.add(handMesh);
 
   return hand;
 }

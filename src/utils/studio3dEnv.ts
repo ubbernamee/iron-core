@@ -100,18 +100,59 @@ export function getMicroReliefBumpMap(): THREE.CanvasTexture {
   return tex;
 }
 
+export interface DracoGLTFLoaderOptions {
+  /** When true, initializes DRACOLoader immediately instead of lazily on first load/parse. */
+  eagerDraco?: boolean;
+  /** Optional custom Draco decoder path. */
+  decoderPath?: string;
+}
+
+const DEFAULT_DRACO_DECODER_PATH =
+  'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/gltf/';
+
 /**
- * Returns a GLTFLoader pre-configured with DRACOLoader for compressed .glb meshes.
+ * Returns a GLTFLoader pre-configured with lazy DRACOLoader for compressed .glb meshes.
+ * DRACOLoader is instantiated only when `load` or `parse` is actually invoked (unless `eagerDraco: true`),
+ * preventing unnecessary worker initialization when no custom .glb is loaded.
  */
-export function createDracoGLTFLoader(): { loader: GLTFLoader; dispose: () => void } {
+export function createDracoGLTFLoader(
+  options?: DracoGLTFLoaderOptions
+): { loader: GLTFLoader; dispose: () => void } {
   const loader = new GLTFLoader();
-  const draco = new DRACOLoader();
-  draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/gltf/');
-  loader.setDRACOLoader(draco);
+  let draco: DRACOLoader | null = null;
+  const decoderPath = options?.decoderPath ?? DEFAULT_DRACO_DECODER_PATH;
+
+  const ensureDraco = () => {
+    if (!draco) {
+      draco = new DRACOLoader();
+      draco.setDecoderPath(decoderPath);
+      loader.setDRACOLoader(draco);
+    }
+  };
+
+  if (options?.eagerDraco) {
+    ensureDraco();
+  } else {
+    const origLoad = loader.load.bind(loader);
+    loader.load = ((url, onLoad, onProgress, onError) => {
+      ensureDraco();
+      return origLoad(url, onLoad, onProgress, onError);
+    }) as GLTFLoader['load'];
+
+    const origParse = loader.parse.bind(loader);
+    loader.parse = ((data, path, onLoad, onError) => {
+      ensureDraco();
+      return origParse(data, path, onLoad, onError);
+    }) as GLTFLoader['parse'];
+  }
+
   return {
     loader,
     dispose: () => {
-      draco.dispose();
+      if (draco) {
+        draco.dispose();
+        draco = null;
+      }
     },
   };
 }
@@ -119,6 +160,283 @@ export function createDracoGLTFLoader(): { loader: GLTFLoader; dispose: () => vo
 
 let cachedKnurlTex: THREE.CanvasTexture | null = null;
 let cachedRackTex: THREE.CanvasTexture | null = null;
+
+function isSharedStudioTexture(tex: THREE.Texture): boolean {
+  return tex === cachedBumpTex || tex === cachedKnurlTex || tex === cachedRackTex;
+}
+
+/**
+ * Disposes shared module-level procedural studio textures (e.g. on WebGL context loss recovery).
+ */
+export function disposeSharedStudioTextures(): void {
+  if (cachedBumpTex) {
+    cachedBumpTex.dispose();
+    cachedBumpTex = null;
+  }
+  if (cachedKnurlTex) {
+    cachedKnurlTex.dispose();
+    cachedKnurlTex = null;
+  }
+  if (cachedRackTex) {
+    cachedRackTex.dispose();
+    cachedRackTex = null;
+  }
+}
+
+/**
+ * Clamps frame delta-time in seconds, guarding against negative values, NaN/Infinity,
+ * and tab-switch / background resume spikes.
+ */
+export function clampDelta(rawDt: number, maxDt = 0.05): number {
+  if (!Number.isFinite(rawDt) || rawDt <= 0) return 0;
+  if (!Number.isFinite(maxDt) || maxDt <= 0) return rawDt;
+  return rawDt > maxDt ? maxDt : rawDt;
+}
+
+/**
+ * Frame-rate-independent exponential damping factor `1 - exp(-lambda * dt)`.
+ * Returns 0 when `lambda <= 0` or `dt <= 0`, and 1 when `lambda` is infinite (instant snap).
+ */
+export function dampAlpha(lambda: number, dt: number): number {
+  if (Number.isNaN(lambda) || lambda <= 0) return 0;
+  if (!Number.isFinite(lambda)) return 1;
+  const safeDt = clampDelta(dt);
+  if (safeDt <= 0) return 0;
+  return 1 - Math.exp(-lambda * safeDt);
+}
+
+/**
+ * Normalizes an angular delta in radians to the shortest signed arc `[-PI, +PI]`.
+ */
+export function normalizeAngleDelta(delta: number): number {
+  if (!Number.isFinite(delta)) return 0;
+  const twoPi = Math.PI * 2;
+  let wrapped = (((delta + Math.PI) % twoPi) + twoPi) % twoPi - Math.PI;
+  if (wrapped < -Math.PI) wrapped += twoPi;
+  return wrapped;
+}
+
+/**
+ * Exponentially damps `current` angle toward `target` along the shortest arc `[-PI, +PI]`.
+ */
+export function dampAngleShortest(
+  current: number,
+  target: number,
+  lambda: number,
+  dt: number
+): number {
+  const delta = normalizeAngleDelta(target - current);
+  return current + delta * dampAlpha(lambda, dt);
+}
+
+/**
+ * SSR/Node-safe check for `prefers-reduced-motion: reduce`.
+ */
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * SSR/Node-safe subscription to `prefers-reduced-motion: reduce` changes.
+ */
+export function subscribeReducedMotion(cb: (reduced: boolean) => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const onChange = (ev: MediaQueryListEvent) => {
+    cb(ev.matches);
+  };
+  if (typeof mql.addEventListener === 'function') {
+    mql.addEventListener('change', onChange);
+    return () => {
+      mql.removeEventListener('change', onChange);
+    };
+  }
+  if (typeof mql.addListener === 'function') {
+    mql.addListener(onChange);
+    return () => {
+      mql.removeListener(onChange);
+    };
+  }
+  return () => {};
+}
+
+const MATERIAL_TEXTURE_KEYS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'bumpMap',
+  'emissiveMap',
+  'aoMap',
+  'alphaMap',
+  'clearcoatMap',
+  'clearcoatNormalMap',
+  'clearcoatRoughnessMap',
+  'specularColorMap',
+  'specularIntensityMap',
+] as const;
+
+/**
+ * Recursively disposes all BufferGeometries, Materials (including material arrays),
+ * and non-shared Textures attached to an Object3D hierarchy.
+ */
+export function disposeObject3DResources(
+  root: THREE.Object3D,
+  excludeMaterials?: Set<THREE.Material>
+): void {
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+  const disposedMats = new Set<THREE.Material>();
+  const disposedTexs = new Set<THREE.Texture>();
+
+  root.traverse((obj) => {
+    const renderable = obj as THREE.Object3D & {
+      geometry?: THREE.BufferGeometry;
+      material?: THREE.Material | THREE.Material[];
+    };
+
+    const geo = renderable.geometry;
+    if (geo && !disposedGeos.has(geo)) {
+      geo.dispose();
+      disposedGeos.add(geo);
+    }
+
+    const rawMat = renderable.material;
+    if (!rawMat) return;
+    const mats = Array.isArray(rawMat) ? rawMat : [rawMat];
+    for (let i = 0; i < mats.length; i++) {
+      const mat = mats[i];
+      if (!mat || disposedMats.has(mat) || excludeMaterials?.has(mat)) continue;
+      const matRecord = mat as unknown as Record<string, unknown>;
+      for (let k = 0; k < MATERIAL_TEXTURE_KEYS.length; k++) {
+        const tex = matRecord[MATERIAL_TEXTURE_KEYS[k]];
+        if (
+          tex instanceof THREE.Texture &&
+          !isSharedStudioTexture(tex) &&
+          !disposedTexs.has(tex)
+        ) {
+          tex.dispose();
+          disposedTexs.add(tex);
+        }
+      }
+      mat.dispose();
+      disposedMats.add(mat);
+    }
+  });
+}
+
+/**
+ * Merges multiple BufferGeometries (indexed or non-indexed) sharing the same material
+ * into a single indexed BufferGeometry to cut draw calls.
+ * Optionally disposes all input geometries after merging.
+ */
+export function mergeBufferGeometries(
+  geometries: THREE.BufferGeometry[],
+  disposeInputs = false
+): THREE.BufferGeometry {
+  if (geometries.length === 0) {
+    return new THREE.BufferGeometry();
+  }
+
+  let totalVerts = 0;
+  let totalIndices = 0;
+  const allHaveNormal = geometries.every((g) => Boolean(g.getAttribute('normal')));
+  const allHaveUv = geometries.every((g) => Boolean(g.getAttribute('uv')));
+
+  for (let i = 0; i < geometries.length; i++) {
+    const g = geometries[i];
+    const pos = g.getAttribute('position');
+    if (!pos) continue;
+    totalVerts += pos.count;
+    const idx = g.getIndex();
+    totalIndices += idx ? idx.count : pos.count;
+  }
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = allHaveNormal ? new Float32Array(totalVerts * 3) : null;
+  const uvs = allHaveUv ? new Float32Array(totalVerts * 2) : null;
+  const indices =
+    totalVerts > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
+
+  let vertOffset = 0;
+  let indexOffset = 0;
+
+  for (let i = 0; i < geometries.length; i++) {
+    const g = geometries[i];
+    const pos = g.getAttribute('position');
+    if (!pos) continue;
+    const count = pos.count;
+
+    for (let v = 0; v < count; v++) {
+      const dst = (vertOffset + v) * 3;
+      positions[dst] = pos.getX(v);
+      positions[dst + 1] = pos.getY(v);
+      positions[dst + 2] = pos.getZ(v);
+    }
+
+    if (normals) {
+      const norm = g.getAttribute('normal');
+      if (norm) {
+        for (let v = 0; v < count; v++) {
+          const dst = (vertOffset + v) * 3;
+          normals[dst] = norm.getX(v);
+          normals[dst + 1] = norm.getY(v);
+          normals[dst + 2] = norm.getZ(v);
+        }
+      }
+    }
+
+    if (uvs) {
+      const uv = g.getAttribute('uv');
+      if (uv) {
+        for (let v = 0; v < count; v++) {
+          const dst = (vertOffset + v) * 2;
+          uvs[dst] = uv.getX(v);
+          uvs[dst + 1] = uv.getY(v);
+        }
+      }
+    }
+
+    const idx = g.getIndex();
+    if (idx) {
+      for (let k = 0; k < idx.count; k++) {
+        indices[indexOffset + k] = idx.getX(k) + vertOffset;
+      }
+      indexOffset += idx.count;
+    } else {
+      for (let k = 0; k < count; k++) {
+        indices[indexOffset + k] = vertOffset + k;
+      }
+      indexOffset += count;
+    }
+
+    vertOffset += count;
+  }
+
+  if (disposeInputs) {
+    for (let i = 0; i < geometries.length; i++) {
+      geometries[i].dispose();
+    }
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  if (normals) {
+    merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  }
+  if (uvs) {
+    merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  }
+  merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  if (!normals) {
+    merged.computeVertexNormals();
+  }
+  return merged;
+}
 
 /**
  * Procedural diamond-knurling bump texture for Olympic barbell shaft.
