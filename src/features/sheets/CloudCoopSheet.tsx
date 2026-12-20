@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { BottomSheet } from '../../components/BottomSheet';
-import { DownloadIcon, UploadIcon, UsersIcon } from '../../components/Icons';
+import { BoltIcon, DownloadIcon, FlameIcon, TrophyIcon, UploadIcon, UsersIcon } from '../../components/Icons';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import {
   CloudAccountInfo,
@@ -53,6 +53,14 @@ export interface CloudCoopSheetProps {
 
 type CoopSubTab = 'live' | 'challenges' | 'cloud';
 
+const COOP_SUB_ORDER: Record<CoopSubTab, number> = {
+  live: 0,
+  challenges: 1,
+  cloud: 2,
+};
+
+const WEEKLY_DUEL_GOALS = [15000, 20000, 30000] as const;
+
 export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
   isCloudSheetOpen,
   setIsCloudSheetOpen,
@@ -80,6 +88,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
   showToast,
 }) => {
   const [subTab, setSubTab] = useState<CoopSubTab>('live');
+  const [subDir, setSubDir] = useState<'none' | 'left' | 'right'>('none');
   const { roomMode, oneBarMode, pairHistory } = useCoopStore();
   const activePairStreak = pairHistory[(coopRoomCode.trim() || 'GYM77A').toUpperCase()] || null;
   const [weeklyDuelGoal, setWeeklyDuelGoal] = useState<number>(20000);
@@ -106,6 +115,12 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
     { id: 'cloud', label: 'Облако' },
   ];
   const activeSubIdx = Math.max(0, subTabs.findIndex((t) => t.id === subTab));
+  const subTabAnimClass =
+    subDir === 'right' ? 'ic-subtab-from-right' : subDir === 'left' ? 'ic-subtab-from-left' : '';
+  const activeDuelGoalIdx = Math.max(
+    0,
+    WEEKLY_DUEL_GOALS.indexOf(weeklyDuelGoal as (typeof WEEKLY_DUEL_GOALS)[number])
+  );
 
   // Monthly challenge stats from real workoutSessions
   const monthlyStats = useMemo(() => {
@@ -167,7 +182,9 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => {
+                    if (t.id === subTab) return;
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setSubDir(COOP_SUB_ORDER[t.id] > COOP_SUB_ORDER[subTab] ? 'right' : 'left');
                     setSubTab(t.id);
                   }}
                   className={`relative z-10 py-2 rounded-xl text-[11px] font-semibold transition-colors truncate px-1 ${
@@ -183,7 +200,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
 
         {/* ================= TAB 1: LIVE GYM ROOM ================= */}
         {subTab === 'live' && (
-          <div className="space-y-3.5">
+          <div key="live" className={`space-y-3.5 ${subTabAnimClass}`}>
             <div className="ic-grouped-section p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -254,15 +271,23 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
 
               {/* Room Mode & One-Bar Mode */}
               <div className="space-y-2 pt-1 border-t border-white/[0.06]">
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl slate-well">
+                <div className="relative grid grid-cols-2 p-1 rounded-xl slate-well">
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: 'calc((100% - 8px) / 2)',
+                      transform: `translate3d(${roomMode === 'free' ? 100 : 0}%, 0, 0)`,
+                    }}
+                    className="ic-segmented-thumb pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg ic-mono-pill-active"
+                  />
                   <button
                     type="button"
                     onClick={() => {
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       coopStore.setRoomMode('sync');
                     }}
-                    className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
-                      roomMode === 'sync' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
+                    className={`ic-press-sm relative z-10 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                      roomMode === 'sync' ? 'luma-title' : 'luma-muted'
                     }`}
                   >
                     Синхронный
@@ -273,8 +298,8 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       coopStore.setRoomMode('free');
                     }}
-                    className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
-                      roomMode === 'free' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
+                    className={`ic-press-sm relative z-10 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                      roomMode === 'free' ? 'luma-title' : 'luma-muted'
                     }`}
                   >
                     Свободный зал
@@ -320,21 +345,22 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
               {isInLiveRoom && (
                 <div className="grid grid-cols-3 gap-1.5 pt-1">
                   {[
-                    { emoji: '🔥', label: 'Мощно' },
-                    { emoji: '⚡', label: 'Лёгкий вес' },
-                    { emoji: '🏆', label: 'Рекорд' },
-                  ].map((r) => (
+                    { id: 'power', label: 'Мощно', Icon: FlameIcon },
+                    { id: 'lightweight', label: 'Лёгкий вес', Icon: BoltIcon },
+                    { id: 'record', label: 'Рекорд', Icon: TrophyIcon },
+                  ].map(({ id, label, Icon }) => (
                     <button
-                      key={r.label}
+                      key={id}
                       type="button"
                       onClick={() => {
                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        liveRoomRef.current?.sendReaction(r.emoji, r.label);
-                        showToast(`Отправлено: ${r.label}`, 1800);
+                        liveRoomRef.current?.sendReaction('', label);
+                        showToast(`Отправлено: ${label}`, 1800);
                       }}
-                      className="luma-surface-tile py-2 rounded-xl text-[11px] font-medium active:scale-95 transition-transform"
+                      className="ic-mono-btn flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl text-[11px] font-semibold luma-title active:scale-95 transition-transform"
                     >
-                      {r.label}
+                      <Icon className="w-4 h-4 ic-signal-text shrink-0" />
+                      <span className="truncate max-w-full">{label}</span>
                     </button>
                   ))}
                 </div>
@@ -392,7 +418,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
 
         {/* ================= TAB 2: MONTHLY CHALLENGES & LEADERBOARD ================= */}
         {subTab === 'challenges' && (
-          <div className="space-y-3.5">
+          <div key="challenges" className={`space-y-3.5 ${subTabAnimClass}`}>
             {/* Monthly Goals */}
             <div className="ic-grouped-section p-3.5 space-y-3">
               {/* Weekly Duel Card */}
@@ -418,22 +444,33 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  {[15000, 20000, 30000].map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setWeeklyDuelGoal(g);
-                      }}
-                      className={`flex-1 py-1 rounded-lg font-mono text-[10px] font-semibold ${
-                        weeklyDuelGoal === g ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
-                      }`}
-                    >
-                      {(g / 1000).toFixed(0)}т
-                    </button>
-                  ))}
+                <div className="relative grid grid-cols-3 p-0.5 rounded-xl slate-well">
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: 'calc((100% - 4px) / 3)',
+                      transform: `translate3d(${activeDuelGoalIdx * 100}%, 0, 0)`,
+                    }}
+                    className="ic-segmented-thumb pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-lg bg-[var(--ic-accent)]"
+                  />
+                  {WEEKLY_DUEL_GOALS.map((g) => {
+                    const active = weeklyDuelGoal === g;
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setWeeklyDuelGoal(g);
+                        }}
+                        className={`ic-press-sm relative z-10 py-1 rounded-lg font-mono text-[10px] font-semibold transition-colors ${
+                          active ? 'text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
+                        }`}
+                      >
+                        {(g / 1000).toFixed(0)}т
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="space-y-1">
@@ -446,10 +483,10 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                   <div className="ic-telemetry-track w-full">
                     <div
                       style={{
-                        width: `${Math.min(100, Math.round((weeklyStats.tonnage / weeklyDuelGoal) * 100))}%`,
+                        transform: `scaleX(${Math.min(1, Math.max(0, weeklyStats.tonnage / weeklyDuelGoal))})`,
                         backgroundColor: 'var(--ic-accent)',
                       }}
-                      className="ic-bar-spring h-full rounded-full"
+                      className="ic-bar-gpu w-full h-full rounded-full"
                     />
                   </div>
                 </div>
@@ -487,8 +524,11 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                     </div>
                     <div className="ic-telemetry-track w-full">
                       <div
-                        style={{ width: `${pct}%`, backgroundColor: 'var(--ic-accent)' }}
-                        className="ic-bar-spring h-full rounded-full"
+                        style={{
+                          transform: `scaleX(${Math.min(1, Math.max(0, pct / 100))})`,
+                          backgroundColor: 'var(--ic-accent)',
+                        }}
+                        className="ic-bar-gpu w-full h-full rounded-full"
                       />
                     </div>
                   </div>
@@ -528,7 +568,7 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
 
         {/* ================= TAB 3: SUPABASE CLOUD BACKUP ================= */}
         {subTab === 'cloud' && (
-          <div className="space-y-3.5">
+          <div key="cloud" className={`space-y-3.5 ${subTabAnimClass}`}>
             <div className="ic-grouped-section p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold luma-title">Аккаунт между устройствами</span>

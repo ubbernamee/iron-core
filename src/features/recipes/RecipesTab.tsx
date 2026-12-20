@@ -95,6 +95,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
 }) => {
   const foodPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [calorieBucket, setCalorieBucket] = useState<CalorieBucket>('all');
+  const [viewDir, setViewDir] = useState<'none' | 'left' | 'right'>('none');
 
   const isFavoritesTab = recipeCategory === 'Избранное';
 
@@ -110,18 +111,29 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
   return (
     <div className="max-w-3xl mx-auto mt-1 space-y-5">
       {/* Top Bar: Обзор / Избранные + Свой */}
-      <div className="flex items-center justify-between gap-3 px-1 border-b border-white/[0.06]">
-        <div className="flex items-center gap-6">
+      <div className="flex items-center justify-between gap-3 px-1 border-b border-[var(--ic-card-border)]">
+        <div className="relative inline-grid grid-cols-2">
+          <div
+            aria-hidden="true"
+            style={{
+              width: '50%',
+              transform: `translate3d(${isFavoritesTab ? 100 : 0}%, 0, 0)`,
+            }}
+            className="ic-segmented-thumb pointer-events-none absolute bottom-0 left-0 h-[2px] rounded-full bg-[var(--ic-ink)]"
+          />
           <button
             type="button"
             onClick={() => {
               NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-              if (isFavoritesTab) setRecipeCategory('Все');
+              if (isFavoritesTab) {
+                setViewDir('left');
+                setRecipeCategory('Все');
+              }
             }}
-            className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            className={`pb-2.5 px-3 text-sm font-semibold text-center whitespace-nowrap transition-colors ${
               !isFavoritesTab
-                ? 'border-[var(--ic-ink)] luma-title'
-                : 'border-transparent luma-muted hover:opacity-100'
+                ? 'luma-title'
+                : 'luma-muted hover:opacity-100'
             }`}
           >
             Обзор
@@ -130,12 +142,15 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
             type="button"
             onClick={() => {
               NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-              setRecipeCategory('Избранное');
+              if (!isFavoritesTab) {
+                setViewDir('right');
+                setRecipeCategory('Избранное');
+              }
             }}
-            className={`pb-2.5 text-sm font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+            className={`pb-2.5 px-3 text-sm font-semibold text-center whitespace-nowrap transition-colors inline-flex items-center justify-center gap-1.5 ${
               isFavoritesTab
-                ? 'border-[var(--ic-ink)] luma-title'
-                : 'border-transparent luma-muted hover:opacity-100'
+                ? 'luma-title'
+                : 'luma-muted hover:opacity-100'
             }`}
           >
             <span>Избранные</span>
@@ -153,7 +168,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
             NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
             setIsAddRecipeSheetOpen(true);
           }}
-          className="mb-2 luma-primary-btn h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1 active:scale-95 transition-transform"
+          className="ic-tactile mb-2 luma-primary-btn h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1"
         >
           <PlusIcon className="w-3.5 h-3.5" />
           <span>Свой</span>
@@ -203,6 +218,16 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
         </button>
       </div>
 
+      <div
+        key={isFavoritesTab ? 'favorites' : 'explore'}
+        className={`space-y-5 ${
+          viewDir === 'right'
+            ? 'ic-subtab-from-right'
+            : viewDir === 'left'
+            ? 'ic-subtab-from-left'
+            : ''
+        }`}
+      >
       {!isFavoritesTab && (
         <>
           {/* 1. Categories Strip (Clean Typographic Pills) */}
@@ -434,6 +459,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
             })}
           </div>
         )}
+      </div>
       </div>
     </div>
   );

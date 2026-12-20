@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
 import { ExerciseHistorySheet } from '../../components/ExerciseHistorySheet';
 import { ExerciseSwapSheet } from '../../components/ExerciseSwapSheet';
@@ -434,42 +435,50 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
     prevProgressRef.current = progressPct;
   }, [progressPct, flatDaySets.length, iosSettings.hapticsEnabled]);
 
-  return (
-          <div className="max-w-3xl mx-auto space-y-3 mt-1">
-            {/* Collapsing Large Title -> Compact Floating Header */}
-            <div
-              aria-hidden={!headerCollapsed}
-              className={`ic-compact-header fixed top-[calc(3.45rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xl pointer-events-none ${
-                headerCollapsed ? 'is-visible' : ''
-              }`}
-            >
-              <div className={`${headerCollapsed ? 'pointer-events-auto' : 'pointer-events-none'} ic-compact-header-pill rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3`}>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold luma-title truncate">{heroTitle}</div>
-                  <div className="ic-telemetry-track w-24 mt-1">
-                    <div
-                      style={{ width: `${progressPct}%` }}
-                      className="luma-progress-fill h-full rounded-full transition-[width] duration-300"
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono tabular text-[11px] font-semibold text-emerald-400">
-                    {completedSetsCount}/{flatDaySets.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      onOpenFocus();
-                    }}
-                    className="luma-primary-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold active:scale-95"
-                  >
-                    Зал
-                  </button>
+  const compactHeaderPortal =
+    typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            aria-hidden={!headerCollapsed}
+            className={`ic-compact-header fixed top-[calc(3.45rem+var(--sat))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xl pointer-events-none ${
+              headerCollapsed ? 'is-visible' : ''
+            }`}
+          >
+            <div className={`${headerCollapsed ? 'pointer-events-auto' : 'pointer-events-none'} ic-compact-header-pill rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3`}>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold luma-title truncate">{heroTitle}</div>
+                <div className="ic-telemetry-track w-24 mt-1">
+                  <div
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})` }}
+                    className="luma-progress-fill ic-bar-gpu w-full h-full rounded-full"
+                  />
                 </div>
               </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="font-mono tabular text-[11px] font-semibold text-emerald-400">
+                  {completedSetsCount}/{flatDaySets.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    onOpenFocus();
+                  }}
+                  className="ic-press-sm luma-primary-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold"
+                >
+                  Зал
+                </button>
+              </div>
             </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+          <div className="max-w-3xl mx-auto space-y-3 mt-1">
+            {/* Collapsing Large Title -> Compact Floating Header (portaled to escape stage transforms) */}
+            {compactHeaderPortal}
             {/* Collapsible Freestyle Builder */}
             {isFreestyleMode && isFreestyleBuilderOpen && (
               <div className="animate-cascade slate-card rounded-[24px] p-4 space-y-3">
@@ -630,43 +639,55 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     </span>
                   </div>
 
-                  {!isFreestyleMode && (
-                    <div className="ic-readiness-dial inline-flex items-center gap-0.5 p-0.5 rounded-full">
-                      {(
-                        [
-                          { label: '-2.5%', val: -2.5 },
-                          { label: '0%', val: 0 },
-                          { label: '+2.5%', val: 2.5 },
-                        ] as const
-                      ).map((opt) => {
-                        const active = readinessShift === opt.val;
-                        return (
-                          <button
-                            key={opt.val}
-                            type="button"
-                            onClick={() => {
-                              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                              setReadinessShift(opt.val);
+                  {!isFreestyleMode && (() => {
+                    const readinessOpts = [
+                      { label: '-2.5%', val: -2.5 },
+                      { label: '0%', val: 0 },
+                      { label: '+2.5%', val: 2.5 },
+                    ] as const;
+                    const activeReadinessIdx = readinessOpts.findIndex((o) => o.val === readinessShift);
+                    return (
+                      <div className="ic-readiness-dial relative inline-grid grid-cols-3 p-0.5 rounded-full">
+                        {activeReadinessIdx >= 0 && (
+                          <div
+                            aria-hidden="true"
+                            style={{
+                              width: 'calc((100% - 4px) / 3)',
+                              transform: `translate3d(${activeReadinessIdx * 100}%, 0, 0)`,
                             }}
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums transition-all active:scale-90 ${
-                              active
-                                ? 'ic-mono-pill-active luma-title font-semibold'
-                                : 'luma-muted hover:opacity-100'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                            className="ic-segmented-thumb pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-full ic-mono-pill-active"
+                          />
+                        )}
+                        {readinessOpts.map((opt) => {
+                          const active = readinessShift === opt.val;
+                          return (
+                            <button
+                              key={opt.val}
+                              type="button"
+                              onClick={() => {
+                                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                                setReadinessShift(opt.val);
+                              }}
+                              className={`ic-press-sm relative z-10 px-2.5 py-0.5 rounded-full text-[11px] font-medium tabular-nums text-center whitespace-nowrap transition-colors ${
+                                active
+                                  ? 'luma-title font-semibold'
+                                  : 'luma-muted hover:opacity-100'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Subtle progress bar with restrained 100% completion sheen */}
                 <div className={`ic-telemetry-track w-full mt-2.5 ${completionPulse ? 'ic-progress-complete' : ''}`}>
                   <div
-                    style={{ width: `${progressPct}%` }}
-                    className="luma-progress-fill h-full rounded-full transition-[width] duration-300 ease-out"
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})` }}
+                    className="luma-progress-fill ic-bar-gpu w-full h-full rounded-full"
                   />
                 </div>
               </div>
@@ -695,7 +716,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       onOpenDaySelector();
                     }
                   }}
-                  className="luma-surface-tile h-11 px-4 rounded-xl inline-flex items-center justify-center gap-1.5 text-[13px] font-medium active:scale-[0.98] transition-all shrink-0"
+                  className="ic-tactile luma-surface-tile h-11 px-4 rounded-xl inline-flex items-center justify-center gap-1.5 text-[13px] font-medium shrink-0"
                 >
                   <span>{isFreestyleMode ? '+ Упражн.' : 'План дня'}</span>
                 </button>
@@ -706,7 +727,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setShowMoreTools((v) => !v);
                   }}
-                  className={`h-11 w-11 rounded-xl border inline-flex items-center justify-center active:scale-95 transition-all shrink-0 ${
+                  className={`ic-tactile h-11 w-11 rounded-xl border inline-flex items-center justify-center shrink-0 ${
                     showMoreTools
                       ? 'luma-surface-tile-active'
                       : 'luma-surface-tile'
@@ -729,7 +750,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                         setShowWarmup((v) => !v);
                       }}
-                      className={`py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
+                      className={`ic-tactile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 ${
                         showWarmup ? 'luma-primary-btn' : 'luma-surface-tile'
                       }`}
                     >
@@ -742,7 +763,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       setShowMoreTools(false);
                       onToggleFreestyle();
                     }}
-                    className={`py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
+                    className={`ic-tactile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 ${
                       isFreestyleMode ? 'luma-primary-btn' : 'luma-surface-tile'
                     }`}
                   >
@@ -766,7 +787,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       setShowMoreTools(false);
                       onToggleVoiceCoach();
                     }}
-                    className={`py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
+                    className={`ic-tactile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 ${
                       voiceActive ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40' : 'luma-surface-tile'
                     }`}
                   >
@@ -908,7 +929,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                             setExpandedDoneItems((prev) => ({ ...prev, [itemCollapseKey]: true }));
                           }}
-                          className={`ic-done-collapse ic-tactile w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.06] transition-all duration-300 ${isDimmedByFocus ? 'opacity-40 scale-[0.992]' : ''}`}
+                          className={`ic-done-collapse ic-tactile w-full slate-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.06] ${isDimmedByFocus ? 'opacity-40 scale-[0.992]' : ''}`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <span className="w-5 h-5 rounded-full bg-emerald-400/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
@@ -935,7 +956,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                           exerciseCardRefs.current[idx] = el;
                         }}
                         style={{ animationDelay: `${Math.min(idx, 5) * 32}ms` }}
-                        className={`ic-card-stagger slate-card perf-card rounded-[20px] p-4 transition-all duration-300 ${
+                        className={`ic-card-stagger slate-card perf-card rounded-[20px] p-4 transition-[transform,opacity,border-color] duration-300 ${
                           isDimmedByFocus
                             ? 'opacity-45 scale-[0.992]'
                             : isEditingThis || isMenuOpen
@@ -970,7 +991,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                     setHistoryExerciseName(item.name);
                                   }}
                                   title="История и рекорд упражнения"
-                                  className="text-left text-[16px] font-semibold tracking-[-0.02em] luma-title leading-snug hover:opacity-80 active:scale-[0.99] transition-all"
+                                  className="ic-tactile text-left text-[16px] font-semibold tracking-[-0.02em] luma-title leading-snug hover:opacity-80"
                                 >
                                   {item.name}
                                 </button>
@@ -1392,7 +1413,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                             });
                                             setIsBarbellSheetOpen(true);
                                           }}
-                                          className="native-cell-pill ic-tactile h-9 px-3 rounded-[10px] flex items-center justify-center gap-1 ic-metric-display text-[15px] font-semibold luma-title transition-all"
+                                          className="native-cell-pill ic-tactile h-9 px-3 rounded-[10px] flex items-center justify-center gap-1 ic-metric-display text-[15px] font-semibold luma-title"
                                           title="Открыть раскладку блинов и 3D"
                                         >
                                           <span className="tabular-nums">{Math.abs(b.weightKg % 1) > 0.01 ? Math.round(b.weightKg * 4) / 4 : Math.round(b.weightKg)}</span>
@@ -1413,7 +1434,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                       <button
                                         type="button"
                                         onClick={() => toggleSet(setKey, item.isBase, b.effectivePct)}
-                                        className={`native-check-btn relative mx-auto w-9 h-9 rounded-[10px] flex items-center justify-center transition-all active:scale-90 ${
+                                        className={`native-check-btn ic-press-sm relative mx-auto w-9 h-9 rounded-[10px] flex items-center justify-center ${
                                           done
                                             ? 'is-done'
                                             : isNextFocus

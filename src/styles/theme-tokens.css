@@ -2111,10 +2111,36 @@ html[data-theme="luma-light"][data-live-state="countdown"] .ic-app-shell::after 
 
 
 /* ================= 23. VIEW TRANSITIONS API (NATIVE iOS SAFARI SHARED MORPH) ================= */
+.ic-vt-chrome-top {
+  view-transition-name: ic-chrome-top;
+}
+
+.ic-vt-chrome-dock {
+  view-transition-name: ic-chrome-dock;
+}
+
+::view-transition-old(ic-chrome-top),
+::view-transition-new(ic-chrome-top),
+::view-transition-old(ic-chrome-dock),
+::view-transition-new(ic-chrome-dock) {
+  animation: none;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 210ms;
   animation-timing-function: var(--ic-ease-spring);
+}
+
+/* Avoid double-animating CSS tab slide when native desktop View Transition is active */
+html[data-vt] .ic-tab-from-right,
+html[data-vt] .ic-tab-from-left {
+  animation: none;
+}
+
+/* Smooth GPU-composited sliding segmented thumb */
+.ic-segmented-thumb {
+  transition: transform var(--ic-dur-ui) var(--ic-ease-spring);
 }
 
 /* ================= ORGANIC NEW YEAR VIBE (CHAOTIC 3D SNOWBALLS + FROST + MAGIC) ================= */
@@ -2450,7 +2476,12 @@ html[data-theme="luma-light"].ic-winter-mode .ic-winter-snowball-btn {
   .ic-app-shell *,
   .ic-sheet-backdrop,
   .ic-sheet-panel,
+  .ic-sheet-panel *,
   .ic-sheet-content,
+  .ic-compact-header,
+  .ic-compact-header *,
+  .ic-segmented-thumb,
+  .ic-bar-gpu,
   .ic-popover-menu {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;

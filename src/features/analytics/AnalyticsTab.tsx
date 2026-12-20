@@ -48,7 +48,10 @@ export interface AnalyticsTabProps {
   onApplyDeload?: () => void;
   onOpenCycleReport?: () => void;
   onExportCycleCsv?: () => void;
+  onBody3DActiveChange?: (active: boolean) => void;
 }
+
+const ANALYTICS_SUB_ORDER = { strength: 0, body3d: 1, progress: 2 } as const;
 
 export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   exercises,
@@ -69,9 +72,11 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   onApplyDeload,
   onOpenCycleReport,
   onExportCycleCsv,
+  onBody3DActiveChange,
 }) => {
   const { acwr, lvpSamples } = useTelemetry80();
   const [calcSubTab, setCalcSubTab] = useState<'strength' | 'body3d' | 'progress'>('strength');
+  const [subDir, setSubDir] = useState<'none' | 'left' | 'right'>('none');
   const [calcExId, setCalcExId] = useState<ExerciseId>('bench');
   const coopState = useCoopStore();
   const [bodyOwner, setBodyOwner] = useState<'me' | 'partner'>('me');
@@ -94,6 +99,16 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
     }
     prevIsPrRef.current = isCalcPR;
   }, [isCalcPR, iosSettings.hapticsEnabled]);
+
+  useEffect(() => {
+    onBody3DActiveChange?.(calcSubTab === 'body3d');
+    return () => {
+      onBody3DActiveChange?.(false);
+    };
+  }, [calcSubTab, onBody3DActiveChange]);
+
+  const subTabAnimClass =
+    subDir === 'right' ? 'ic-subtab-from-right' : subDir === 'left' ? 'ic-subtab-from-left' : '';
 
   return (
           <div className="max-w-3xl mx-auto space-y-4 mt-1">
@@ -122,7 +137,11 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       key={st.id}
                       type="button"
                       onClick={() => {
+                        if (st.id === calcSubTab) return;
                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setSubDir(
+                          ANALYTICS_SUB_ORDER[st.id] > ANALYTICS_SUB_ORDER[calcSubTab] ? 'right' : 'left'
+                        );
                         setCalcSubTab(st.id);
                       }}
                       className={`relative z-10 py-2 rounded-full text-xs font-semibold transition-colors ${
@@ -137,7 +156,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
             </div>
 
             {calcSubTab === 'strength' ? (
-              <div key="strength" className="space-y-4 ic-tab-from-left">
+              <div key="strength" className={`space-y-4 ${subTabAnimClass}`}>
                 <div className="slate-card rounded-[18px] p-5">
                   <div className="flex items-baseline justify-between gap-2">
                     <h2 className="text-[15px] font-semibold tracking-[-0.02em] luma-title">База 1ПМ</h2>
@@ -290,7 +309,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                 />
               </div>
             ) : calcSubTab === 'body3d' ? (
-              <div key="body3d" className="space-y-4 ic-tab-from-right">
+              <div key="body3d" className={`space-y-4 ${subTabAnimClass}`}>
                 {/* 3D Muscle Map right at the top (lazy WebGL only when this tab is open) */}
                 <ErrorBoundary moduleName="3D-мышцы" compact>
                   <Suspense
@@ -339,9 +358,9 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                   </div>
                   <div className="h-2 w-full rounded-full bg-sky-950/60 overflow-hidden border border-sky-300/15">
                     <div
-                      className="h-full rounded-full transition-all duration-700"
+                      className="ic-bar-gpu w-full h-full rounded-full"
                       style={{
-                        width: `${Math.max(4, pct)}%`,
+                        transform: `scaleX(${Math.max(0.04, Math.min(1, pct / 100))})`,
                         background: 'linear-gradient(90deg, #38bdf8 0%, #bae6fd 55%, #f472b6 100%)',
                       }}
                     />
@@ -355,7 +374,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => setBodyOwner('me')}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                    className={`ic-press-sm px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                       bodyOwner === 'me' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
                     }`}
                   >
@@ -364,7 +383,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => setBodyOwner('partner')}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                    className={`ic-press-sm px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                       bodyOwner === 'partner' ? 'ic-mono-pill-active text-emerald-300' : 'luma-muted'
                     }`}
                   >
@@ -406,7 +425,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                 />
               </div>
             ) : (
-              <div key="progress" className="space-y-4 ic-tab-from-right">
+              <div key="progress" className={`space-y-4 ${subTabAnimClass}`}>
                 {/* 1. Athlete Pass + Compact Inline 9:16 Stories Export */}
                 <div className="space-y-2.5">
                   <ErrorBoundary moduleName="Карта атлета" compact>
@@ -567,7 +586,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                         onExportCycleCsv();
                       }}
-                      className="w-full py-2 rounded-xl slate-well text-[11px] font-mono luma-muted hover:opacity-100 active:scale-[0.98] transition-all"
+                      className="ic-tactile w-full py-2 rounded-xl slate-well text-[11px] font-mono luma-muted hover:opacity-100"
                     >
                       Скачать сырые данные (CSV · Web Worker)
                     </button>

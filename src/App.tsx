@@ -7,7 +7,7 @@ const KitchenTab = lazy(() => import('./features/kitchen/KitchenTab').then((m) =
 const AnalyticsTab = lazy(() => import('./features/analytics/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab })));
 import { WorkoutTab } from './features/workout/WorkoutTab';
 import { CoopLiveHudBar, CoopNudgeOverlay, CoopPartnerWorkoutScreen } from './components/CoopPartnerView';
-import { coopStore, useCoopStore } from './stores/coopStore';
+import { coopStore, resolveCoopNudgeIcon, useCoopStore } from './stores/coopStore';
 const ProgramsSheet = lazy(() => import('./features/sheets/ProgramsSheet').then((m) => ({ default: m.ProgramsSheet })));
 const SettingsSheet = lazy(() => import('./features/sheets/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
 const CloudCoopSheet = lazy(() => import('./features/sheets/CloudCoopSheet').then((m) => ({ default: m.CloudCoopSheet })));
@@ -265,6 +265,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>('workout');
   const [tabDir, setTabDir] = useState<'none' | 'left' | 'right'>('none');
+  const [isBody3DActive, setIsBody3DActive] = useState<boolean>(false);
   const [splashExiting, setSplashExiting] = useState<boolean>(false);
   const [isAuthGateOpen, setIsAuthGateOpen] = useState<boolean>(false);
   const [isSummaryOpen, setIsSummaryOpen] = useState<boolean>(false);
@@ -472,6 +473,9 @@ export default function App() {
   const [recipePortionScale, setRecipePortionScale] = useState<number>(1);
   const [isSettingsSheetOpen, setIsSettingsSheetOpen] = useState(false);
   const [isProgramsSheetOpen, setIsProgramsSheetOpen] = useState(false);
+  const [hasOpenedProgramsSheet, setHasOpenedProgramsSheet] = useState(false);
+  const [hasOpenedSettingsSheet, setHasOpenedSettingsSheet] = useState(false);
+  const [hasOpenedCloudSheet, setHasOpenedCloudSheet] = useState(false);
   const [programsSheetMode, setProgramsSheetMode] = useState<'list' | 'add'>('list');
   const [snapshots, setSnapshots] = useState<SnapshotRecord[]>([]);
   const [workoutSessions, setWorkoutSessions] = useState<WorkoutSessionRecord[]>([]);
@@ -871,6 +875,51 @@ export default function App() {
     setSheetStageOpen(isAnySheetOpen);
   }, [isAnySheetOpen]);
 
+  // Latch lazy sheets open once first triggered so BottomSheet exit transitions play smoothly
+  useEffect(() => {
+    if (isProgramsSheetOpen) setHasOpenedProgramsSheet(true);
+  }, [isProgramsSheetOpen]);
+  useEffect(() => {
+    if (isSettingsSheetOpen) setHasOpenedSettingsSheet(true);
+  }, [isSettingsSheetOpen]);
+  useEffect(() => {
+    if (isCloudSheetOpen) setHasOpenedCloudSheet(true);
+  }, [isCloudSheetOpen]);
+
+  // WebGL 60 FPS relief flag on <html> while 3D Anatomy or 3D Barbell sheet is active
+  const isWebglActive = (activeTab === 'calc' && isBody3DActive) || isBarbellSheetOpen;
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (isWebglActive) {
+      root.dataset.webglActive = 'true';
+    } else {
+      delete root.dataset.webglActive;
+    }
+    return () => {
+      delete root.dataset.webglActive;
+    };
+  }, [isWebglActive]);
+
+  const navigateToTab = useCallback(
+    (nextTab: TabId, explicitDir?: 'left' | 'right') => {
+      if (nextTab === activeTab) return;
+      const tabOrder: Record<TabId, number> = { workout: 0, fridge: 1, recipes: 1, calc: 2 };
+      const curIdx = tabOrder[activeTab] ?? 0;
+      const nextIdx = tabOrder[nextTab] ?? 0;
+      const dir: 'left' | 'right' = explicitDir ?? (nextIdx >= curIdx ? 'right' : 'left');
+      runViewTransition(
+        (usedNativeVt) => {
+          // When native desktop View Transition handles the morph, skip CSS slide to avoid double-animation
+          setTabDir(usedNativeVt ? 'none' : dir);
+          setActiveTab(nextTab);
+        },
+        dir === 'right' ? 'tab-right' : 'tab-left'
+      );
+    },
+    [activeTab]
+  );
+
   const activeProgram = useMemo(
     () => programs.find((p) => p.id === activeProgramId) || programs[0] || EMPTY_PROGRAM_PLACEHOLDER,
     [programs, activeProgramId]
@@ -906,7 +955,7 @@ export default function App() {
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
     setIsFreestyleMode(false);
     setActiveProgramId(progId);
-    setActiveTab('workout');
+    navigateToTab('workout');
     setIsProgramsSheetOpen(false);
   };
 
@@ -1028,7 +1077,7 @@ export default function App() {
     setPrograms((prev) => [...prev, newProg]);
     setProgramPositions((prev) => ({ ...prev, [id]: { week: 1, dayIdx: 0 } }));
     setActiveProgramId(id);
-    setActiveTab('workout');
+    navigateToTab('workout');
     setNewProgTitle('');
     setNewProgBadge('NEW');
     setNewProgRawText('');
@@ -2592,12 +2641,12 @@ export default function App() {
       },
       (reaction: LiveGymReaction) => {
         NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
-        const prefix = reaction.emoji ? `${reaction.emoji} ` : '';
-        const text = `${prefix}${reaction.label || 'Мощно!'}`;
+        const text = reaction.label || 'Мощно!';
+        const icon = resolveCoopNudgeIcon(reaction.emoji, text);
         const nudgeAt = reaction.at || Date.now();
         const pos = iosSettings.coopNudgePosition || 'dock';
         const durationMs = pos === 'center' ? 2500 : pos === 'island' ? 3500 : 4500;
-        coopStore.setLastNudge({ from: reaction.from, label: text, at: nudgeAt });
+        coopStore.setLastNudge({ from: reaction.from, label: text, icon, at: nudgeAt });
         window.setTimeout(() => {
           if (coopStore.getSnapshot().lastNudge?.at === nudgeAt) {
             coopStore.setLastNudge(null);
@@ -3403,7 +3452,7 @@ export default function App() {
       {/* ================= MAIN APP STAGE ================= */}
       <div
         ref={registerAppStageElement}
-        className={`app-stage max-w-xl mx-auto px-4 pt-[calc(4.6rem+env(safe-area-inset-top))] sm:pt-[4.75rem] pb-32 ${splashExiting ? 'ic-stage-reveal' : ''}`}
+        className={`app-stage max-w-xl mx-auto px-4 pt-[calc(4.6rem+var(--sat))] sm:pt-[calc(4.75rem+var(--sat))] pb-32 ${splashExiting ? 'ic-stage-reveal' : ''}`}
       >
 
 
@@ -3420,10 +3469,10 @@ export default function App() {
                 if (activeTab === 'workout') {
                   setIsProgramsSheetOpen(true);
                 } else {
-                  setActiveTab('workout');
+                  navigateToTab('workout');
                 }
               }}
-              className="luma-surface-pill inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium active:scale-95 transition-all min-w-0"
+              className="ic-tactile luma-surface-pill inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium min-w-0"
             >
               <span className="w-2 h-2 rounded-full bg-[#4ade80] shrink-0" />
               <span className="truncate">
@@ -3446,7 +3495,7 @@ export default function App() {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                   setIsCloudSheetOpen(true);
                 }}
-                className={`luma-surface-pill w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+                className={`ic-press-sm luma-surface-pill w-9 h-9 rounded-full flex items-center justify-center ${
                   isInLiveRoom ? 'text-emerald-400 border-emerald-400/40' : ''
                 }`}
                 title="Облако и Co-op зал"
@@ -3471,7 +3520,7 @@ export default function App() {
                       triggerWinterSnowball();
                     }
                   }}
-                  className="ic-winter-snowball-btn h-9 px-2.5 rounded-full flex items-center justify-center gap-1 active:scale-90 transition-transform text-xs font-mono font-semibold"
+                  className="ic-press-sm ic-winter-snowball-btn h-9 px-2.5 rounded-full flex items-center justify-center gap-1 text-xs font-mono font-semibold"
                   title="Кинуть снежок (5 раз подряд — салют!)"
                   aria-label="Кинуть снежок"
                 >
@@ -3486,7 +3535,7 @@ export default function App() {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                   setIsSettingsSheetOpen(true);
                 }}
-                className="luma-surface-pill w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all"
+                className="ic-press-sm luma-surface-pill w-9 h-9 rounded-full flex items-center justify-center"
                 title="Настройки"
               >
                 <SettingsIcon className="w-4 h-4" />
@@ -3527,7 +3576,7 @@ export default function App() {
             onOpenLobby={() => setIsCloudSheetOpen(true)}
             onPassTurn={handlePassCoopTurn}
             onCelebratePr={(partnerName) => {
-              liveRoomRef.current?.sendReaction('🏆', 'С новым рекордом!');
+              liveRoomRef.current?.sendReaction('', 'С новым рекордом!');
               showToast(`Поздравление отправлено: ${partnerName}`, 2200);
             }}
           />
@@ -3764,6 +3813,7 @@ export default function App() {
                 }}
                 onOpenCycleReport={handleOpenCycleReport}
                 onExportCycleCsv={handleExportCycleCsv}
+                onBody3DActiveChange={setIsBody3DActive}
               />
             </Suspense>
           </ErrorBoundary>
@@ -3772,7 +3822,7 @@ export default function App() {
       </div>
 
       {/* ================= BOTTOM SHEET: МЕНЕДЖЕР ПРОГРАММ ================= */}
-      {isProgramsSheetOpen && (
+      {(hasOpenedProgramsSheet || isProgramsSheetOpen) && (
         <Suspense fallback={null}>
           <ProgramsSheet
             isProgramsSheetOpen={isProgramsSheetOpen}
@@ -4010,7 +4060,7 @@ export default function App() {
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: НАСТРОЙКИ iOS & DYNAMIC ISLAND ================= */}
-      {isSettingsSheetOpen && (
+      {(hasOpenedSettingsSheet || isSettingsSheetOpen) && (
         <Suspense fallback={null}>
           <SettingsSheet
             isSettingsSheetOpen={isSettingsSheetOpen}
@@ -4153,7 +4203,7 @@ export default function App() {
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: ОБЛАКО & CO-OP REALTIME ================= */}
-      {isCloudSheetOpen && (
+      {(hasOpenedCloudSheet || isCloudSheetOpen) && (
         <Suspense fallback={null}>
           <CloudCoopSheet
             isCloudSheetOpen={isCloudSheetOpen}
@@ -4388,7 +4438,7 @@ export default function App() {
                     disabled={manualSyncing || profileAuthLoading !== null}
                     onClick={() => void handleManualAccountSync()}
                     title="Синхронизировать сейчас"
-                    className="px-2.5 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-title active:scale-95 transition-all disabled:opacity-50"
+                    className="ic-tactile px-2.5 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-title disabled:opacity-50"
                   >
                     {manualSyncing ? '…' : '↻'}
                   </button>
@@ -4404,7 +4454,7 @@ export default function App() {
                       setProfileAuthLoading(null);
                       setProfileAuthMsg({ ok: true, text: 'Вы вышли из аккаунта. Локальные данные сохранены.' });
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-muted hover:text-white active:scale-95 transition-all disabled:opacity-50"
+                    className="ic-tactile px-3 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-muted hover:text-white disabled:opacity-50"
                   >
                     {profileAuthLoading === 'signout' ? '…' : 'Выйти'}
                   </button>
@@ -4512,7 +4562,7 @@ export default function App() {
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setUserProfile((p) => ({ ...p, gender: 'male' }));
                   }}
-                  className={`py-2 rounded-xl font-bold text-[11px] transition-all ${
+                  className={`ic-tactile py-2 rounded-xl font-bold text-[11px] transition-colors ${
                     userProfile.gender === 'male' ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
                   }`}
                 >
@@ -4523,7 +4573,7 @@ export default function App() {
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setUserProfile((p) => ({ ...p, gender: 'female' }));
                   }}
-                  className={`py-2 rounded-xl font-bold text-[11px] transition-all ${
+                  className={`ic-tactile py-2 rounded-xl font-bold text-[11px] transition-colors ${
                     userProfile.gender === 'female' ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-surface-tile luma-muted'
                   }`}
                 >
@@ -4648,7 +4698,7 @@ export default function App() {
                 <button
                   key={sl}
                   onClick={() => setQuickMealSlot(sl)}
-                  className={`py-2 rounded-xl text-[11px] font-bold transition-all ${
+                  className={`ic-tactile py-2 rounded-xl text-[11px] font-bold transition-colors ${
                     quickMealSlot === sl ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'slate-well luma-muted'
                   }`}
                 >
@@ -4703,7 +4753,7 @@ export default function App() {
             <button
               disabled={!quickMealName.trim() || !(parseInt(quickMealKcal, 10) > 0)}
               onClick={() => handleAddQuickMeal()}
-              className="w-full py-3 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold active:scale-95 transition-all"
+              className="ic-tactile w-full py-3 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold"
             >
               Добавить в рацион ✓
             </button>
@@ -4813,7 +4863,7 @@ export default function App() {
           <button
             disabled={!customRecName.trim()}
             onClick={handleSaveCustomRecipe}
-            className="w-full py-3.5 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold active:scale-95 transition-all"
+            className="ic-tactile w-full py-3.5 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold"
           >
             Сохранить рецепт ✓
           </button>
@@ -4917,7 +4967,7 @@ export default function App() {
 
       {/* ================= MINIMAL CONTEXTUAL PILL (ONLY WHEN VOICE ACTIVE OR WORKOUT DONE) ================= */}
       {activeTab === 'workout' && (voiceActive || (!nextPendingSet && completedSetsCount > 0)) && (
-        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-0 right-0 px-4 z-40 pointer-events-none">
+        <div className="fixed bottom-[calc(5.25rem+var(--sab))] left-0 right-0 px-4 z-40 pointer-events-none">
           <div className="max-w-xl mx-auto pointer-events-auto space-y-1.5">
             {voiceActive && (
               <div className="px-3.5 py-2 rounded-full bg-rose-500/20 border border-rose-400/40 backdrop-blur-md flex items-center justify-between gap-2 text-[11px] font-mono text-rose-200">
@@ -4961,10 +5011,7 @@ export default function App() {
         tabs={tabsList}
         activeTab={activeTab}
         onSelectTab={(nextTab, dir) => {
-          runViewTransition(() => {
-            setTabDir(dir);
-            setActiveTab(nextTab);
-          }, dir === 'right' ? 'tab-right' : 'tab-left');
+          navigateToTab(nextTab, dir);
         }}
         hapticsEnabled={iosSettings.hapticsEnabled}
         soundEnabled={iosSettings.soundEffectsEnabled}

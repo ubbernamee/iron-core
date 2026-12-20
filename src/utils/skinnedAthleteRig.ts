@@ -1,9 +1,20 @@
 import * as THREE from 'three';
-import { getMicroReliefBumpMap } from './studio3dEnv';
+import {
+  dampAlpha,
+  disposeObject3DResources,
+  getMicroReliefBumpMap,
+} from './studio3dEnv';
 import { createBarbellGripHand, trimPrimitiveHands } from './humanHands3D';
 import { applyAnatomyMorph, AthleteGender, buildApparelOverlayGeometry, createFemalePonytail, createPremiumApparelMaterial, getApparelShadeMultiplier } from './athleteAnatomy3D';
 import { ExerciseId, MuscleGroupId } from '../types';
 import { DecodedSculpture } from './athleteSculptureLoader';
+
+const HEAT_POW_LUT = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const h = i / 255;
+  const rawSmooth = h * h * (3 - 2 * h);
+  HEAT_POW_LUT[i] = Math.pow(rawSmooth, 1.32);
+}
 
 const ALL_MUSCLE_IDS: MuscleGroupId[] = [
   'chest',
@@ -127,14 +138,21 @@ export interface SkinnedAthleteRig {
     faultPosA: THREE.Vector3 | null;
     faultPosB: THREE.Vector3 | null;
   };
-  updateMuscleHeatmap: (loads: Partial<Record<MuscleGroupId, number>>, showHeatmap: boolean) => void;
+  updateMuscleHeatmap: (
+    loads: Partial<Record<MuscleGroupId, number>>,
+    showHeatmap: boolean,
+    dt?: number,
+    reducedMotion?: boolean
+  ) => boolean;
+  setTheme: (isLightTheme: boolean) => void;
   dispose: () => void;
 }
 
 export function createSkinnedAthleteRig(
   sc: DecodedSculpture,
   isLightTheme: boolean,
-  gender: AthleteGender = 'male'
+  gender: AthleteGender = 'male',
+  enableShadows = true
 ): SkinnedAthleteRig {
   const isFemale = gender === 'female';
   const root = new THREE.Group();
@@ -148,6 +166,9 @@ export function createSkinnedAthleteRig(
   geo.setAttribute('position', new THREE.BufferAttribute(morphedPositions, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(sc.normals), 3));
   geo.setIndex(new THREE.BufferAttribute(trimmed.indices, 1));
+  if (isFemale) {
+    geo.computeVertexNormals();
+  }
 
   const colors = new Float32Array(sc.numVerts * 3);
   const colorAttr = new THREE.BufferAttribute(colors, 3);
@@ -321,8 +342,8 @@ export function createSkinnedAthleteRig(
   });
 
   const mesh = new THREE.SkinnedMesh(geo, material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = enableShadows;
+  mesh.receiveShadow = enableShadows;
   mesh.frustumCulled = false;
 
   mesh.add(pelvis);
@@ -339,8 +360,8 @@ export function createSkinnedAthleteRig(
     apparelGeo = built.geo;
     apparelMat = createPremiumApparelMaterial(isLightTheme);
     apparelMesh = new THREE.SkinnedMesh(apparelGeo, apparelMat);
-    apparelMesh.castShadow = true;
-    apparelMesh.receiveShadow = true;
+    apparelMesh.castShadow = enableShadows;
+    apparelMesh.receiveShadow = enableShadows;
     apparelMesh.frustumCulled = false;
     apparelMesh.bind(skeleton, mesh.bindMatrix);
     root.add(apparelMesh);
@@ -356,11 +377,24 @@ export function createSkinnedAthleteRig(
   });
   const lGripHand = createBarbellGripHand('left', gripHandMat);
   const rGripHand = createBarbellGripHand('right', gripHandMat);
+  if (!enableShadows) {
+    for (let i = 0; i < lGripHand.children.length; i++) {
+      lGripHand.children[i].castShadow = false;
+    }
+    for (let i = 0; i < rGripHand.children.length; i++) {
+      rGripHand.children[i].castShadow = false;
+    }
+  }
   let femalePonytail: THREE.Group | null = null;
   if (isFemale) {
     lGripHand.scale.setScalar(0.86);
     rGripHand.scale.setScalar(0.86);
     femalePonytail = createFemalePonytail(gripHandMat);
+    if (!enableShadows) {
+      for (let i = 0; i < femalePonytail.children.length; i++) {
+        femalePonytail.children[i].castShadow = false;
+      }
+    }
     // torso bone origin is at y = 0.14 in model space -> offset by -0.14 so ponytail sits flush on head
     femalePonytail.position.set(0, -0.14, 0);
     torso.add(femalePonytail);
@@ -386,9 +420,7 @@ export function createSkinnedAthleteRig(
     const gz = gBarZ / MODEL_SCALE;
     handObj.position.set(gx, gy, gz);
 
-    // Compute exact forearm-to-bar direction from actual solved elbow position in root space
-    root.updateMatrixWorld(true);
-    invRootMat.copy(root.matrixWorld).invert();
+    // Uses the precomputed `root.matrixWorld` & `invRootMat` (single matrixWorld pass per frame)
     foreArmBone.getWorldPosition(tmpElbowLocal).applyMatrix4(invRootMat);
 
     gripAxisY.set(0, gy - tmpElbowLocal.y, gz - tmpElbowLocal.z);
@@ -401,37 +433,63 @@ export function createSkinnedAthleteRig(
     handObj.quaternion.setFromRotationMatrix(gripBasisMat);
   };
 
-  const baseR = isLightTheme ? 0.72 : 0.38;
-  const baseG = isLightTheme ? 0.73 : 0.41;
-  const baseB = isLightTheme ? 0.76 : 0.47;
-  const limeR = isLightTheme ? 0.9 : 0.78;
-  const limeG = isLightTheme ? 0.32 : 0.96;
-  const limeB = isLightTheme ? 0.16 : 0.31;
+  let baseR = isLightTheme ? 0.72 : 0.38;
+  let baseG = isLightTheme ? 0.73 : 0.41;
+  let baseB = isLightTheme ? 0.76 : 0.47;
 
-  const muscleIntensity = new Float32Array(14);
-  let lastHeatSig = '';
-  let lastHeatMs = -1;
-  let lastShowHeat: boolean | null = null;
+  // Preallocated zero-GC buffer for smooth exponential heatmap ramp
+  const currentIntensity = new Float32Array(14);
+  let heatmapInitialized = false;
+  let heatmapForceDirty = true;
+
+  const setTheme = (nextLight: boolean) => {
+    baseR = nextLight ? 0.72 : 0.38;
+    baseG = nextLight ? 0.73 : 0.41;
+    baseB = nextLight ? 0.76 : 0.47;
+    material.color.setHex(nextLight ? 0xffffff : 0xbcc6d4);
+    material.roughness = nextLight ? 0.68 : 0.64;
+    material.metalness = nextLight ? 0.08 : 0.14;
+    material.envMapIntensity = nextLight ? 0.72 : 0.78;
+    gripHandMat.color.setHex(nextLight ? 0xd6dae2 : 0x8691a2);
+    gripHandMat.roughness = nextLight ? 0.5 : 0.44;
+    gripHandMat.metalness = nextLight ? 0.12 : 0.34;
+    if (apparelMat) {
+      apparelMat.color.setHex(nextLight ? 0x2f3545 : 0x262b38);
+      apparelMat.envMapIntensity = nextLight ? 0.65 : 0.78;
+    }
+    heatmapForceDirty = true;
+  };
 
   const updateMuscleHeatmap = (
     loads: Partial<Record<MuscleGroupId, number>>,
-    showHeatmap: boolean
-  ) => {
-    const nowMs = performance.now();
-    if (lastShowHeat === showHeatmap && lastHeatMs >= 0 && nowMs - lastHeatMs < 60) {
-      return;
-    }
-    let sig = showHeatmap ? '1' : '0';
+    showHeatmap: boolean,
+    dt = 1 / 60,
+    reducedMotion = false
+  ): boolean => {
+    const alpha = !heatmapInitialized || reducedMotion ? 1 : dampAlpha(11, dt);
+    let maxDelta = 0;
+    let changed = heatmapForceDirty || !heatmapInitialized;
+
     for (let m = 0; m < 14; m++) {
-      const val = showHeatmap ? Math.max(0, Math.min(1, loads[ALL_MUSCLE_IDS[m]] || 0)) : 0;
-      const q = Math.round(val * 20);
-      muscleIntensity[m] = q / 20;
-      sig += `:${q}`;
+      const raw = showHeatmap ? loads[ALL_MUSCLE_IDS[m]] || 0 : 0;
+      const target = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
+      const prev = currentIntensity[m];
+      const diff = target - prev;
+      const absDiff = diff < 0 ? -diff : diff;
+      if (absDiff > maxDelta) maxDelta = absDiff;
+      const next = absDiff < 1e-3 ? target : prev + diff * alpha;
+      if (next !== prev) {
+        currentIntensity[m] = next;
+        changed = true;
+      }
     }
-    if (sig === lastHeatSig) return;
-    lastHeatSig = sig;
-    lastHeatMs = nowMs;
-    lastShowHeat = showHeatmap;
+
+    if (!changed) {
+      return false;
+    }
+
+    heatmapInitialized = true;
+    heatmapForceDirty = false;
 
     const cArr = colorAttr.array as Float32Array;
     const mData = sc.muscles;
@@ -441,16 +499,15 @@ export function createSkinnedAthleteRig(
     for (let i = 0; i < n; i++) {
       const off = i * 4;
       const m1 = mData[off];
-      const w1 = mData[off + 1] / 255;
+      const w1 = mData[off + 1] * (1 / 255);
       const m2 = mData[off + 2];
-      const w2 = mData[off + 3] / 255;
+      const w2 = mData[off + 3] * (1 / 255);
 
       let heat = 0;
-      if (m1 < 14) heat += muscleIntensity[m1] * w1;
-      if (m2 < 14) heat += muscleIntensity[m2] * w2 * 0.75;
+      if (m1 < 14) heat += currentIntensity[m1] * w1;
+      if (m2 < 14) heat += currentIntensity[m2] * w2 * 0.75;
       if (heat > 1) heat = 1;
-      const rawSmooth = heat * heat * (3 - 2 * heat);
-      const smoothHeat = Math.pow(rawSmooth, 1.32);
+      const smoothHeat = HEAT_POW_LUT[(heat * 255 + 0.5) | 0];
 
       const shade = aoData[i];
       const bR = baseR * shade;
@@ -459,16 +516,19 @@ export function createSkinnedAthleteRig(
       const cOff = i * 3;
 
       if (smoothHeat > 0.01) {
-        const mix = Math.min(0.9, smoothHeat * 0.88);
-        const peakT = Math.max(0, Math.min(1, (smoothHeat - 0.35) / 0.55));
+        const mix = smoothHeat * 0.88;
+        const clampedMix = mix > 0.9 ? 0.9 : mix;
+        let peakT = (smoothHeat - 0.35) * (1 / 0.55);
+        if (peakT < 0) peakT = 0;
+        else if (peakT > 1) peakT = 1;
         // Amber (0.98, 0.62, 0.22) -> Coral-Crimson (0.96, 0.24, 0.46) matching MuscleLoad3D
         const hR = 0.98 + (0.96 - 0.98) * peakT;
         const hG = 0.62 + (0.24 - 0.62) * peakT;
         const hB = 0.22 + (0.46 - 0.22) * peakT;
         const aoMix = 0.58 + 0.42 * shade;
-        cArr[cOff] = bR + (hR * aoMix - bR) * mix;
-        cArr[cOff + 1] = bG + (hG * aoMix - bG) * mix;
-        cArr[cOff + 2] = bB + (hB * aoMix - bB) * mix;
+        cArr[cOff] = bR + (hR * aoMix - bR) * clampedMix;
+        cArr[cOff + 1] = bG + (hG * aoMix - bG) * clampedMix;
+        cArr[cOff + 2] = bB + (hB * aoMix - bB) * clampedMix;
       } else {
         const appMul = getApparelShadeMultiplier(
           trimmed.positions[i * 3],
@@ -482,9 +542,10 @@ export function createSkinnedAthleteRig(
       }
     }
     colorAttr.needsUpdate = true;
+    return maxDelta > 1e-3;
   };
 
-  updateMuscleHeatmap({}, false);
+  updateMuscleHeatmap({}, false, 1 / 60, true);
 
   // Reusable transform helpers for world <-> bone space conversion
   const tmpTargetL = new THREE.Vector3();
@@ -499,6 +560,17 @@ export function createSkinnedAthleteRig(
   const tmpWorldB = new THREE.Vector3();
   const invPelvisMat = new THREE.Matrix4();
   const invTorsoMat = new THREE.Matrix4();
+  const poseResult: {
+    barY: number;
+    barZ: number;
+    faultPosA: THREE.Vector3 | null;
+    faultPosB: THREE.Vector3 | null;
+  } = {
+    barY: 0,
+    barZ: 0,
+    faultPosA: null,
+    faultPosB: null,
+  };
 
   // Convert a point in `world` space (same space as root/barbellGroup) into pelvis or torso local space
   const syncParentMatrices = () => {
@@ -508,6 +580,11 @@ export function createSkinnedAthleteRig(
     // pelvisWorldInRoot = root.matrix * pelvis.matrix
     invPelvisMat.multiplyMatrices(root.matrix, pelvis.matrix).invert();
     invTorsoMat.multiplyMatrices(root.matrix, pelvis.matrix).multiply(torso.matrix).invert();
+  };
+
+  const syncWorldMatricesOnce = () => {
+    root.updateMatrixWorld(true);
+    invRootMat.copy(root.matrixWorld).invert();
   };
 
   const updatePose: SkinnedAthleteRig['updatePose'] = ({
@@ -540,10 +617,6 @@ export function createSkinnedAthleteRig(
       tmpTargetL.set(-benchGripX, outBarY - 0.075, outBarZ + 0.015).applyMatrix4(invTorsoMat);
       tmpTargetR.set(benchGripX, outBarY - 0.075, outBarZ + 0.015).applyMatrix4(invTorsoMat);
 
-      // Pole vector in torso local space:
-      // Since pelvis is rotated -PI/2 around X: torso +Y = toward head (-world Z), torso +Z = world UP (+world Y), torso -Z = world DOWN
-      // Reference: 45-deg tucked elbows (outward ±0.62, toward hips -0.68, downward -0.45)
-      // Fault: 90-deg flared elbows (outward ±0.96, slightly toward head +0.18, downward -0.25)
       if (isFault) {
         tmpPoleL.set(-0.96, 0.18, -0.25).normalize();
         tmpPoleR.set(0.96, 0.18, -0.25).normalize();
@@ -554,33 +627,31 @@ export function createSkinnedAthleteRig(
 
       solveTwoBoneIK(lUpperArm, lForeArm, lUpperDir, L1_ARM, lForeDir, L2_ARM, tmpTargetL, tmpPoleL);
       solveTwoBoneIK(rUpperArm, rForeArm, rUpperDir, L1_ARM, rForeDir, L2_ARM, tmpTargetR, tmpPoleR);
-      alignGripHand(lGripHand, lForeArm, -benchGripX, outBarY, outBarZ, -1);
-      alignGripHand(rGripHand, rForeArm, benchGripX, outBarY, outBarZ, -1);
 
       // Exact 3D IK for feet planted firmly on bench base (y = 0.065) straddling bench front leg
       tmpFootL.set(-0.27, 0.065, 0.68).applyMatrix4(invPelvisMat);
       tmpFootR.set(0.27, 0.065, 0.68).applyMatrix4(invPelvisMat);
-      // Knees point forward & slightly up (+world Z = pelvis -Y, +world Y = pelvis +Z)
       tmpKneePoleL.set(-0.32, -0.75, 0.58).normalize();
       tmpKneePoleR.set(0.32, -0.75, 0.58).normalize();
       solveTwoBoneIK(lThigh, lShin, lThighDir, L1_LEG, lShinDir, L2_LEG, tmpFootL, tmpKneePoleL);
       solveTwoBoneIK(rThigh, rShin, rThighDir, L1_LEG, rShinDir, L2_LEG, tmpFootR, tmpKneePoleR);
 
+      syncWorldMatricesOnce();
+      alignGripHand(lGripHand, lForeArm, -benchGripX, outBarY, outBarZ, -1);
+      alignGripHand(rGripHand, rForeArm, benchGripX, outBarY, outBarZ, -1);
+
       if (isFault) {
-        mesh.updateMatrixWorld(true);
         lUpperArm.getWorldPosition(tmpWorldA);
         rUpperArm.getWorldPosition(tmpWorldB);
-        faultPosA = tmpWorldA.clone();
-        faultPosB = tmpWorldB.clone();
+        faultPosA = tmpWorldA;
+        faultPosB = tmpWorldB;
       }
     } else if (station === 'hip_thrust') {
-      // True scapulae-pivoted Hip Thrust biomechanics:
-      // Upper back stays pinned to the bench front roller (scapZ = -0.30, scapY = 0.47).
-      // Pelvis arcs around the scapulae pivot so the back never slides off or clips the bench.
+      // True scapulae-pivoted Hip Thrust biomechanics
       const scapY = 0.47;
       const scapZ = -0.30;
       const torsoLen = 0.44;
-      const hingeAngle = rep * 0.60; // 0 rad (horizontal lockout) -> 0.60 rad (~34 deg bottom)
+      const hingeAngle = rep * 0.60;
       const pelvisY = scapY - Math.sin(hingeAngle) * torsoLen;
       const pelvisZ = scapZ + Math.cos(hingeAngle) * torsoLen;
       const pelvisPitch = -Math.PI / 2 + hingeAngle;
@@ -591,11 +662,9 @@ export function createSkinnedAthleteRig(
       torso.rotation.set(0.10 + lumbarHyperFault, 0, 0);
       syncParentMatrices();
 
-      // Barbell with foam pad sits cleanly across the hip crease (plates clear mat at bottom)
       outBarY = pelvisY + 0.105;
       outBarZ = pelvisZ + 0.04;
 
-      // Hands stabilize the barbell outside the thighs
       const hipGripX = isFemale ? 0.28 : 0.32;
       tmpTargetL.set(-hipGripX, outBarY + 0.01, outBarZ - 0.045).applyMatrix4(invTorsoMat);
       tmpTargetR.set(hipGripX, outBarY + 0.01, outBarZ - 0.045).applyMatrix4(invTorsoMat);
@@ -603,10 +672,7 @@ export function createSkinnedAthleteRig(
       tmpPoleR.set(0.82, -0.28, -0.50).normalize();
       solveTwoBoneIK(lUpperArm, lForeArm, lUpperDir, L1_ARM, lForeDir, L2_ARM, tmpTargetL, tmpPoleL);
       solveTwoBoneIK(rUpperArm, rForeArm, rUpperDir, L1_ARM, rForeDir, L2_ARM, tmpTargetR, tmpPoleR);
-      alignGripHand(lGripHand, lForeArm, -hipGripX, outBarY, outBarZ, 1);
-      alignGripHand(rGripHand, rForeArm, hipGripX, outBarY, outBarZ, 1);
 
-      // Feet planted flat on rubber mat (y = 0.02); shins vertical (90 deg) at top lockout
       const footZ = isFault ? 0.74 : 0.57;
       tmpFootL.set(-0.21, 0.02, footZ).applyMatrix4(invPelvisMat);
       tmpFootR.set(0.21, 0.02, footZ).applyMatrix4(invPelvisMat);
@@ -615,15 +681,17 @@ export function createSkinnedAthleteRig(
       solveTwoBoneIK(lThigh, lShin, lThighDir, L1_LEG, lShinDir, L2_LEG, tmpFootL, tmpKneePoleL);
       solveTwoBoneIK(rThigh, rShin, rThighDir, L1_LEG, rShinDir, L2_LEG, tmpFootR, tmpKneePoleR);
 
+      syncWorldMatricesOnce();
+      alignGripHand(lGripHand, lForeArm, -hipGripX, outBarY, outBarZ, 1);
+      alignGripHand(rGripHand, rForeArm, hipGripX, outBarY, outBarZ, 1);
+
       if (isFault) {
-        mesh.updateMatrixWorld(true);
         pelvis.getWorldPosition(tmpWorldA);
         tmpWorldA.y += 0.08;
         tmpWorldA.z -= 0.08;
-        faultPosA = tmpWorldA.clone();
+        faultPosA = tmpWorldA;
       }
     } else if (station === 'squat') {
-      // Feet ALWAYS planted flat on podium floor (y = 0.005); pelvis + torso hinge together naturally
       const hipDrop = rep * 0.38;
       const hipBack = -rep * 0.16;
       const pelvisY = 0.865 - hipDrop;
@@ -637,7 +705,6 @@ export function createSkinnedAthleteRig(
       torso.rotation.set(torsoPitch, 0, 0);
       syncParentMatrices();
 
-      // Exact bar position resting across upper traps / rear delts
       const tY = pelvisY + Math.cos(pelvisPitch) * 0.14 * MODEL_SCALE;
       const tZ = pelvisZ + Math.sin(pelvisPitch) * 0.14 * MODEL_SCALE;
       const shY = tY + (0.42 * Math.cos(totalLean) + 0.012 * Math.sin(totalLean)) * MODEL_SCALE;
@@ -645,7 +712,6 @@ export function createSkinnedAthleteRig(
       outBarY = shY + 0.045;
       outBarZ = shZ - 0.075 + (isFault ? rep * 0.06 : 0);
 
-      // Exact 3D IK targeting WRIST cuff gripping bar just outside shoulders
       const squatGripX = isFemale ? 0.33 : 0.38;
       tmpTargetL.set(-squatGripX, outBarY - 0.055, outBarZ - 0.012).applyMatrix4(invTorsoMat);
       tmpTargetR.set(squatGripX, outBarY - 0.055, outBarZ - 0.012).applyMatrix4(invTorsoMat);
@@ -653,10 +719,7 @@ export function createSkinnedAthleteRig(
       tmpPoleR.set(0.36, -0.82, -0.44).normalize();
       solveTwoBoneIK(lUpperArm, lForeArm, lUpperDir, L1_ARM, lForeDir, L2_ARM, tmpTargetL, tmpPoleL);
       solveTwoBoneIK(rUpperArm, rForeArm, rUpperDir, L1_ARM, rForeDir, L2_ARM, tmpTargetR, tmpPoleR);
-      alignGripHand(lGripHand, lForeArm, -squatGripX, outBarY, outBarZ, 1);
-      alignGripHand(rGripHand, rForeArm, squatGripX, outBarY, outBarZ, 1);
 
-      // Exact 3D IK for legs — feet locked to floor y = 0.005, knees track over toes (or cave inward in Fault valgus)
       const squatFootX = isFemale ? 0.16 : 0.18;
       tmpFootL.set(-squatFootX, 0.005, 0.04).applyMatrix4(invPelvisMat);
       tmpFootR.set(squatFootX, 0.005, 0.04).applyMatrix4(invPelvisMat);
@@ -670,23 +733,23 @@ export function createSkinnedAthleteRig(
       solveTwoBoneIK(lThigh, lShin, lThighDir, L1_LEG, lShinDir, L2_LEG, tmpFootL, tmpKneePoleL);
       solveTwoBoneIK(rThigh, rShin, rThighDir, L1_LEG, rShinDir, L2_LEG, tmpFootR, tmpKneePoleR);
 
+      syncWorldMatricesOnce();
+      alignGripHand(lGripHand, lForeArm, -squatGripX, outBarY, outBarZ, 1);
+      alignGripHand(rGripHand, rForeArm, squatGripX, outBarY, outBarZ, 1);
+
       if (isFault) {
-        mesh.updateMatrixWorld(true);
         lShin.getWorldPosition(tmpWorldA);
         rShin.getWorldPosition(tmpWorldB);
-        faultPosA = tmpWorldA.clone();
-        faultPosB = tmpWorldB.clone();
+        faultPosA = tmpWorldA;
+        faultPosB = tmpWorldB;
       }
     } else {
-      // Deadlift: unified hip hinge (pelvis + torso rotate together -> straight neutral spine, 100% locked straight arms!)
       const PLATFORM_TOP = 0.072;
       const hipDrop = rep * 0.31;
       const hipBack = -rep * 0.25;
       const pelvisY = PLATFORM_TOP + 0.858 - hipDrop;
       const pelvisZ = hipBack;
 
-      // Reference: straight athletic back hinged at hips (~48 deg total)
-      // Fault: realistic lumbar rounding without folding 90 deg at the stomach
       const pelvisPitch = isFault ? rep * 0.56 : rep * 0.74;
       const torsoPitch = isFault ? 0.04 + rep * 0.30 : 0.04 + rep * 0.08;
 
@@ -695,13 +758,11 @@ export function createSkinnedAthleteRig(
       torso.rotation.set(torsoPitch, 0, 0);
       syncParentMatrices();
 
-      // Bar hangs at exact full-arm-extension height (zero elbow bend from floor to lockout!)
       const deadliftBottomY = Math.max(PLATFORM_TOP + 0.235, floorBarY);
       const deadliftLockoutY = PLATFORM_TOP + 0.72;
       outBarY = deadliftLockoutY - rep * (deadliftLockoutY - deadliftBottomY);
       outBarZ = isFault ? 0.14 + rep * 0.08 : 0.11 + rep * 0.04;
 
-      // Exact 3D IK targeting WRIST cuff (0.068m above bar) — distance >= full arm length so elbows stay 100% straight
       const dlGripX = isFemale ? 0.22 : 0.26;
       tmpTargetL.set(-dlGripX, outBarY + 0.056, outBarZ - 0.006).applyMatrix4(invTorsoMat);
       tmpTargetR.set(dlGripX, outBarY + 0.056, outBarZ - 0.006).applyMatrix4(invTorsoMat);
@@ -709,10 +770,7 @@ export function createSkinnedAthleteRig(
       tmpPoleR.set(0.08, -0.05, -0.99).normalize();
       solveTwoBoneIK(lUpperArm, lForeArm, lUpperDir, L1_ARM, lForeDir, L2_ARM, tmpTargetL, tmpPoleL);
       solveTwoBoneIK(rUpperArm, rForeArm, rUpperDir, L1_ARM, rForeDir, L2_ARM, tmpTargetR, tmpPoleR);
-      alignGripHand(lGripHand, lForeArm, -dlGripX, outBarY, outBarZ, 1);
-      alignGripHand(rGripHand, rForeArm, dlGripX, outBarY, outBarZ, 1);
 
-      // Exact 3D IK for legs — feet firmly planted on TOP of the oak deadlift platform (y = 0.072)
       const dlFootX = isFemale ? 0.13 : 0.15;
       tmpFootL.set(-dlFootX, PLATFORM_TOP, 0.02).applyMatrix4(invPelvisMat);
       tmpFootR.set(dlFootX, PLATFORM_TOP, 0.02).applyMatrix4(invPelvisMat);
@@ -721,39 +779,31 @@ export function createSkinnedAthleteRig(
       solveTwoBoneIK(lThigh, lShin, lThighDir, L1_LEG, lShinDir, L2_LEG, tmpFootL, tmpKneePoleL);
       solveTwoBoneIK(rThigh, rShin, rThighDir, L1_LEG, rShinDir, L2_LEG, tmpFootR, tmpKneePoleR);
 
+      syncWorldMatricesOnce();
+      alignGripHand(lGripHand, lForeArm, -dlGripX, outBarY, outBarZ, 1);
+      alignGripHand(rGripHand, rForeArm, dlGripX, outBarY, outBarZ, 1);
+
       if (isFault) {
-        mesh.updateMatrixWorld(true);
         torso.getWorldPosition(tmpWorldA);
         tmpWorldA.y += 0.06;
         tmpWorldA.z -= 0.06;
-        faultPosA = tmpWorldA.clone();
+        faultPosA = tmpWorldA;
       }
     }
 
-    return { barY: outBarY, barZ: outBarZ, faultPosA, faultPosB };
+    poseResult.barY = outBarY;
+    poseResult.barZ = outBarZ;
+    poseResult.faultPosA = faultPosA;
+    poseResult.faultPosB = faultPosB;
+    return poseResult;
   };
 
   const dispose = () => {
+    disposeObject3DResources(root);
+    // Ensure geometry/materials are disposed even if detached from root
     geo.dispose();
     material.dispose();
     gripHandMat.dispose();
-    const disposedExtraMats = new Set<THREE.Material>();
-    [lGripHand, rGripHand, femalePonytail].forEach((h) => {
-      if (!h) return;
-      h.traverse((obj) => {
-        const m = obj as THREE.Mesh;
-        if (m.isMesh) {
-          m.geometry?.dispose();
-          const mats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const mat of mats) {
-            if (mat && mat !== gripHandMat && !disposedExtraMats.has(mat)) {
-              mat.dispose();
-              disposedExtraMats.add(mat);
-            }
-          }
-        }
-      });
-    });
     apparelGeo?.dispose();
     apparelMat?.dispose();
     skeleton.dispose();
@@ -767,6 +817,7 @@ export function createSkinnedAthleteRig(
     material,
     updatePose,
     updateMuscleHeatmap,
+    setTheme,
     dispose,
   };
 }

@@ -181,7 +181,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   iosSettings,
   showToast,
 }) => {
-  const [subDir, setSubDir] = useState<'left' | 'right'>('right');
+  const [subDir, setSubDir] = useState<'none' | 'left' | 'right'>('none');
   const [expandedSlot, setExpandedSlot] = useState<MealSlot | null>(null);
   const [isBarcodeOpen, setIsBarcodeOpen] = useState<boolean>(false);
   const [showProteinFinisher, setShowProteinFinisher] = useState<boolean>(false);
@@ -417,7 +417,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
       {kitchenSubTab === 'recipes' && recipesContent && (
         <div
           key="recipes"
-          className={subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'}
+          className={subDir === 'right' ? 'ic-subtab-from-right' : subDir === 'left' ? 'ic-subtab-from-left' : ''}
         >
           {recipesContent}
         </div>
@@ -427,7 +427,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
       {kitchenSubTab === 'ration' && (
         <div
           key="ration"
-          className={`space-y-5 ${subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'}`}
+          className={`space-y-5 ${subDir === 'right' ? 'ic-subtab-from-right' : subDir === 'left' ? 'ic-subtab-from-left' : ''}`}
         >
           {/* Workout-Synced Fuel Banner (Auto Carb Cycling + Pre/Post-Workout Windows) */}
           <div className="slate-card rounded-[20px] p-3.5 space-y-2">
@@ -509,7 +509,15 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[16px] font-semibold tracking-[-0.02em] luma-title">Сводка</h2>
               <div className="flex items-center gap-1.5">
-                <div className="ic-readiness-dial inline-flex items-center gap-0.5 p-0.5 rounded-full">
+                <div className="ic-readiness-dial relative inline-grid grid-cols-2 p-0.5 rounded-full">
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: 'calc((100% - 4px) / 2)',
+                      transform: `translate3d(${nutritionLog.dayType === 'rest' ? 100 : 0}%, 0, 0)`,
+                    }}
+                    className="ic-segmented-thumb pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-[var(--ic-accent)]"
+                  />
                   {(
                     [
                       { id: 'workout', label: 'Тренировка' },
@@ -525,8 +533,8 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                           NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                           setNutritionLog((p) => ({ ...p, dayType: mode.id }));
                         }}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all active:scale-95 ${
-                          active ? 'luma-primary-btn font-semibold' : 'luma-muted hover:opacity-100'
+                        className={`ic-press-sm relative z-10 px-2.5 py-1 rounded-full text-[11px] text-center whitespace-nowrap transition-colors ${
+                          active ? 'text-[var(--ic-accent-fg)] font-semibold' : 'luma-muted font-medium hover:opacity-100'
                         }`}
                       >
                         {mode.label}
@@ -603,28 +611,41 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
             {/* Season Phase Selector (Bulk / Maintain / Cut) */}
             <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--ic-card-border)]">
               <span className="text-[11px] luma-muted">Фаза сезона</span>
-              <div className="inline-flex items-center gap-1">
+              <div className="slate-well relative inline-grid grid-cols-3 p-0.5 rounded-full border border-[var(--ic-card-border)]">
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: 'calc((100% - 4px) / 3)',
+                    transform: `translate3d(${
+                      (seasonPhase === 'cut' ? 0 : seasonPhase === 'maintain' ? 1 : 2) * 100
+                    }%, 0, 0)`,
+                  }}
+                  className="ic-segmented-thumb pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-[var(--ic-accent)]"
+                />
                 {(
                   [
                     { id: 'cut', label: 'Сушка' },
                     { id: 'maintain', label: 'Норма' },
                     { id: 'bulk', label: 'Набор' },
                   ] as const
-                ).map((ph) => (
-                  <button
-                    key={ph.id}
-                    type="button"
-                    onClick={() => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setSeasonPhase(ph.id);
-                    }}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors active:scale-95 ${
-                      seasonPhase === ph.id ? 'luma-primary-btn font-semibold' : 'luma-surface-tile luma-muted'
-                    }`}
-                  >
-                    {ph.label}
-                  </button>
-                ))}
+                ).map((ph) => {
+                  const active = seasonPhase === ph.id;
+                  return (
+                    <button
+                      key={ph.id}
+                      type="button"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setSeasonPhase(ph.id);
+                      }}
+                      className={`ic-press-sm relative z-10 px-2.5 py-1 rounded-full text-[11px] text-center whitespace-nowrap transition-colors ${
+                        active ? 'text-[var(--ic-accent-fg)] font-semibold' : 'luma-muted font-medium hover:opacity-100'
+                      }`}
+                    >
+                      {ph.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -659,8 +680,11 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   </div>
                   <div className="ic-telemetry-track w-full">
                     <div
-                      style={{ width: `${m.pct}%`, backgroundColor: m.color }}
-                      className="ic-bar-spring h-full rounded-full"
+                      style={{
+                        transform: `scaleX(${Math.max(0, Math.min(1, m.pct / 100))})`,
+                        backgroundColor: m.color,
+                      }}
+                      className="ic-bar-gpu w-full h-full rounded-full"
                     />
                   </div>
                   <div className="font-mono tabular text-[10.5px] sm:text-[11px] luma-title font-medium whitespace-nowrap">
@@ -683,7 +707,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       setShowProteinFinisher((v) => !v);
                     }}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
+                    className={`ic-tactile px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                       showProteinFinisher ? 'luma-primary-btn' : 'bg-[var(--ic-accent-soft)] ic-signal-text'
                     }`}
                   >
@@ -1040,7 +1064,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setWaterTrainingBoost((v) => !v);
                   }}
-                  className={`px-2 py-1 rounded-full text-[10px] font-medium transition-all active:scale-95 ${
+                  className={`ic-tactile px-2 py-1 rounded-full text-[10px] font-medium ${
                     waterTrainingBoost
                       ? 'bg-[var(--ic-accent-soft)] text-[var(--ic-ink)] border border-[var(--ic-accent-border)]'
                       : 'luma-surface-tile luma-muted'
@@ -1055,7 +1079,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                     setWaterMl((w) => w + 500);
                     setWaterPulseKey((k) => k + 1);
                   }}
-                  className="px-2 py-1 rounded-full luma-surface-tile text-[10px] font-mono font-semibold luma-title active:scale-95 transition-transform"
+                  className="ic-press-sm px-2 py-1 rounded-full luma-surface-tile text-[10px] font-mono font-semibold luma-title"
                 >
                   +500 мл
                 </button>
@@ -1063,8 +1087,11 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
 
               <div className="ic-telemetry-track w-full">
                 <div
-                  style={{ width: `${waterPct}%`, backgroundColor: waterPct >= 100 ? 'var(--ic-accent)' : 'var(--ic-ink)' }}
-                  className="ic-bar-spring relative h-full rounded-full overflow-hidden"
+                  style={{
+                    transform: `scaleX(${Math.max(0, Math.min(1, waterPct / 100))})`,
+                    backgroundColor: waterPct >= 100 ? 'var(--ic-accent)' : 'var(--ic-ink)',
+                  }}
+                  className="ic-bar-gpu relative w-full h-full rounded-full overflow-hidden"
                 >
                   {waterPulseKey > 0 && (
                     <span key={waterPulseKey} className="ic-water-shimmer pointer-events-none absolute inset-0" />
@@ -1178,22 +1205,33 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                 <div className="slate-well rounded-xl p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold luma-title">Заготовка наперёд</span>
-                    <div className="flex items-center gap-1">
-                      {([2, 3] as const).map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() => {
-                            NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                            setPrepBatchDays(d);
-                          }}
-                          className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${
-                            prepBatchDays === d ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
-                          }`}
-                        >
-                          {d} дня
-                        </button>
-                      ))}
+                    <div className="ic-readiness-dial relative inline-grid grid-cols-2 p-0.5 rounded-full">
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          width: 'calc((100% - 4px) / 2)',
+                          transform: `translate3d(${prepBatchDays === 3 ? 100 : 0}%, 0, 0)`,
+                        }}
+                        className="ic-segmented-thumb pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-[var(--ic-accent)]"
+                      />
+                      {([2, 3] as const).map((d) => {
+                        const active = prepBatchDays === d;
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => {
+                              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                              setPrepBatchDays(d);
+                            }}
+                            className={`ic-press-sm relative z-10 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold text-center whitespace-nowrap transition-colors ${
+                              active ? 'text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
+                            }`}
+                          >
+                            {d} дня
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                   {(prepSummary.missing.length > 0 || prepSummary.inFridge.length > 0) && (
@@ -1285,7 +1323,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
       {kitchenSubTab === 'fridge' && (
         <div
           key="fridge"
-          className={`space-y-4 ${subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'}`}
+          className={`space-y-4 ${subDir === 'right' ? 'ic-subtab-from-right' : subDir === 'left' ? 'ic-subtab-from-left' : ''}`}
         >
           <div className="slate-card rounded-[20px] p-4 space-y-3.5">
             <div className="flex items-center justify-between">
@@ -1449,7 +1487,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
         <div
           key="shopping"
           className={`slate-card rounded-[20px] p-4 space-y-3.5 ${
-            subDir === 'right' ? 'ic-tab-from-right' : 'ic-tab-from-left'
+            subDir === 'right' ? 'ic-subtab-from-right' : subDir === 'left' ? 'ic-subtab-from-left' : ''
           }`}
         >
           <div className="flex items-center justify-between">

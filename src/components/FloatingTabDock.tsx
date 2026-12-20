@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 
 export interface FloatingDockTab<T extends string = string> {
@@ -15,28 +15,79 @@ interface FloatingTabDockProps<T extends string = string> {
   soundEnabled: boolean;
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 export function FloatingTabDock<T extends string = string>({
   tabs,
   activeTab,
   onSelectTab,
   hapticsEnabled,
-  soundEnabled,
 }: FloatingTabDockProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const sliderRef = useRef<HTMLDivElement | null>(null);
+  const capsuleRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
   const startXRef = useRef<number>(0);
   const movedRef = useRef<boolean>(false);
+  const isDraggingRef = useRef<boolean>(false);
+  const dragPctRef = useRef<number | null>(null);
+  const dragRafRef = useRef<number | null>(null);
   const suppressClickUntilRef = useRef<number>(0);
   const lastPreviewIdxRef = useRef<number>(-1);
+  const prevActiveTabRef = useRef<T>(activeTab);
+  const popSeqRef = useRef<number>(0);
 
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragPct, setDragPct] = useState<number | null>(null);
+  if (prevActiveTabRef.current !== activeTab) {
+    prevActiveTabRef.current = activeTab;
+    popSeqRef.current += 1;
+  }
 
   const count = Math.max(1, tabs.length);
   const activeIdx = Math.max(
     0,
     tabs.findIndex((t) => t.id === activeTab)
   );
+
+  const setCapsuleDraggingVisual = (dragging: boolean) => {
+    const capsule = capsuleRef.current;
+    if (!capsule) return;
+    capsule.classList.toggle('ic-dock-pill-dragging', dragging);
+    capsule.classList.toggle('scale-[1.045]', dragging);
+    capsule.classList.toggle('scale-100', !dragging);
+  };
+
+  const applySliderPosition = (pct: number, immediate: boolean) => {
+    const slider = sliderRef.current;
+    if (!slider) return;
+    const reduced = prefersReducedMotion();
+    slider.style.transition =
+      immediate || reduced
+        ? 'none'
+        : 'transform var(--ic-dur-sheet, 340ms) var(--ic-ease-spring, cubic-bezier(0.22, 1, 0.36, 1))';
+    slider.style.willChange = immediate ? 'transform' : '';
+    slider.style.transform = `translate3d(${pct.toFixed(2)}%, 0, 0)`;
+  };
+
+  // Keep slider aligned with activeIdx whenever not actively dragging.
+  // Transform is owned by the DOM (not the style prop) so re-renders mid-drag never snap it back.
+  const sliderMountedRef = useRef<boolean>(false);
+  useLayoutEffect(() => {
+    if (isDraggingRef.current) return;
+    applySliderPosition(activeIdx * 100, !sliderMountedRef.current);
+    sliderMountedRef.current = true;
+  }, [activeIdx, count]);
+
+  useEffect(() => {
+    return () => {
+      if (dragRafRef.current !== null) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = null;
+      }
+    };
+  }, []);
 
   const selectByIndex = (nextIdx: number) => {
     const clamped = Math.max(0, Math.min(count - 1, nextIdx));
@@ -65,6 +116,12 @@ export function FloatingTabDock<T extends string = string>({
     return { elasticPct: elasticSlot * 100, snappedIdx };
   };
 
+  const flushDragFrame = () => {
+    dragRafRef.current = null;
+    if (!isDraggingRef.current || dragPctRef.current === null) return;
+    applySliderPosition(dragPctRef.current, true);
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     pointerIdRef.current = e.pointerId;
@@ -80,7 +137,8 @@ export function FloatingTabDock<T extends string = string>({
     const dx = Math.abs(e.clientX - startXRef.current);
     if (!movedRef.current && dx > 8) {
       movedRef.current = true;
-      setIsDragging(true);
+      isDraggingRef.current = true;
+      setCapsuleDraggingVisual(true);
       try {
         e.currentTarget.setPointerCapture?.(e.pointerId);
       } catch {}
@@ -89,7 +147,10 @@ export function FloatingTabDock<T extends string = string>({
 
     const pos = computeDragPosition(e.clientX);
     if (!pos) return;
-    setDragPct(pos.elasticPct);
+    dragPctRef.current = pos.elasticPct;
+    if (dragRafRef.current === null) {
+      dragRafRef.current = requestAnimationFrame(flushDragFrame);
+    }
 
     if (pos.snappedIdx !== lastPreviewIdxRef.current) {
       lastPreviewIdxRef.current = pos.snappedIdx;
@@ -105,25 +166,32 @@ export function FloatingTabDock<T extends string = string>({
       }
     } catch {}
 
+    if (dragRafRef.current !== null) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
+
     const wasDragging = movedRef.current;
     pointerIdRef.current = null;
     movedRef.current = false;
+    isDraggingRef.current = false;
+    dragPctRef.current = null;
+    setCapsuleDraggingVisual(false);
 
     if (wasDragging) {
       suppressClickUntilRef.current = performance.now() + 120;
       const pos = computeDragPosition(e.clientX);
       if (pos) {
         selectByIndex(pos.snappedIdx);
+        applySliderPosition(pos.snappedIdx * 100, false);
+        return;
       }
     }
-    setIsDragging(false);
-    setDragPct(null);
+    applySliderPosition(activeIdx * 100, false);
   };
 
-  const sliderTranslatePct = dragPct !== null ? dragPct : activeIdx * 100;
-
   return (
-    <div className="fixed bottom-[calc(0.85rem+env(safe-area-inset-bottom))] left-0 right-0 px-4 z-50 pointer-events-none flex justify-center">
+    <div className="ic-vt-chrome-dock fixed bottom-[calc(0.85rem+var(--sab))] left-0 right-0 px-4 z-50 pointer-events-none flex justify-center">
       <nav
         aria-label="Основная навигация"
         className="pointer-events-auto luma-floating-nav relative rounded-full p-[5px] w-full max-w-[276px] touch-none select-none"
@@ -134,24 +202,19 @@ export function FloatingTabDock<T extends string = string>({
           onPointerMove={onPointerMove}
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
-          className="relative grid grid-cols-3"
+          style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+          className="relative grid"
         >
-          {/* Interactive 1:1 iOS 18 Draggable Tonal Capsule */}
+          {/* Interactive 1:1 iOS 18 Draggable Tonal Capsule (zero re-render rAF drag) */}
           <div
+            ref={sliderRef}
             aria-hidden="true"
-            style={{
-              width: `${100 / count}%`,
-              transform: `translate3d(${sliderTranslatePct}%, 0, 0)`,
-              transition: isDragging
-                ? 'none'
-                : 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-            className="absolute inset-y-0 left-0 pointer-events-none will-change-transform"
+            style={{ width: `${100 / count}%` }}
+            className="liquid-nav-slider absolute inset-y-0 left-0 pointer-events-none"
           >
             <div
-              className={`liquid-nav-capsule w-full h-full rounded-full transition-transform duration-200 ${
-                isDragging ? 'scale-[1.045] ic-dock-pill-dragging' : 'scale-100'
-              }`}
+              ref={capsuleRef}
+              className="liquid-nav-capsule w-full h-full rounded-full transition-transform duration-200 scale-100"
             />
           </div>
 
@@ -165,13 +228,15 @@ export function FloatingTabDock<T extends string = string>({
                   if (performance.now() < suppressClickUntilRef.current) return;
                   selectByIndex(idx);
                 }}
-                className={`relative z-10 py-2 px-1 rounded-full flex flex-col items-center justify-center gap-1 transition-colors duration-200 active:scale-95 focus:outline-none cursor-pointer ${
+                aria-current={isActive ? 'page' : undefined}
+                className={`ic-press-sm relative z-10 py-2 px-1 rounded-full flex flex-col items-center justify-center gap-1 focus:outline-none cursor-pointer ${
                   isActive ? 'luma-nav-active' : 'luma-nav-idle'
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center transition-transform duration-200 ${
-                    isActive ? 'scale-[1.04]' : 'scale-100'
+                  key={isActive && popSeqRef.current > 0 ? `${tab.id}-${popSeqRef.current}` : tab.id}
+                  className={`flex items-center justify-center ${
+                    isActive && popSeqRef.current > 0 ? 'liquid-tab-icon-active' : ''
                   }`}
                 >
                   {tab.icon}

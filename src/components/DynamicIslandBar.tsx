@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckIcon, CloseIcon } from './Icons';
+import { BoltIcon, CheckIcon, CloseIcon, FlameIcon, TrophyIcon } from './Icons';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { formatTime } from '../engine/math';
 import { useRestTimer } from '../hooks/useRestTimerStore';
+import type { CoopNudgeMessage } from '../stores/coopStore';
 
 export interface PendingSetInfo {
   setKey: string;
@@ -40,7 +41,7 @@ interface DynamicIslandBarProps {
   undoLabel?: string;
   onUndo?: () => void;
   ghostBadge?: string | null;
-  coopNudge?: { from: string; label: string; at: number } | null;
+  coopNudge?: CoopNudgeMessage | null;
   onDismissCoopNudge?: () => void;
 }
 
@@ -95,7 +96,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
   const strokeDashoffset = circumference - (progressPct / 100) * circumference;
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 top-fade-cap pt-[max(0.8rem,env(safe-area-inset-top))] pb-3 px-3 pointer-events-none flex justify-center">
+    <div className="ic-vt-chrome-top fixed top-0 left-0 right-0 z-50 top-fade-cap pt-[max(0.8rem,var(--sat))] pb-3 px-3 pointer-events-none flex justify-center">
       <div
         onClick={() => {
           NativeiOSBridge.haptic('light', hapticsEnabled);
@@ -142,15 +143,23 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
             className="ic-island-toast-in flex items-center justify-between gap-2.5 min-w-0 px-0.5"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              <span className="text-[11px] font-semibold text-emerald-300 shrink-0">
+              {coopNudge.icon === 'flame' ? (
+                <FlameIcon className="w-3.5 h-3.5 ic-signal-text shrink-0" />
+              ) : coopNudge.icon === 'bolt' ? (
+                <BoltIcon className="w-3.5 h-3.5 ic-signal-text shrink-0" />
+              ) : coopNudge.icon === 'trophy' ? (
+                <TrophyIcon className="w-3.5 h-3.5 ic-signal-text shrink-0" />
+              ) : (
+                <span className="w-2 h-2 rounded-full bg-[var(--ic-status-done-ink)] ic-live-dot shrink-0" />
+              )}
+              <span className="text-[11px] font-semibold text-[var(--ic-status-done-ink)] shrink-0">
                 {coopNudge.from}:
               </span>
-              <span className="text-xs font-bold text-white truncate max-w-[46vw]">
+              <span className="text-xs font-bold luma-title truncate max-w-[46vw]">
                 {coopNudge.label}
               </span>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 font-mono text-[9px] font-bold text-emerald-200 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-[var(--ic-status-done-bg)] border border-[var(--ic-status-done-border)] font-mono text-[9px] font-bold text-[var(--ic-status-done-ink)] shrink-0">
               CO-OP
             </span>
           </div>
@@ -171,7 +180,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   e.stopPropagation();
                   onUndo();
                 }}
-                className="px-2.5 py-0.5 rounded-full bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] font-mono text-[10px] font-bold shrink-0 active:scale-90 transition-transform"
+                className="ic-press-sm px-2.5 py-0.5 rounded-full bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] font-mono text-[10px] font-bold shrink-0"
               >
                 Отменить
               </button>
@@ -270,7 +279,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   setExpanded(false);
                 }}
                 aria-label="Свернуть"
-                className="w-7 h-7 rounded-full luma-surface-tile luma-muted hover:opacity-100 flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                className="ic-press-sm w-7 h-7 rounded-full luma-surface-tile luma-muted hover:opacity-100 flex items-center justify-center shrink-0"
               >
                 <CloseIcon className="w-3.5 h-3.5" />
               </button>
@@ -288,16 +297,16 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                 <div className="ic-telemetry-track flex-1">
                   <div
                     style={{
-                      width: `${progressPct}%`,
+                      transform: `scaleX(${Math.max(0.02, progressPct / 100)})`,
                       backgroundColor: isFinalThree ? '#F59E0B' : 'var(--ic-accent)',
                     }}
-                    className="h-full transition-all duration-500 ease-linear"
+                    className="ic-bar-gpu w-full h-full rounded-full"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={stopTimer}
-                  className="px-2.5 py-1 rounded-lg ic-mono-btn font-mono text-[10px] active:scale-95"
+                  className="ic-press-sm px-2.5 py-1 rounded-lg ic-mono-btn font-mono text-[10px]"
                 >
                   Стоп
                 </button>
@@ -314,7 +323,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   key={t.sec}
                   type="button"
                   onClick={() => startTimer(t.sec)}
-                  className="py-2 rounded-xl luma-surface-tile font-mono text-xs luma-title active:scale-95 transition-all"
+                  className="ic-tactile py-2 rounded-xl luma-surface-tile font-mono text-xs luma-title"
                 >
                   {t.label}
                 </button>
@@ -326,7 +335,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                 <button
                   type="button"
                   onClick={onCompleteNext}
-                  className="luma-primary-btn flex-1 py-2.5 rounded-xl text-xs font-semibold active:scale-95 transition-all"
+                  className="ic-tactile luma-primary-btn flex-1 py-2.5 rounded-xl text-xs font-semibold"
                 >
                   Закрыть подход ✓
                 </button>
@@ -338,7 +347,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   setExpanded(false);
                   onOpenPrograms();
                 }}
-                className="luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium luma-title active:scale-95"
+                className="ic-tactile luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium luma-title"
               >
                 Циклы
               </button>
@@ -349,7 +358,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   setExpanded(false);
                   onOpenSettings();
                 }}
-                className="luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium luma-title active:scale-95"
+                className="ic-tactile luma-surface-tile px-3 py-2.5 rounded-xl text-xs font-medium luma-title"
               >
                 Настройки
               </button>

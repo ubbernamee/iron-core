@@ -58,6 +58,18 @@ const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: 'data', label: 'Данные' },
 ];
 
+const SETTINGS_TAB_ORDER: Record<SettingsTab, number> = {
+  appearance: 0,
+  device: 1,
+  data: 2,
+};
+
+const COOP_NUDGE_POSITIONS: { id: CoopNudgePosition; label: string }[] = [
+  { id: 'island', label: 'Остров' },
+  { id: 'dock', label: 'Над доком' },
+  { id: 'center', label: 'Центр' },
+];
+
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   isSettingsSheetOpen,
   setIsSettingsSheetOpen,
@@ -78,6 +90,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   applyBackupPayload,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
+  const [subDir, setSubDir] = useState<'none' | 'left' | 'right'>('none');
   const [vaultItems, setVaultItems] = useState<VaultMediaItem[]>([]);
   const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState<string>('');
@@ -103,6 +116,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const activeTabIdx = Math.max(
     0,
     SETTINGS_TABS.findIndex((t) => t.id === activeTab)
+  );
+  const subTabAnimClass =
+    subDir === 'right' ? 'ic-subtab-from-right' : subDir === 'left' ? 'ic-subtab-from-left' : '';
+  const activeNudgePosIdx = Math.max(
+    0,
+    COOP_NUDGE_POSITIONS.findIndex((o) => o.id === (iosSettings.coopNudgePosition || 'dock'))
   );
 
   return (
@@ -134,7 +153,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => {
+                    if (tab.id === activeTab) return;
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setSubDir(
+                      SETTINGS_TAB_ORDER[tab.id] > SETTINGS_TAB_ORDER[activeTab] ? 'right' : 'left'
+                    );
                     setActiveTab(tab.id);
                   }}
                   className={`relative z-10 py-1.5 rounded-full text-xs font-semibold transition-colors ${
@@ -150,7 +173,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
         {/* ================= TAB 1: APPEARANCE ================= */}
         {activeTab === 'appearance' && (
-          <div className="space-y-3.5">
+          <div key="appearance" className={`space-y-3.5 ${subTabAnimClass}`}>
             <div className="ic-grouped-section">
               <div className="ic-grouped-row space-y-3">
                 <div className="font-semibold luma-title">Материалы</div>
@@ -219,7 +242,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                           if (th.id === 'rose-quartz') setAccentPreset('rose');
                           if (th.id === 'lilac-velvet') setAccentPreset('lavender');
                         }}
-                        className={`p-2.5 rounded-xl text-left transition-all active:scale-95 flex items-center gap-2.5 ${
+                        className={`ic-tactile p-2.5 rounded-xl text-left flex items-center gap-2.5 ${
                           active
                             ? 'ic-mono-pill-active luma-title'
                             : 'luma-surface-tile opacity-80 hover:opacity-100'
@@ -289,7 +312,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     setIosSettings((s) => ({ ...s, winterMode: s.winterMode === false }));
                   }}
                   className={`ic-ios-switch shrink-0 ${iosSettings.winterMode !== false ? 'is-on' : ''}`}
-                />
+                >
+                  <div className="ic-ios-switch-thumb" />
+                </button>
               </div>
             </div>
           </div>
@@ -297,7 +322,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
         {/* ================= TAB 2: DEVICE, SOUND & iOS ================= */}
         {activeTab === 'device' && (
-          <div className="space-y-3.5">
+          <div key="device" className={`space-y-3.5 ${subTabAnimClass}`}>
             {/* Sound & Haptics */}
             <div className="ic-grouped-section">
               <div className="ic-grouped-row flex items-center justify-between gap-3">
@@ -444,14 +469,16 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                     Тест
                   </button>
                 </div>
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl slate-well">
-                  {(
-                    [
-                      { id: 'island', label: 'Остров' },
-                      { id: 'dock', label: 'Над доком' },
-                      { id: 'center', label: 'Центр' },
-                    ] as { id: CoopNudgePosition; label: string }[]
-                  ).map((opt) => {
+                <div className="relative grid grid-cols-3 p-1 rounded-xl slate-well">
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: 'calc((100% - 8px) / 3)',
+                      transform: `translate3d(${activeNudgePosIdx * 100}%, 0, 0)`,
+                    }}
+                    className="ic-segmented-thumb pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg ic-mono-pill-active"
+                  />
+                  {COOP_NUDGE_POSITIONS.map((opt) => {
                     const active = (iosSettings.coopNudgePosition || 'dock') === opt.id;
                     return (
                       <button
@@ -461,8 +488,8 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                           NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                           setIosSettings((s) => ({ ...s, coopNudgePosition: opt.id }));
                         }}
-                        className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
-                          active ? 'ic-mono-pill-active luma-title' : 'luma-muted'
+                        className={`ic-press-sm relative z-10 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                          active ? 'luma-title' : 'luma-muted'
                         }`}
                       >
                         {opt.label}
@@ -552,7 +579,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
 
         {/* ================= TAB 3: DATA & BACKUPS ================= */}
         {activeTab === 'data' && (
-          <div className="space-y-3.5">
+          <div key="data" className={`space-y-3.5 ${subTabAnimClass}`}>
             <div className="ic-grouped-section">
               <div className="ic-grouped-row flex items-center justify-between gap-2">
                 <div>

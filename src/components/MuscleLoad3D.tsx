@@ -1,13 +1,43 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { createDarkStudioEnvironment, createDracoGLTFLoader, getMicroReliefBumpMap } from '../utils/studio3dEnv';
+import {
+  clampDelta,
+  createDarkStudioEnvironment,
+  dampAlpha,
+  dampAngleShortest,
+  disposeObject3DResources,
+  getMicroReliefBumpMap,
+  normalizeAngleDelta,
+  prefersReducedMotion,
+  subscribeReducedMotion,
+} from '../utils/studio3dEnv';
 import { createAnatomicalHand, FORE_VEC_LEFT, FORE_VEC_RIGHT, trimPrimitiveHands, WRIST_POS_LEFT, WRIST_POS_RIGHT } from '../utils/humanHands3D';
-import { applyAnatomyMorph, applyAthletePoseSmooth, AthleteGender, AthletePoseId, AthletePoseRig, attachAthleteSkinWeights, buildApparelOverlayGeometry, createFemalePonytail, createPremiumApparelMaterial, getApparelShadeMultiplier } from '../utils/athleteAnatomy3D';
+import {
+  applyAnatomyMorph,
+  applyAthletePoseSmooth,
+  AthleteGender,
+  AthletePoseId,
+  AthletePoseRig,
+  attachAthleteSkinWeights,
+  blendMorphedGeometry,
+  buildApparelOverlayGeometry,
+  createFemalePonytail,
+  createPremiumApparelMaterial,
+  getApparelShadeMultiplier,
+} from '../utils/athleteAnatomy3D';
 import { BodyMeasurementEntry, MuscleGroupId } from '../types';
 import type { UserProfile } from '../utils/appHelpers';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 import { CheckIcon } from './Icons';
 import { loadAthleteSculpture, resetSculptureCache } from '../utils/athleteSculptureLoader';
+
+const HEAT_POW_LUT = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const h = i / 255;
+  const rawSmooth = h * h * (3 - 2 * h);
+  HEAT_POW_LUT[i] = Math.pow(rawSmooth, 1.32);
+}
 
 interface MuscleLoad3DProps {
   todayLoad: Partial<Record<MuscleGroupId, number>>;
@@ -117,15 +147,18 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     dirtyColorsRef.current = true;
   }, [viewMode]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [isAutoSpin, setIsAutoSpin] = useState<boolean>(true);
+  const [isAutoSpin, setIsAutoSpin] = useState<boolean>(() => !prefersReducedMotion());
   const [renderMode, setRenderMode] = useState<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
   const renderModeRef = useRef<'titanium' | 'bioscan' | 'wireframe' | 'xray'>('titanium');
   const [poseId, setPoseId] = useState<AthletePoseId>('stance');
   const poseIdRef = useRef<AthletePoseId>('stance');
+  const poseChangedAtRef = useRef<number>(0);
   const cachedScrollTiltRef = useRef<number>(0);
+  const currentScrollTiltRef = useRef<number>(0);
   const lastRectReadRef = useRef<number>(0);
   const winterModeRef = useRef<boolean>(winterMode);
   winterModeRef.current = winterMode;
+  const reducedMotionRef = useRef<boolean>(prefersReducedMotion());
   const sortedMeasurements = useMemo(
     () => [...bodyMeasurements].sort((a, b) => a.date.localeCompare(b.date)),
     [bodyMeasurements]
@@ -180,6 +213,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
   useEffect(() => {
     poseIdRef.current = poseId;
+    poseChangedAtRef.current = performance.now();
   }, [poseId]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'webgl-error' | 'model-error'>('loading');
   const [retryTick, setRetryTick] = useState<number>(0);
@@ -191,16 +225,18 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   const targetCamZRef = useRef<number>(4.35);
   const currentCamYRef = useRef<number>(0.03);
   const currentCamZRef = useRef<number>(4.35);
+  const currentLookYRef = useRef<number>(0.03 * 0.88 - 0.02);
   const focusedAnchorRef = useRef<[number, number, number] | null>(null);
   const currentAngleRef = useRef<number>(0.24);
   const targetPitchRef = useRef<number>(0.03);
   const currentPitchRef = useRef<number>(0.03);
   const isDraggingRef = useRef<boolean>(false);
-  const autoSpinRef = useRef<boolean>(true);
+  const autoSpinRef = useRef<boolean>(!prefersReducedMotion());
   const activeLoadRef = useRef<Partial<Record<MuscleGroupId, number>>>(todayLoad);
   const focusedIndicesRef = useRef<Set<number>>(new Set());
   const hapticsRef = useRef<boolean>(hapticsEnabled);
   const dirtyColorsRef = useRef<boolean>(true);
+  const wakeRenderRef = useRef<(() => void) | null>(null);
 
   hapticsRef.current = hapticsEnabled;
 
@@ -246,16 +282,21 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
   useEffect(() => {
     dirtyColorsRef.current = true;
-  }, [activeLoad]);
+    wakeRenderRef.current?.();
+  }, [activeLoad, viewMode, renderMode, poseId, winterMode, morphParams, focusedItem]);
 
   const handleSelectPill = (item: MusclePillItem) => {
     NativeiOSBridge.haptic('light', hapticsEnabled);
     autoSpinRef.current = false;
+    setIsAutoSpin(false);
     setFocusedId((prev) => {
       if (prev === item.id) return null;
-      targetAngleRef.current = item.bestAngle;
+      // Rotate along the shortest signed arc [-PI, +PI] instead of unwinding multiple turns
+      targetAngleRef.current =
+        currentAngleRef.current + normalizeAngleDelta(item.bestAngle - currentAngleRef.current);
       return item.id;
     });
+    wakeRenderRef.current?.();
   };
 
   const handleSwitchSide = (nextSide: BodySide) => {
@@ -263,7 +304,11 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     setSide(nextSide);
     setFocusedId(null);
     autoSpinRef.current = false;
-    targetAngleRef.current = nextSide === 'front' ? 0.18 : Math.PI + 0.18;
+    setIsAutoSpin(false);
+    const desired = nextSide === 'front' ? 0.18 : Math.PI + 0.18;
+    targetAngleRef.current =
+      currentAngleRef.current + normalizeAngleDelta(desired - currentAngleRef.current);
+    wakeRenderRef.current?.();
   };
 
   // ================= UNIFIED REALISTIC 3D HUMAN SCULPTURE ENGINE =================
@@ -284,10 +329,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 2);
+    const isMobileViewport = window.innerWidth < 768;
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.25 : 2);
     renderer.setPixelRatio(dpr);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = document.documentElement.getAttribute('data-theme') === 'luma-light' ? 1.12 : 1.02;
+    let isLightStudio = document.documentElement.getAttribute('data-theme') === 'luma-light';
+    renderer.toneMappingExposure = isLightStudio ? 1.12 : 1.02;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -296,34 +343,34 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     host.replaceChildren();
     host.appendChild(renderer.domElement);
     let contextLost = false;
+    let needsRender = true;
+    let startAnim = () => {};
     const onWebglContextLost = (ev: Event) => {
       ev.preventDefault();
       contextLost = true;
     };
     const onWebglContextRestored = () => {
       contextLost = false;
+      needsRender = true;
+      startAnim();
     };
     renderer.domElement.addEventListener('webglcontextlost', onWebglContextLost, false);
     renderer.domElement.addEventListener('webglcontextrestored', onWebglContextRestored, false);
 
-
     const scene = new THREE.Scene();
-    const isLightStudioInit = document.documentElement.getAttribute('data-theme') === 'luma-light';
     const initAccent = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim();
-    const envRT = createDarkStudioEnvironment(renderer, isLightStudioInit, initAccent);
+    let envRT = createDarkStudioEnvironment(renderer, isLightStudio, initAccent);
     scene.environment = envRT.texture;
-    const width = Math.max(host.clientWidth, 180);
-    const height = Math.max(host.clientHeight, 300);
-    renderer.setSize(width, height, false);
+    let viewportW = Math.max(host.clientWidth, 180);
+    let viewportH = Math.max(host.clientHeight, 300);
+    renderer.setSize(viewportW, viewportH, false);
 
-    const camera = new THREE.PerspectiveCamera(31, width / height, 0.1, 30);
+    const camera = new THREE.PerspectiveCamera(31, viewportW / viewportH, 0.1, 30);
     camera.position.set(0, 0.03, 4.35);
-    camera.lookAt(0, -0.02, 0);
+    camera.lookAt(0, currentLookYRef.current, 0);
 
     // Dark Graphite Studio 3-point + theme-aware anatomical rim lighting
-    const isLightStudio = document.documentElement.getAttribute('data-theme') === 'luma-light';
-    const cssAccent = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim();
-    const themeRimColor = new THREE.Color(cssAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
+    const themeRimColor = new THREE.Color(initAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
 
     const hemi = new THREE.HemisphereLight(
       isLightStudio ? 0xffffff : 0xdbe6f6,
@@ -365,7 +412,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       color: 0xdbeafe,
       size: 0.022,
       transparent: true,
-      opacity: 0.65,
+      opacity: winterModeRef.current ? 0.65 : 0,
       depthWrite: false,
     });
     const snowPoints = new THREE.Points(snowGeo, snowMat);
@@ -373,8 +420,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       uTime: { value: 0 },
       uMode: { value: 0 },
       uWinter: { value: winterModeRef.current ? 1 : 0 },
+      uReducedMotion: { value: reducedMotionRef.current ? 1 : 0 },
     };
-    snowPoints.visible = shaderUniforms.uWinter.value > 0.5;
+    snowPoints.visible = shaderUniforms.uWinter.value > 0.01;
     scene.add(snowPoints);
 
     // Dual concentric calibrated studio turntable pedestal under feet
@@ -392,7 +440,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
     const outerRingGeo = new THREE.RingGeometry(0.54, 0.552, 72);
     const outerRingMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+      color: isLightStudio ? 0x111214 : 0xffffff,
       transparent: true,
       opacity: 0.14,
       side: THREE.DoubleSide,
@@ -409,16 +457,22 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const ftCtx = ftShadowCanvas.getContext('2d');
     if (ftCtx) {
       const g = ftCtx.createRadialGradient(64, 64, 6, 64, 64, 58);
-      g.addColorStop(0, isLightStudio ? 'rgba(15,23,42,0.48)' : 'rgba(0,0,0,0.90)');
-      g.addColorStop(0.55, isLightStudio ? 'rgba(15,23,42,0.18)' : 'rgba(0,0,0,0.42)');
+      g.addColorStop(0, 'rgba(0,0,0,0.86)');
+      g.addColorStop(0.55, 'rgba(0,0,0,0.38)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ftCtx.fillStyle = g;
       ftCtx.fillRect(0, 0, 128, 128);
     }
     const ftShadowTex = new THREE.CanvasTexture(ftShadowCanvas);
+    const ftShadowMat = new THREE.MeshBasicMaterial({
+      map: ftShadowTex,
+      transparent: true,
+      opacity: isLightStudio ? 0.52 : 1.0,
+      depthWrite: false,
+    });
     const ftShadowMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.86, 0.86),
-      new THREE.MeshBasicMaterial({ map: ftShadowTex, transparent: true, depthWrite: false })
+      ftShadowMat
     );
     ftShadowMesh.rotation.x = -Math.PI / 2;
     ftShadowMesh.position.y = -0.992;
@@ -426,9 +480,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
     const discGeo = new THREE.CircleGeometry(0.42, 48);
     const discMat = new THREE.MeshBasicMaterial({
-      color: 0x07090d,
+      color: isLightStudio ? 0xd8dce3 : 0x07090d,
       transparent: true,
-      opacity: 0.5,
+      opacity: isLightStudio ? 0.35 : 0.5,
       side: THREE.DoubleSide,
     });
     const floorDisc = new THREE.Mesh(discGeo, discMat);
@@ -437,11 +491,11 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     athleteGroup.add(floorDisc);
 
     let bodyGeo: THREE.BufferGeometry | null = null;
-    let bodyMat: THREE.MeshPhysicalMaterial | null = null;
+    let bodyMat: THREE.MeshStandardMaterial | null = null;
     let baseTrimmedPos: Float32Array | null = null;
     let posAttr: THREE.BufferAttribute | null = null;
-    let customGlbGroup: THREE.Group | null = null;
-    let handMat: THREE.MeshPhysicalMaterial | null = null;
+    let normAttr: THREE.BufferAttribute | null = null;
+    let handMat: THREE.MeshStandardMaterial | null = null;
     const wireBodyMat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       wireframe: true,
@@ -456,16 +510,40 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     });
     let leftHandGroup: THREE.Group | null = null;
     let rightHandGroup: THREE.Group | null = null;
+    let leftHandMesh: THREE.Mesh | null = null;
+    let rightHandMesh: THREE.Mesh | null = null;
     let femalePonytailGroup: THREE.Group | null = null;
+    const ponytailMats: THREE.MeshStandardMaterial[] = [];
     let femaleApparelMesh: THREE.SkinnedMesh | null = null;
     let femaleApparelGeo: THREE.BufferGeometry | null = null;
     let femaleApparelMat: THREE.MeshStandardMaterial | null = null;
     let femaleApparelMap: Int32Array | null = null;
 
+    // Preallocated morph buffers for smooth ~260ms male <-> female & Digital Twin transitions
+    let morphFromPos: Float32Array | null = null;
+    let morphToPos: Float32Array | null = null;
+    let morphFromNorm: Float32Array | null = null;
+    let morphToNorm: Float32Array | null = null;
+    let morphScratchGeo: THREE.BufferGeometry | null = null;
+    let morphInitialized = false;
+    let morphProgress = 1;
+    const MORPH_DURATION_SEC = 0.26;
+    let currentHandScale = morphParamsRef.current.isFemale ? 0.90 : 1.0;
+    let morphFromHandScale = currentHandScale;
+    let morphToHandScale = currentHandScale;
+    let currentFemaleBlend = morphParamsRef.current.isFemale ? 1 : 0;
+    let morphFromFemaleBlend = currentFemaleBlend;
+    let morphToFemaleBlend = currentFemaleBlend;
+    let appliedRenderMode: string | null = null;
+    let lastHeatmapFemaleBlend = -1;
+
     // X-Ray / Biomechanics internal joint stress indicators (shoulders, lower back, knees)
     const jointNodesGroup = new THREE.Group();
     jointNodesGroup.visible = false;
     athleteGroup.add(jointNodesGroup);
+    const xrayLowColor = new THREE.Color(0x38bdf8);
+    const xrayMidColor = new THREE.Color(0xf59e0b);
+    const xrayHighColor = new THREE.Color(0xf43f5e);
     const jointSpecs: Array<{ pos: [number, number, number]; muscles: MuscleGroupId[] }> = [
       { pos: [-0.22, 0.56, -0.01], muscles: ['front_delts', 'side_delts', 'chest'] },
       { pos: [0.22, 0.56, -0.01], muscles: ['front_delts', 'side_delts', 'chest'] },
@@ -473,6 +551,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       { pos: [-0.14, -0.47, 0.02], muscles: ['quads', 'hamstrings', 'calves'] },
       { pos: [0.14, -0.47, 0.02], muscles: ['quads', 'hamstrings', 'calves'] },
     ];
+    const jointSphereGeo = new THREE.SphereGeometry(0.036, 14, 12);
     const jointMeshes = jointSpecs.map((js) => {
       const mat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
@@ -480,17 +559,94 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         opacity: 0.85,
         depthTest: false,
       });
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), mat);
+      const m = new THREE.Mesh(jointSphereGeo, mat);
       m.position.set(js.pos[0], js.pos[1], js.pos[2]);
       jointNodesGroup.add(m);
       return { mesh: m, mat, muscles: js.muscles };
     });
 
-    const applyDigitalTwinMorph = () => {
-      if (!baseTrimmedPos || !posAttr || !bodyGeo) return;
+    const syncFemaleApparelGeometry = () => {
+      if (!femaleApparelGeo || !femaleApparelMap || !posAttr || !normAttr) return;
+      const bPosArr = posAttr.array as Float32Array;
+      const bNormArr = normAttr.array as Float32Array;
+      const aPosAttr = femaleApparelGeo.getAttribute('position') as THREE.BufferAttribute;
+      const aNormAttr = femaleApparelGeo.getAttribute('normal') as THREE.BufferAttribute;
+      const aPosArr = aPosAttr.array as Float32Array;
+      const aNormArr = aNormAttr.array as Float32Array;
+      const offset = 0.008;
+      const len = femaleApparelMap.length;
+      for (let i = 0; i < len; i++) {
+        const src3 = femaleApparelMap[i] * 3;
+        const dst3 = i * 3;
+        const nx = bNormArr[src3];
+        const ny = bNormArr[src3 + 1];
+        const nz = bNormArr[src3 + 2];
+        aPosArr[dst3] = bPosArr[src3] + nx * offset;
+        aPosArr[dst3 + 1] = bPosArr[src3 + 1] + ny * offset;
+        aPosArr[dst3 + 2] = bPosArr[src3 + 2] + nz * offset;
+        aNormArr[dst3] = nx;
+        aNormArr[dst3 + 1] = ny;
+        aNormArr[dst3 + 2] = nz;
+      }
+      aPosAttr.needsUpdate = true;
+      aNormAttr.needsUpdate = true;
+    };
+
+    const syncFemaleOverlayVisibility = (femaleBlend: number, mode: string) => {
+      const wantWire = mode === 'wireframe';
+      const wantXray = mode === 'xray';
+
+      if (femaleApparelMesh && femaleApparelMat) {
+        const showApparel = femaleBlend > 0.01 && !wantWire && !wantXray;
+        femaleApparelMesh.visible = showApparel;
+        if (showApparel) {
+          const wantTransparent = femaleBlend < 0.999;
+          if (femaleApparelMat.transparent !== wantTransparent) {
+            femaleApparelMat.transparent = wantTransparent;
+            femaleApparelMat.depthWrite = !wantTransparent;
+            femaleApparelMat.needsUpdate = true;
+          }
+          femaleApparelMat.opacity = femaleBlend;
+        }
+      }
+
+      if (femalePonytailGroup) {
+        const showHair = femaleBlend > 0.01;
+        femalePonytailGroup.visible = showHair;
+        if (showHair) {
+          const hairOpacity = wantXray ? 0.24 * femaleBlend : femaleBlend;
+          const wantTransparent = wantXray || femaleBlend < 0.999;
+          for (let i = 0; i < ponytailMats.length; i++) {
+            const hm = ponytailMats[i];
+            let matDirty = false;
+            if (hm.wireframe !== wantWire) {
+              hm.wireframe = wantWire;
+              matDirty = true;
+            }
+            if (hm.transparent !== wantTransparent) {
+              hm.transparent = wantTransparent;
+              hm.depthWrite = !wantTransparent;
+              matDirty = true;
+            }
+            hm.opacity = hairOpacity;
+            if (matDirty) hm.needsUpdate = true;
+          }
+        }
+      }
+    };
+
+    const beginDigitalTwinMorph = (instant: boolean) => {
+      if (!baseTrimmedPos || !posAttr || !normAttr || !morphFromPos || !morphToPos || !morphFromNorm || !morphToNorm || !morphScratchGeo) return;
       const mp = morphParamsRef.current;
-      const arr = posAttr.array as Float32Array;
-      applyAnatomyMorph(baseTrimmedPos, arr, {
+      const livePos = posAttr.array as Float32Array;
+      const liveNorm = normAttr.array as Float32Array;
+
+      if (morphInitialized) {
+        morphFromPos.set(livePos);
+        morphFromNorm.set(liveNorm);
+      }
+
+      applyAnatomyMorph(baseTrimmedPos, morphToPos, {
         gender: mp.gender,
         chestScale: mp.chestScale,
         waistScale: mp.waistScale,
@@ -498,90 +654,192 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         thighScale: mp.thighScale,
         armScale: mp.armScale,
       });
-      posAttr.needsUpdate = true;
-      bodyGeo.computeVertexNormals();
+      morphScratchGeo.computeVertexNormals();
 
-      // Scale hands proportionally while staying locked to exact anatomical wrist landmark (zero gap)
-      const handScale = mp.isFemale ? 0.90 : 1.0;
-      if (leftHandGroup) {
-        leftHandGroup.scale.setScalar(handScale);
-      }
-      if (rightHandGroup) {
-        rightHandGroup.scale.setScalar(handScale);
-      }
-      if (femalePonytailGroup) {
-        femalePonytailGroup.visible = mp.isFemale && !customGlbGroup;
-      }
-      if (femaleApparelMesh && femaleApparelGeo && femaleApparelMap && bodyGeo) {
-        const bPos = bodyGeo.getAttribute('position') as THREE.BufferAttribute;
-        const bNorm = bodyGeo.getAttribute('normal') as THREE.BufferAttribute;
-        const aPos = femaleApparelGeo.getAttribute('position') as THREE.BufferAttribute;
-        const aNorm = femaleApparelGeo.getAttribute('normal') as THREE.BufferAttribute;
-        const offset = 0.008;
-        for (let i = 0; i < femaleApparelMap.length; i++) {
-          const src = femaleApparelMap[i];
-          const nx = bNorm.getX(src);
-          const ny = bNorm.getY(src);
-          const nz = bNorm.getZ(src);
-          aPos.setXYZ(i, bPos.getX(src) + nx * offset, bPos.getY(src) + ny * offset, bPos.getZ(src) + nz * offset);
-          aNorm.setXYZ(i, nx, ny, nz);
-        }
-        aPos.needsUpdate = true;
-        aNorm.needsUpdate = true;
-        femaleApparelMesh.visible = mp.isFemale && !customGlbGroup && renderModeRef.current !== 'wireframe' && renderModeRef.current !== 'xray';
+      morphFromHandScale = currentHandScale;
+      morphToHandScale = mp.isFemale ? 0.90 : 1.0;
+      morphFromFemaleBlend = currentFemaleBlend;
+      morphToFemaleBlend = mp.isFemale ? 1 : 0;
+
+      if (!morphInitialized || instant) {
+        morphInitialized = true;
+        morphProgress = 1;
+        livePos.set(morphToPos);
+        liveNorm.set(morphToNorm);
+        posAttr.needsUpdate = true;
+        normAttr.needsUpdate = true;
+        currentHandScale = morphToHandScale;
+        currentFemaleBlend = morphToFemaleBlend;
+        if (leftHandGroup) leftHandGroup.scale.setScalar(currentHandScale);
+        if (rightHandGroup) rightHandGroup.scale.setScalar(currentHandScale);
+        if (currentFemaleBlend > 0.005) syncFemaleApparelGeometry();
+        syncFemaleOverlayVisibility(currentFemaleBlend, renderModeRef.current);
+      } else {
+        morphProgress = 0;
       }
     };
+
+    const stepDigitalTwinMorph = (dt: number, reduced: boolean): boolean => {
+      if (morphProgress >= 1 || !posAttr || !normAttr || !morphFromPos || !morphToPos || !morphFromNorm || !morphToNorm) {
+        return false;
+      }
+      morphProgress = reduced ? 1 : Math.min(1, morphProgress + dt / MORPH_DURATION_SEC);
+      // Smooth cubic ease-out for silky organic morphing
+      const inv = 1 - morphProgress;
+      const eased = 1 - inv * inv * inv;
+      const livePos = posAttr.array as Float32Array;
+      const liveNorm = normAttr.array as Float32Array;
+      blendMorphedGeometry(morphFromPos, morphToPos, morphFromNorm, morphToNorm, livePos, liveNorm, eased);
+      posAttr.needsUpdate = true;
+      normAttr.needsUpdate = true;
+
+      currentHandScale = morphFromHandScale + (morphToHandScale - morphFromHandScale) * eased;
+      if (leftHandGroup) leftHandGroup.scale.setScalar(currentHandScale);
+      if (rightHandGroup) rightHandGroup.scale.setScalar(currentHandScale);
+
+      currentFemaleBlend = morphFromFemaleBlend + (morphToFemaleBlend - morphFromFemaleBlend) * eased;
+      if (currentFemaleBlend > 0.005 || morphToFemaleBlend > 0.005) {
+        syncFemaleApparelGeometry();
+      }
+      syncFemaleOverlayVisibility(currentFemaleBlend, renderModeRef.current);
+      return morphProgress < 1;
+    };
+
+    const applyRenderModeIfDirty = (force = false) => {
+      const mode = renderModeRef.current;
+      if (!force && appliedRenderMode === mode) return;
+      appliedRenderMode = mode;
+      shaderUniforms.uMode.value = mode === 'titanium' ? 0 : mode === 'bioscan' ? 1 : mode === 'wireframe' ? 2 : 3;
+      const wantWire = mode === 'wireframe';
+      const wantXray = mode === 'xray';
+
+      if (bodyMat && bodyMesh) {
+        const targetBodyMat = wantWire ? wireBodyMat : bodyMat;
+        if (bodyMesh.material !== targetBodyMat) {
+          bodyMesh.material = targetBodyMat;
+        }
+        if (bodyMat.transparent !== wantXray) {
+          bodyMat.transparent = wantXray;
+          bodyMat.opacity = wantXray ? 0.28 : 1.0;
+          bodyMat.depthWrite = !wantXray;
+          bodyMat.needsUpdate = true;
+        }
+        bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : mode === 'xray' ? 0.1 : 0.25;
+        bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : mode === 'xray' ? 0.15 : 0.35;
+      }
+
+      if (handMat) {
+        const targetHandMat = wantWire ? wireHandMat : handMat;
+        if (leftHandMesh && leftHandMesh.material !== targetHandMat) {
+          leftHandMesh.material = targetHandMat;
+        }
+        if (rightHandMesh && rightHandMesh.material !== targetHandMat) {
+          rightHandMesh.material = targetHandMat;
+        }
+        if (handMat.transparent !== wantXray) {
+          handMat.transparent = wantXray;
+          handMat.opacity = wantXray ? 0.28 : 1.0;
+          handMat.depthWrite = !wantXray;
+          handMat.needsUpdate = true;
+        }
+      }
+
+      syncFemaleOverlayVisibility(currentFemaleBlend, mode);
+      jointNodesGroup.visible = wantXray;
+      needsRender = true;
+    };
+
     let bodyMesh: THREE.SkinnedMesh | null = null;
     let poseRig: AthletePoseRig | null = null;
     let muscleData: Uint8Array | null = null;
     let aoData: Float32Array | null = null;
     let colorAttr: THREE.BufferAttribute | null = null;
     let glowAttr: THREE.BufferAttribute | null = null;
+    let focusAttr: THREE.BufferAttribute | null = null;
 
-    // Skin base color (matte dark obsidian-graphite sculpture) & active lime glow
+    // Preallocated zero-GC arrays for smooth exponential muscle heatmap ramp
+    const currentMuscleIntensity = new Float32Array(14);
+    const currentMuscleFocused = new Float32Array(14);
+    let heatmapInitialized = false;
+
+    // Skin base color (matte dark obsidian-graphite sculpture) & focus tint
     const baseR = 0.16, baseG = 0.18, baseB = 0.22;
-    const limeR = 0.78, limeG = 0.98, limeB = 0.22;
     const focusR = 0.90, focusG = 1.00, focusB = 0.46;
 
-    const updateVertexHeatmap = (pulseFactor: number) => {
-      if (!muscleData || !colorAttr || !glowAttr) return;
+    const updateVertexHeatmap = (dt: number, reduced: boolean): boolean => {
+      if (!muscleData || !colorAttr || !glowAttr || !focusAttr) return false;
       const loads = activeLoadRef.current;
       const focusedSet = focusedIndicesRef.current;
+      const intAlpha = !heatmapInitialized || reduced ? 1 : dampAlpha(10, dt);
+      const focAlpha = !heatmapInitialized || reduced ? 1 : dampAlpha(12, dt);
 
-      const muscleIntensity = new Float32Array(14);
-      const muscleFocused = new Uint8Array(14);
+      let maxDelta = 0;
+      let changed = dirtyColorsRef.current || !heatmapInitialized || Math.abs(currentFemaleBlend - lastHeatmapFemaleBlend) > 1e-3;
+
       for (let m = 0; m < 14; m++) {
-        muscleIntensity[m] = Math.max(0, Math.min(1, (loads[ALL_MUSCLE_IDS[m]] || 0) / 100));
-        muscleFocused[m] = focusedSet.has(m) ? 1 : 0;
+        const raw = (loads[ALL_MUSCLE_IDS[m]] || 0) * 0.01;
+        const targetI = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
+        const prevI = currentMuscleIntensity[m];
+        const diffI = targetI - prevI;
+        const absDiffI = diffI < 0 ? -diffI : diffI;
+        if (absDiffI > maxDelta) maxDelta = absDiffI;
+        const nextI = absDiffI < 1e-3 ? targetI : prevI + diffI * intAlpha;
+        if (nextI !== prevI) {
+          currentMuscleIntensity[m] = nextI;
+          changed = true;
+        }
+
+        const targetF = focusedSet.has(m) ? 1 : 0;
+        const prevF = currentMuscleFocused[m];
+        const diffF = targetF - prevF;
+        const absDiffF = diffF < 0 ? -diffF : diffF;
+        if (absDiffF > maxDelta) maxDelta = absDiffF;
+        const nextF = absDiffF < 1e-3 ? targetF : prevF + diffF * focAlpha;
+        if (nextF !== prevF) {
+          currentMuscleFocused[m] = nextF;
+          changed = true;
+        }
       }
+
+      if (!changed) {
+        return false;
+      }
+
+      heatmapInitialized = true;
+      dirtyColorsRef.current = false;
+      lastHeatmapFemaleBlend = currentFemaleBlend;
 
       const colors = colorAttr.array as Float32Array;
       const glows = glowAttr.array as Float32Array;
+      const focuses = focusAttr.array as Float32Array;
       const n = glows.length;
+      const isRec = viewModeRef.current === 'recovery';
+      const maleShortsWeight = 1 - currentFemaleBlend;
 
       for (let i = 0; i < n; i++) {
         const off = i * 4;
         const m1 = muscleData[off];
-        const w1 = muscleData[off + 1] / 255;
+        const w1 = muscleData[off + 1] * (1 / 255);
         const m2 = muscleData[off + 2];
-        const w2 = muscleData[off + 3] / 255;
+        const w2 = muscleData[off + 3] * (1 / 255);
 
         let heat = 0;
         let foc = 0;
 
         if (m1 < 14) {
-          heat += muscleIntensity[m1] * w1;
-          if (muscleFocused[m1]) foc = Math.max(foc, w1);
+          heat += currentMuscleIntensity[m1] * w1;
+          const f1 = currentMuscleFocused[m1] * w1;
+          if (f1 > foc) foc = f1;
         }
         if (m2 < 14) {
-          heat += muscleIntensity[m2] * w2 * 0.75;
-          if (muscleFocused[m2]) foc = Math.max(foc, w2 * 0.75);
+          heat += currentMuscleIntensity[m2] * w2 * 0.75;
+          const f2 = currentMuscleFocused[m2] * w2 * 0.75;
+          if (f2 > foc) foc = f2;
         }
 
         if (heat > 1) heat = 1;
-        // Smooth organic falloff on the skin
-        const rawSmooth = heat * heat * (3 - 2 * heat);
-        const smoothHeat = Math.pow(rawSmooth, 1.32);
+        if (foc > 1) foc = 1;
+        const smoothHeat = HEAT_POW_LUT[(heat * 255 + 0.5) | 0];
         const smoothFoc = foc * foc * (3 - 2 * foc);
 
         const shade = aoData ? aoData[i] : 1.0;
@@ -590,16 +848,18 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         const bB = baseB * shade;
         const cOff = i * 3;
         if (smoothFoc > 0.01) {
-          const mix = Math.min(1, smoothFoc * 0.95);
+          const mix = smoothFoc * 0.95 > 1 ? 1 : smoothFoc * 0.95;
           const aoMix = 0.72 + 0.28 * shade;
-          colors[cOff] = (bR + (focusR * aoMix - bR) * mix);
-          colors[cOff + 1] = (bG + (focusG * aoMix - bG) * mix);
-          colors[cOff + 2] = (bB + (focusB * aoMix - bB) * mix);
-          glows[i] = smoothFoc * (0.42 + pulseFactor * 0.34);
+          colors[cOff] = bR + (focusR * aoMix - bR) * mix;
+          colors[cOff + 1] = bG + (focusG * aoMix - bG) * mix;
+          colors[cOff + 2] = bB + (focusB * aoMix - bB) * mix;
+          glows[i] = smoothFoc * 0.6;
+          focuses[i] = smoothFoc;
         } else if (smoothHeat > 0.01) {
-          const isRec = viewModeRef.current === 'recovery';
-          const mix = Math.min(0.94, smoothHeat * 0.92);
-          const peakT = Math.max(0, Math.min(1, (smoothHeat - 0.35) / 0.55));
+          const mix = smoothHeat * 0.92 > 0.94 ? 0.94 : smoothHeat * 0.92;
+          let peakT = (smoothHeat - 0.35) * (1 / 0.55);
+          if (peakT < 0) peakT = 0;
+          else if (peakT > 1) peakT = 1;
           // Load mode: Amber -> Coral-Crimson; Recovery mode: Emerald-Ready (low fatigue) -> Deep Ruby (fatigued)
           const hR = isRec ? 0.22 + (0.94 - 0.22) * peakT : 0.98 + (0.96 - 0.98) * peakT;
           const hG = isRec ? 0.82 + (0.22 - 0.82) * peakT : 0.60 + (0.24 - 0.60) * peakT;
@@ -609,22 +869,78 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           colors[cOff + 1] = bG + (hG * aoMix - bG) * mix;
           colors[cOff + 2] = bB + (hB * aoMix - bB) * mix;
           glows[i] = smoothHeat * (isRec ? 0.44 : 0.52);
+          focuses[i] = 0;
         } else {
-          // Matte athletic apparel (male compression shorts / female sports top + high-waisted shorts)
-          const vx = baseTrimmedPos ? baseTrimmedPos[i * 3] : 0;
-          const vy = baseTrimmedPos ? baseTrimmedPos[i * 3 + 1] : 0;
-          const vz = baseTrimmedPos ? baseTrimmedPos[i * 3 + 2] : 0;
-          const shortsMul = getApparelShadeMultiplier(vx, vy, vz, morphParamsRef.current.gender);
+          // Matte athletic apparel (male compression shorts fade smoothly during male <-> female morph)
+          let shortsMul = 1.0;
+          if (maleShortsWeight > 0.005 && baseTrimmedPos) {
+            const rawMaleMul = getApparelShadeMultiplier(
+              baseTrimmedPos[i * 3],
+              baseTrimmedPos[i * 3 + 1],
+              baseTrimmedPos[i * 3 + 2],
+              'male'
+            );
+            shortsMul = 1.0 + (rawMaleMul - 1.0) * maleShortsWeight;
+          }
           colors[cOff] = bR * shortsMul;
           colors[cOff + 1] = bG * shortsMul;
           colors[cOff + 2] = bB * shortsMul;
           glows[i] = 0;
+          focuses[i] = 0;
         }
       }
 
       colorAttr.needsUpdate = true;
       glowAttr.needsUpdate = true;
+      focusAttr.needsUpdate = true;
+      return maxDelta > 1e-3;
     };
+
+    // Live theme MutationObserver: refreshes studio lighting & PMREM environment without remounting WebGL
+    const applyStudioTheme = () => {
+      isLightStudio = document.documentElement.getAttribute('data-theme') === 'luma-light';
+      const nextAccent = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim();
+      renderer.toneMappingExposure = isLightStudio ? 1.12 : 1.02;
+
+      themeRimColor.set(nextAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
+      hemi.color.setHex(isLightStudio ? 0xffffff : 0xdbe6f6);
+      hemi.groundColor.setHex(isLightStudio ? 0xd4d4d0 : 0x0a0d14);
+      hemi.intensity = isLightStudio ? 1.18 : 0.62;
+      keyLight.intensity = isLightStudio ? 1.85 : 1.55;
+      fillLight.intensity = isLightStudio ? 0.68 : 0.56;
+      rimLight.color.copy(themeRimColor);
+      rimLight.intensity = isLightStudio ? 0.65 : 1.35;
+      backFill.intensity = isLightStudio ? 0.7 : 0.68;
+
+      ringMat.color.copy(themeRimColor);
+      outerRingMat.color.setHex(isLightStudio ? 0x111214 : 0xffffff);
+      ftShadowMat.opacity = isLightStudio ? 0.52 : 1.0;
+      discMat.color.setHex(isLightStudio ? 0xd8dce3 : 0x07090d);
+      discMat.opacity = isLightStudio ? 0.35 : 0.5;
+      wireHandMat.color.setHex(isLightStudio ? 0x64748b : 0x94a3b8);
+      if (handMat) handMat.color.setHex(isLightStudio ? 0xd4d8e0 : 0x7b8596);
+      if (femaleApparelMat) {
+        femaleApparelMat.color.setHex(isLightStudio ? 0x2f3545 : 0x262b38);
+        femaleApparelMat.envMapIntensity = isLightStudio ? 0.65 : 0.78;
+      }
+
+      const oldEnvRT = envRT;
+      envRT = createDarkStudioEnvironment(renderer, isLightStudio, nextAccent);
+      scene.environment = envRT.texture;
+      oldEnvRT.dispose();
+      needsRender = true;
+      startAnim();
+    };
+
+    const themeObs = new MutationObserver(() => {
+      if (!cancelled && !contextLost) {
+        applyStudioTheme();
+      }
+    });
+    themeObs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'style'],
+    });
 
     loadAthleteSculpture()
       .then((sc) => {
@@ -636,73 +952,75 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         const trimmed = trimPrimitiveHands(sc.positions, sc.indices);
         baseTrimmedPos = new Float32Array(trimmed.positions);
         const livePos = new Float32Array(trimmed.positions);
+        const liveNorm = new Float32Array(sc.normals);
         posAttr = new THREE.BufferAttribute(livePos, 3);
+        normAttr = new THREE.BufferAttribute(liveNorm, 3);
         bodyGeo.setAttribute('position', posAttr);
-        bodyGeo.setAttribute('normal', new THREE.BufferAttribute(sc.normals, 3));
+        bodyGeo.setAttribute('normal', normAttr);
         bodyGeo.setIndex(new THREE.BufferAttribute(trimmed.indices, 1));
 
-        // Optional Draco-compressed custom .glb athlete (athlete-male.glb / athlete-female.glb)
-        const { loader: glbLoader, dispose: disposeGlbDraco } = createDracoGLTFLoader();
-        const glbUrl = morphParamsRef.current.isFemale ? './models/athlete-female.glb' : './models/athlete-male.glb';
-        glbLoader.load(
-          glbUrl,
-          (gltf) => {
-            if (cancelled) return;
-            customGlbGroup = gltf.scene;
-            customGlbGroup.position.set(0, -0.99, 0);
-            athleteGroup.add(customGlbGroup);
-            if (bodyMesh) bodyMesh.visible = false;
-            if (leftHandGroup) leftHandGroup.visible = false;
-            if (rightHandGroup) rightHandGroup.visible = false;
-            if (femalePonytailGroup) femalePonytailGroup.visible = false;
-            disposeGlbDraco();
-          },
-          undefined,
-          () => {
-            disposeGlbDraco();
-          }
-        );
+        morphFromPos = new Float32Array(baseTrimmedPos.length);
+        morphToPos = new Float32Array(baseTrimmedPos.length);
+        morphFromNorm = new Float32Array(sc.normals.length);
+        morphToNorm = new Float32Array(sc.normals.length);
+        morphScratchGeo = new THREE.BufferGeometry();
+        morphScratchGeo.setAttribute('position', new THREE.BufferAttribute(morphToPos, 3));
+        morphScratchGeo.setAttribute('normal', new THREE.BufferAttribute(morphToNorm, 3));
+        morphScratchGeo.setIndex(new THREE.BufferAttribute(trimmed.indices, 1));
 
         const colors = new Float32Array(sc.numVerts * 3);
         const glows = new Float32Array(sc.numVerts);
+        const focuses = new Float32Array(sc.numVerts);
         colorAttr = new THREE.BufferAttribute(colors, 3);
         glowAttr = new THREE.BufferAttribute(glows, 1);
+        focusAttr = new THREE.BufferAttribute(focuses, 1);
         bodyGeo.setAttribute('color', colorAttr);
         bodyGeo.setAttribute('aGlow', glowAttr);
+        bodyGeo.setAttribute('aFocus', focusAttr);
 
-        bodyMat = new THREE.MeshPhysicalMaterial({
-          vertexColors: true,
-          bumpMap: getMicroReliefBumpMap(),
-          bumpScale: 0.011,
-          roughness: 0.68,
-          metalness: 0.14,
-          clearcoat: 0.08,
-          clearcoatRoughness: 0.55,
-        });
+        bodyMat = isMobileViewport
+          ? new THREE.MeshStandardMaterial({
+              vertexColors: true,
+              bumpMap: getMicroReliefBumpMap(),
+              bumpScale: 0.011,
+              roughness: 0.68,
+              metalness: 0.14,
+            })
+          : new THREE.MeshPhysicalMaterial({
+              vertexColors: true,
+              bumpMap: getMicroReliefBumpMap(),
+              bumpScale: 0.011,
+              roughness: 0.68,
+              metalness: 0.14,
+              clearcoat: 0.08,
+              clearcoatRoughness: 0.55,
+            });
 
-        // Custom Titanium / Bioscan / Wireframe Studio Shader Patch
+        // Custom Titanium / Bioscan / Wireframe Studio Shader Patch (GPU focus pulse, zero CPU vertex loop)
         bodyMat.onBeforeCompile = (shader) => {
           shader.uniforms.uTime = shaderUniforms.uTime;
           shader.uniforms.uMode = shaderUniforms.uMode;
           shader.uniforms.uWinter = shaderUniforms.uWinter;
+          shader.uniforms.uReducedMotion = shaderUniforms.uReducedMotion;
           shader.vertexShader = shader.vertexShader
             .replace(
               '#include <common>',
-              '#include <common>\nattribute float aGlow;\nvarying float vGlow;\nvarying float vLocalY;\nuniform float uTime;'
+              '#include <common>\nattribute float aGlow;\nattribute float aFocus;\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uReducedMotion;'
             )
             .replace(
               '#include <begin_vertex>',
               `#include <begin_vertex>
               vGlow = aGlow;
+              vFocus = aFocus;
               vLocalY = position.y;
               float chestMask = smoothstep(0.18, 0.44, position.y) * (1.0 - smoothstep(0.56, 0.78, position.y));
-              float breath = sin(uTime * 1.85) * 0.0058 * chestMask;
+              float breath = (1.0 - uReducedMotion) * sin(uTime * 1.85) * 0.0058 * chestMask;
               transformed.xz *= (1.0 + breath);`
             );
           shader.fragmentShader = shader.fragmentShader
             .replace(
               '#include <common>',
-              '#include <common>\nvarying float vGlow;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uMode;\nuniform float uWinter;'
+              '#include <common>\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uMode;\nuniform float uWinter;\nuniform float uReducedMotion;'
             )
             .replace(
               '#include <emissivemap_fragment>',
@@ -710,25 +1028,27 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               vec3 nDir = normalize(vNormal);
               vec3 vDir = normalize(vViewPosition);
               float fresnel = pow(1.0 - clamp(abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
+              float focusPulseWave = uReducedMotion > 0.5 ? 0.5 : (0.5 + 0.5 * sin(uTime * 4.0));
+              float effectiveGlow = mix(vGlow, vFocus * (0.42 + focusPulseWave * 0.34), step(0.01, vFocus));
               // Sculpted titanium studio rim contour (crisp icy-cyan hologram edge in X-Ray mode)
               if (uMode > 2.5) {
                 totalEmissiveRadiance += vec3(0.42, 0.86, 1.0) * fresnel * 0.78;
               } else {
-                vec3 baseRim = mix(vec3(0.84, 0.90, 1.0), vec3(0.54, 0.86, 1.0), uWinter * (1.0 - smoothstep(0.05, 0.45, vGlow)));
-                totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.32 : (uWinter > 0.5 ? 0.28 : 0.18));
+                vec3 baseRim = mix(vec3(0.84, 0.90, 1.0), vec3(0.54, 0.86, 1.0), uWinter * (1.0 - smoothstep(0.05, 0.45, effectiveGlow)));
+                totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.32 : (0.18 + uWinter * 0.10));
               }
               // 3-tier subsurface muscle heatmap: ice-silver (low) -> amber (mid) -> coral-crimson (peak)
               vec3 lowHeat = vec3(0.66, 0.80, 0.96);
               vec3 midHeat = vec3(0.98, 0.62, 0.22);
               vec3 peakHeat = vec3(0.96, 0.24, 0.46);
-              vec3 heatCol = mix(lowHeat, midHeat, smoothstep(0.08, 0.44, vGlow));
-              heatCol = mix(heatCol, peakHeat, smoothstep(0.45, 0.86, vGlow));
-              float pulse = 0.92 + 0.08 * sin(uTime * 3.1);
+              vec3 heatCol = mix(lowHeat, midHeat, smoothstep(0.08, 0.44, effectiveGlow));
+              heatCol = mix(heatCol, peakHeat, smoothstep(0.45, 0.86, effectiveGlow));
+              float pulse = uReducedMotion > 0.5 ? 1.0 : (0.92 + 0.08 * sin(uTime * 3.1));
               float reliefMask = 0.46 + 0.54 * fresnel;
-              totalEmissiveRadiance += heatCol * vGlow * reliefMask * pulse * (uMode > 0.5 ? 0.92 : 0.64);
+              totalEmissiveRadiance += heatCol * effectiveGlow * reliefMask * pulse * (uMode > 0.5 ? 0.92 : 0.64);
               // Bioscan animated laser sweep
               if (uMode > 0.5 && uMode < 1.5) {
-                float scanY = sin(uTime * 1.35) * 0.88;
+                float scanY = uReducedMotion > 0.5 ? 0.22 : sin(uTime * 1.35) * 0.88;
                 float band = exp(-pow((vLocalY - scanY) * 14.0, 2.0));
                 totalEmissiveRadiance += vec3(0.96, 0.36, 0.58) * band * 0.55;
               }`
@@ -742,34 +1062,51 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         bodyMesh.bind(poseRig.skeleton);
         athleteGroup.add(bodyMesh);
 
-        // Attach sculpted 5-finger human hands to forearm bones so they follow every pose cleanly
-        handMat = new THREE.MeshPhysicalMaterial({
-          color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
-          roughness: 0.64,
-          metalness: 0.14,
-          clearcoat: 0.08,
-          clearcoatRoughness: 0.55,
-          bumpMap: getMicroReliefBumpMap(),
-          bumpScale: 0.008,
-        });
+        // Attach sculpted 5-finger human hands (single merged BufferGeometry each) to forearm bones
+        handMat = isMobileViewport
+          ? new THREE.MeshStandardMaterial({
+              color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
+              roughness: 0.64,
+              metalness: 0.14,
+              bumpMap: getMicroReliefBumpMap(),
+              bumpScale: 0.008,
+            })
+          : new THREE.MeshPhysicalMaterial({
+              color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
+              roughness: 0.64,
+              metalness: 0.14,
+              clearcoat: 0.08,
+              clearcoatRoughness: 0.55,
+              bumpMap: getMicroReliefBumpMap(),
+              bumpScale: 0.008,
+            });
         const downAxis = new THREE.Vector3(0, -1, 0);
         leftHandGroup = createAnatomicalHand('left', 'relaxed', handMat);
         leftHandGroup.position.set(WRIST_POS_LEFT.x + 0.355, WRIST_POS_LEFT.y - 0.29, WRIST_POS_LEFT.z + 0.014);
         leftHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_LEFT.clone().normalize());
+        leftHandMesh = (leftHandGroup.children[0] as THREE.Mesh) || null;
+        if (leftHandMesh) leftHandMesh.castShadow = false;
 
         rightHandGroup = createAnatomicalHand('right', 'relaxed', handMat);
         rightHandGroup.position.set(WRIST_POS_RIGHT.x - 0.355, WRIST_POS_RIGHT.y - 0.29, WRIST_POS_RIGHT.z + 0.014);
         rightHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_RIGHT.clone().normalize());
-        if (customGlbGroup) {
-          leftHandGroup.visible = false;
-          rightHandGroup.visible = false;
-        }
+        rightHandMesh = (rightHandGroup.children[0] as THREE.Mesh) || null;
+        if (rightHandMesh) rightHandMesh.castShadow = false;
+
         poseRig.lForeArm.add(leftHandGroup);
         poseRig.rForeArm.add(rightHandGroup);
 
         femalePonytailGroup = createFemalePonytail(handMat);
         femalePonytailGroup.position.set(0, -0.14, 0);
-        femalePonytailGroup.visible = morphParamsRef.current.isFemale && !customGlbGroup;
+        ponytailMats.length = 0;
+        for (let i = 0; i < femalePonytailGroup.children.length; i++) {
+          const child = femalePonytailGroup.children[i] as THREE.Mesh;
+          if (child.isMesh) {
+            child.castShadow = false;
+            const mat = child.material as THREE.MeshStandardMaterial | undefined;
+            if (mat) ponytailMats.push(mat);
+          }
+        }
         poseRig.torso.add(femalePonytailGroup);
 
         if (bodyGeo && baseTrimmedPos) {
@@ -778,17 +1115,23 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           femaleApparelMap = builtApp.sourceVertexMap;
           femaleApparelMat = createPremiumApparelMaterial(isLightStudio);
           femaleApparelMesh = new THREE.SkinnedMesh(femaleApparelGeo, femaleApparelMat);
-          femaleApparelMesh.castShadow = true;
-          femaleApparelMesh.receiveShadow = true;
+          femaleApparelMesh.castShadow = false;
+          femaleApparelMesh.receiveShadow = false;
           femaleApparelMesh.frustumCulled = false;
           femaleApparelMesh.bind(poseRig.skeleton, bodyMesh.bindMatrix);
-          femaleApparelMesh.visible = morphParamsRef.current.isFemale && !customGlbGroup;
           athleteGroup.add(femaleApparelMesh);
         }
-        // Start immediately in natural relaxed athletic stance
-        applyAthletePoseSmooth(poseRig, poseIdRef.current, morphParamsRef.current.gender, 1.0);
-        updateVertexHeatmap(0.5);
-        dirtyColorsRef.current = false;
+
+        // Apply initial morph, pose, render mode & heatmap instantaneously on first load
+        beginDigitalTwinMorph(true);
+        dirtyMorphRef.current = false;
+        applyRenderModeIfDirty(true);
+        applyAthletePoseSmooth(poseRig, poseIdRef.current, morphParamsRef.current.gender, 1.0, 0, {
+          reducedMotion: true,
+        });
+        updateVertexHeatmap(1 / 60, true);
+        needsRender = true;
+        startAnim();
         setStatus('ready');
       })
       .catch(() => {
@@ -807,11 +1150,14 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const onPointerDown = (e: PointerEvent) => {
       isDraggingRef.current = true;
       autoSpinRef.current = false;
+      setIsAutoSpin(false);
       downX = e.clientX;
       downY = e.clientY;
       lastX = e.clientX;
       lastY = e.clientY;
       movedDist = 0;
+      needsRender = true;
+      startAnim();
       try { renderer.domElement.setPointerCapture?.(e.pointerId); } catch {}
     };
 
@@ -824,6 +1170,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       movedDist += Math.abs(dx) + Math.abs(dy);
       targetAngleRef.current += dx * 0.011;
       targetPitchRef.current = Math.max(-0.2, Math.min(0.26, targetPitchRef.current + dy * 0.004));
+      needsRender = true;
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -837,22 +1184,24 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
       if (movedDist < 8 && bodyMesh && muscleData) {
         const rect = renderer.domElement.getBoundingClientRect();
-        pointerNdc.x = ((downX - rect.left) / rect.width) * 2 - 1;
-        pointerNdc.y = -((downY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointerNdc, camera);
-        const hits = raycaster.intersectObject(bodyMesh, false);
-        if (hits.length > 0 && hits[0].face) {
-          const vIdx = hits[0].face.a;
-          const mIdx = muscleData[vIdx * 4];
-          if (mIdx < 14) {
-            const hitMuscle = ALL_MUSCLE_IDS[mIdx];
-            const matchedPill =
-              ALL_PILLS.find((p) => p.side === (facingBack ? 'back' : 'front') && p.muscles.includes(hitMuscle)) ||
-              ALL_PILLS.find((p) => p.muscles.includes(hitMuscle));
-            if (matchedPill) {
-              NativeiOSBridge.haptic('light', hapticsRef.current);
-              setSide(matchedPill.side);
-              setFocusedId((prev) => (prev === matchedPill.id ? null : matchedPill.id));
+        if (rect.width > 0 && rect.height > 0) {
+          pointerNdc.x = ((downX - rect.left) / rect.width) * 2 - 1;
+          pointerNdc.y = -((downY - rect.top) / rect.height) * 2 + 1;
+          raycaster.setFromCamera(pointerNdc, camera);
+          const hits = raycaster.intersectObject(bodyMesh, false);
+          if (hits.length > 0 && hits[0].face) {
+            const vIdx = hits[0].face.a;
+            const mIdx = muscleData[vIdx * 4];
+            if (mIdx < 14) {
+              const hitMuscle = ALL_MUSCLE_IDS[mIdx];
+              const matchedPill =
+                ALL_PILLS.find((p) => p.side === (facingBack ? 'back' : 'front') && p.muscles.includes(hitMuscle)) ||
+                ALL_PILLS.find((p) => p.muscles.includes(hitMuscle));
+              if (matchedPill) {
+                NativeiOSBridge.haptic('light', hapticsRef.current);
+                setSide(matchedPill.side);
+                setFocusedId((prev) => (prev === matchedPill.id ? null : matchedPill.id));
+              }
             }
           }
         }
@@ -869,20 +1218,29 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       for (const entry of entries) {
         const w = Math.max(Math.round(entry.contentRect.width), 160);
         const h = Math.max(Math.round(entry.contentRect.height), 280);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h, false);
+        if (w !== viewportW || h !== viewportH) {
+          viewportW = w;
+          viewportH = h;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h, false);
+          needsRender = true;
+          startAnim();
+        }
       }
     });
     resizeObs.observe(host);
 
     let isVisible = true;
+    let isBgPaused = false;
     let frameId = 0;
-    const clock = new THREE.Clock();
+    let lastFrameMs = performance.now();
+    let elapsedSec = 0;
     const projVec = new THREE.Vector3();
 
-    const startAnim = () => {
-      if (!frameId && isVisible && !document.hidden) {
+    startAnim = () => {
+      if (!frameId && isVisible && !isBgPaused && !document.hidden) {
+        lastFrameMs = performance.now();
         frameId = requestAnimationFrame(animate);
       }
     };
@@ -892,182 +1250,220 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         frameId = 0;
       }
     };
-
-    const interObs = new IntersectionObserver(
-      (entries) => {
-        isVisible = entries[0]?.isIntersecting ?? true;
-        if (isVisible && !document.hidden) startAnim();
-        else stopAnim();
-      },
-      { threshold: 0.05 }
-    );
-    interObs.observe(host);
-
-    const onVisChange = () => {
-      if (document.hidden) stopAnim();
-      else startAnim();
+    wakeRenderRef.current = () => {
+      needsRender = true;
+      startAnim();
     };
-    document.addEventListener('visibilitychange', onVisChange);
+
+    const interObs =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = entries[0]?.isIntersecting ?? true;
+              if (isVisible && !isBgPaused && !document.hidden) startAnim();
+              else stopAnim();
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    interObs?.observe(host);
+
+    const unsubscribeLifecycle = subscribeAppLifecycle((state) => {
+      isBgPaused = state === 'background' || state === 'hidden';
+      if (!isBgPaused && isVisible && !document.hidden) startAnim();
+      else stopAnim();
+    });
+
+    const unsubscribeReduced = subscribeReducedMotion((reduced) => {
+      reducedMotionRef.current = reduced;
+      shaderUniforms.uReducedMotion.value = reduced ? 1 : 0;
+      if (reduced) {
+        autoSpinRef.current = false;
+        setIsAutoSpin(false);
+      }
+      needsRender = true;
+      startAnim();
+    });
 
     let lastMobileRenderMs = 0;
-    const isMobileViewport = window.innerWidth < 768;
 
-    const animate = () => {
-      if (!isVisible || document.hidden) {
+    const animate = (now: number) => {
+      if (!isVisible || isBgPaused || document.hidden) {
         frameId = 0;
         return;
       }
       frameId = requestAnimationFrame(animate);
 
-      const now = performance.now();
-      const t = clock.getElapsedTime();
-      shaderUniforms.uTime.value = t;
-      shaderUniforms.uWinter.value = winterModeRef.current ? 1 : 0;
-      snowPoints.visible = shaderUniforms.uWinter.value > 0.5;
-      if (snowPoints.visible) {
+      const dt = clampDelta((now - lastFrameMs) / 1000, 0.05);
+      lastFrameMs = now;
+      const reduced = reducedMotionRef.current;
+      shaderUniforms.uReducedMotion.value = reduced ? 1 : 0;
+      if (!reduced) {
+        elapsedSec += dt;
+      }
+      shaderUniforms.uTime.value = elapsedSec;
+
+      // Smooth snow & winter frost fade
+      const targetWinter = winterModeRef.current ? 1 : 0;
+      const prevWinter = shaderUniforms.uWinter.value;
+      const nextWinter = reduced
+        ? targetWinter
+        : THREE.MathUtils.damp(prevWinter, targetWinter, 5.5, dt);
+      shaderUniforms.uWinter.value = Math.abs(targetWinter - nextWinter) < 1e-3 ? targetWinter : nextWinter;
+      const winterTransitioning = Math.abs(targetWinter - shaderUniforms.uWinter.value) > 1e-3;
+      snowMat.opacity = 0.65 * shaderUniforms.uWinter.value;
+      snowPoints.visible = shaderUniforms.uWinter.value > 0.01;
+      if (snowPoints.visible && !reduced) {
         const sp = snowGeo.attributes.position as THREE.BufferAttribute;
+        const stepY = 0.21 * dt;
         for (let i = 0; i < snowCount; i++) {
-          let sy = sp.getY(i) - 0.0035;
+          let sy = sp.getY(i) - stepY;
           if (sy < -1.0) sy = 1.35;
           sp.setY(i, sy);
         }
         sp.needsUpdate = true;
       }
+
+      // Smooth ~260ms male <-> female & Digital Twin morph
       if (dirtyMorphRef.current && baseTrimmedPos) {
-        applyDigitalTwinMorph();
+        beginDigitalTwinMorph(reduced);
         dirtyMorphRef.current = false;
+        needsRender = true;
       }
+      const isMorphing = stepDigitalTwinMorph(dt, reduced);
+
+      // Dirty-flagged renderMode switching (zero per-frame arrays or .traverse)
+      applyRenderModeIfDirty();
+
       const mode = renderModeRef.current;
-      shaderUniforms.uMode.value = mode === 'titanium' ? 0 : mode === 'bioscan' ? 1 : mode === 'wireframe' ? 2 : 3;
-      if (bodyMat && bodyMesh) {
-        const wantWire = mode === 'wireframe';
-        const wantXray = mode === 'xray';
-        const targetBodyMat = wantWire ? wireBodyMat : bodyMat;
-        if (bodyMesh.material !== targetBodyMat) {
-          bodyMesh.material = targetBodyMat;
-        }
-        if (bodyMat.transparent !== wantXray) {
-          bodyMat.transparent = wantXray;
-          bodyMat.opacity = wantXray ? 0.28 : 1.0;
-          bodyMat.depthWrite = !wantXray;
-          bodyMat.needsUpdate = true;
-        }
-        bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : mode === 'xray' ? 0.1 : 0.25;
-        bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : mode === 'xray' ? 0.15 : 0.35;
-        if (handMat) {
-          const targetHandMat = wantWire ? wireHandMat : handMat;
-          [leftHandGroup, rightHandGroup].forEach((hg) => {
-            hg?.traverse((obj) => {
-              const hm = obj as THREE.Mesh;
-              if (hm.isMesh && hm.material !== targetHandMat) {
-                hm.material = targetHandMat;
-              }
-            });
-          });
-          if (handMat.transparent !== wantXray) {
-            handMat.transparent = wantXray;
-            handMat.opacity = wantXray ? 0.28 : 1.0;
-            handMat.depthWrite = !wantXray;
-            handMat.needsUpdate = true;
-          }
-        }
-        if (femaleApparelMesh) {
-          femaleApparelMesh.visible = morphParamsRef.current.isFemale && !customGlbGroup && !wantWire && !wantXray;
-        }
-        if (femalePonytailGroup) {
-          femalePonytailGroup.traverse((obj) => {
-            const hm = (obj as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-            if (!hm) return;
-            if (hm.wireframe !== wantWire) {
-              hm.wireframe = wantWire;
-              hm.needsUpdate = true;
-            }
-            if (hm.transparent !== wantXray) {
-              hm.transparent = wantXray;
-              hm.opacity = wantXray ? 0.24 : 1.0;
-              hm.depthWrite = !wantXray;
-              hm.needsUpdate = true;
-            }
-          });
-        }
-      }
-      jointNodesGroup.visible = mode === 'xray';
       if (mode === 'xray') {
         const loads = activeLoadRef.current;
-        const jPulse = 0.88 + 0.12 * Math.sin(t * 4.2);
-        for (const jm of jointMeshes) {
+        const jPulse = reduced ? 1.0 : 0.88 + 0.12 * Math.sin(elapsedSec * 4.2);
+        const colAlpha = reduced ? 1 : dampAlpha(10, dt);
+        for (let i = 0; i < jointMeshes.length; i++) {
+          const jm = jointMeshes[i];
           let maxRaw = 0;
-          for (const mId of jm.muscles) {
-            const v = loads[mId] || 0;
+          for (let j = 0; j < jm.muscles.length; j++) {
+            const v = loads[jm.muscles[j]] || 0;
             if (v > maxRaw) maxRaw = v;
           }
-          const normL = Math.max(0, Math.min(1, maxRaw > 1 ? maxRaw / 100 : maxRaw));
+          const normL = Math.max(0, Math.min(1, maxRaw > 1 ? maxRaw * 0.01 : maxRaw));
           jm.mesh.scale.setScalar((0.75 + normL * 0.45) * jPulse);
-          if (normL >= 0.72) jm.mat.color.setHex(0xf43f5e);
-          else if (normL >= 0.35) jm.mat.color.setHex(0xf59e0b);
-          else jm.mat.color.setHex(0x38bdf8);
+          const targetCol = normL >= 0.72 ? xrayHighColor : normL >= 0.35 ? xrayMidColor : xrayLowColor;
+          if (colAlpha >= 1) jm.mat.color.copy(targetCol);
+          else jm.mat.color.lerp(targetCol, colAlpha);
         }
       }
 
-      if (autoSpinRef.current && !isDraggingRef.current) {
-        targetAngleRef.current += 0.0036;
+      if (autoSpinRef.current && !isDraggingRef.current && !reduced) {
+        targetAngleRef.current += 0.22 * dt;
       }
 
-      currentAngleRef.current += (targetAngleRef.current - currentAngleRef.current) * 0.11;
-      currentPitchRef.current += (targetPitchRef.current - currentPitchRef.current) * 0.11;
+      const prevAngle = currentAngleRef.current;
+      const prevPitch = currentPitchRef.current;
+      if (reduced) {
+        currentAngleRef.current = targetAngleRef.current;
+        currentPitchRef.current = targetPitchRef.current;
+      } else {
+        currentAngleRef.current = dampAngleShortest(
+          currentAngleRef.current,
+          targetAngleRef.current,
+          isDraggingRef.current ? 16 : 7.5,
+          dt
+        );
+        currentPitchRef.current = THREE.MathUtils.damp(
+          currentPitchRef.current,
+          targetPitchRef.current,
+          isDraggingRef.current ? 16 : 7.5,
+          dt
+        );
+      }
 
       // Subtle living-metal scroll parallax tilt (±3.5°) — throttled rect read avoids 120Hz layout thrashing
-      let scrollTiltX = cachedScrollTiltRef.current;
-      if (!isDraggingRef.current && host && now - lastRectReadRef.current > 250) {
+      if (!isDraggingRef.current && !reduced && host && now - lastRectReadRef.current > 250) {
         lastRectReadRef.current = now;
         const rect = host.getBoundingClientRect();
         const vh = window.innerHeight || 800;
         const centerOffset = ((rect.top + rect.height * 0.5) / vh - 0.5) * 2;
-        scrollTiltX = Math.max(-0.06, Math.min(0.06, centerOffset * 0.055));
-        cachedScrollTiltRef.current = scrollTiltX;
+        cachedScrollTiltRef.current = Math.max(-0.06, Math.min(0.06, centerOffset * 0.055));
       }
+      const targetScrollTilt = reduced ? 0 : cachedScrollTiltRef.current;
+      currentScrollTiltRef.current = reduced
+        ? 0
+        : THREE.MathUtils.damp(currentScrollTiltRef.current, targetScrollTilt, 6.0, dt);
 
       if (poseRig) {
-        applyAthletePoseSmooth(poseRig, poseIdRef.current, morphParamsRef.current.gender, 0.12, t);
+        applyAthletePoseSmooth(poseRig, poseIdRef.current, morphParamsRef.current.gender, 0.12, elapsedSec, {
+          dt,
+          lambda: 8.5,
+          reducedMotion: reduced,
+        });
       }
       athleteGroup.rotation.y = currentAngleRef.current;
-      athleteGroup.rotation.x = currentPitchRef.current + scrollTiltX;
-      athleteGroup.rotation.z = !isDraggingRef.current ? Math.sin(t * 0.85) * 0.011 : 0;
+      athleteGroup.rotation.x = currentPitchRef.current + currentScrollTiltRef.current;
+      athleteGroup.rotation.z = !isDraggingRef.current && !reduced ? Math.sin(elapsedSec * 0.85) * 0.011 : 0;
 
-      // Smooth cinematic camera framing onto focused muscle group
-      currentCamYRef.current += (targetCamYRef.current - currentCamYRef.current) * 0.09;
-      currentCamZRef.current += (targetCamZRef.current - currentCamZRef.current) * 0.09;
+      // Smooth cinematic camera framing onto focused muscle group (including damped lookAt Y)
+      const targetLookY = targetCamYRef.current * 0.88 - 0.02;
+      if (reduced) {
+        currentCamYRef.current = targetCamYRef.current;
+        currentCamZRef.current = targetCamZRef.current;
+        currentLookYRef.current = targetLookY;
+      } else {
+        currentCamYRef.current = THREE.MathUtils.damp(currentCamYRef.current, targetCamYRef.current, 6.0, dt);
+        currentCamZRef.current = THREE.MathUtils.damp(currentCamZRef.current, targetCamZRef.current, 6.0, dt);
+        currentLookYRef.current = THREE.MathUtils.damp(currentLookYRef.current, targetLookY, 6.0, dt);
+      }
       camera.position.y = currentCamYRef.current;
       camera.position.z = currentCamZRef.current;
-      camera.lookAt(0, currentCamYRef.current * 0.88 - 0.02, 0);
+      camera.lookAt(0, currentLookYRef.current, 0);
 
-      // Update skin heatmap only when dirty or when a muscle is focused (for smooth pulse)
-      if (dirtyColorsRef.current || focusedIndicesRef.current.size > 0) {
-        const pulse = 0.5 + 0.5 * Math.sin(t * 4.0);
-        updateVertexHeatmap(pulse);
-        dirtyColorsRef.current = false;
-      }
+      // Zero-GC exponential heatmap ramp (VBO updates ONLY while maxDelta > 1e-3 or dirty; focus pulse runs in GPU shader)
+      const isHeatmapRamping = updateVertexHeatmap(dt, reduced);
 
-      const isInteractive = isDraggingRef.current || autoSpinRef.current || dirtyColorsRef.current;
-      const shouldRenderFrame = !isMobileViewport || isInteractive || (now - lastMobileRenderMs >= 32);
+      const isAngleMoving =
+        Math.abs(normalizeAngleDelta(targetAngleRef.current - currentAngleRef.current)) > 1e-3 ||
+        Math.abs(currentAngleRef.current - prevAngle) > 1e-4 ||
+        Math.abs(targetPitchRef.current - currentPitchRef.current) > 1e-3 ||
+        Math.abs(currentPitchRef.current - prevPitch) > 1e-4;
+      const isCameraMoving =
+        Math.abs(targetCamYRef.current - currentCamYRef.current) > 1e-3 ||
+        Math.abs(targetCamZRef.current - currentCamZRef.current) > 1e-3 ||
+        Math.abs(targetLookY - currentLookYRef.current) > 1e-3;
+      const isPoseTransitioning = now - poseChangedAtRef.current < 900;
+      const isActivelyTransitioning =
+        needsRender ||
+        isDraggingRef.current ||
+        (autoSpinRef.current && !reduced) ||
+        isMorphing ||
+        isHeatmapRamping ||
+        isAngleMoving ||
+        isCameraMoving ||
+        isPoseTransitioning ||
+        winterTransitioning;
+
+      const shouldRenderFrame = reduced
+        ? isActivelyTransitioning
+        : !isMobileViewport || isActivelyTransitioning || now - lastMobileRenderMs >= 32;
       if (shouldRenderFrame && !contextLost && !document.hidden) {
         lastMobileRenderMs = now;
+        needsRender = false;
         renderer.render(scene, camera);
       }
 
-      // Project 3D muscle anchor to 2D HUD callout without React re-renders
+      // Project 3D muscle anchor to 2D HUD callout using cached viewportW/viewportH (zero layout thrash)
       const calloutEl = calloutElRef.current;
       const anchor = focusedAnchorRef.current;
       if (calloutEl) {
-        if (anchor && host.clientWidth > 0 && host.clientHeight > 0) {
+        if (anchor && viewportW > 0 && viewportH > 0) {
           projVec.set(anchor[0], anchor[1], anchor[2]);
           athleteGroup.updateMatrixWorld();
           projVec.applyMatrix4(athleteGroup.matrixWorld);
           projVec.project(camera);
-          const sx = (projVec.x * 0.5 + 0.5) * host.clientWidth;
-          const sy = (-projVec.y * 0.5 + 0.5) * host.clientHeight;
-          const clampedX = Math.max(16, Math.min(host.clientWidth - 16, sx));
-          const clampedY = Math.max(24, Math.min(host.clientHeight - 28, sy));
+          const sx = (projVec.x * 0.5 + 0.5) * viewportW;
+          const sy = (-projVec.y * 0.5 + 0.5) * viewportH;
+          const clampedX = Math.max(16, Math.min(viewportW - 16, sx));
+          const clampedY = Math.max(24, Math.min(viewportH - 28, sy));
           calloutEl.style.opacity = '1';
           calloutEl.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
         } else {
@@ -1076,56 +1472,33 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       }
     };
 
+    lastFrameMs = performance.now();
     frameId = requestAnimationFrame(animate);
 
     return () => {
       cancelled = true;
+      wakeRenderRef.current = null;
       cancelAnimationFrame(frameId);
-      interObs.disconnect();
-      document.removeEventListener('visibilitychange', onVisChange);
+      interObs?.disconnect();
+      unsubscribeLifecycle();
+      unsubscribeReduced();
+      themeObs.disconnect();
       resizeObs.disconnect();
       domEl.removeEventListener('pointerdown', onPointerDown);
       domEl.removeEventListener('pointermove', onPointerMove);
       domEl.removeEventListener('pointerup', onPointerUp);
       domEl.removeEventListener('pointercancel', onPointerUp);
-      ringGeo.dispose();
-      ringMat.dispose();
-      outerRingGeo.dispose();
-      outerRingMat.dispose();
-      discGeo.dispose();
-      discMat.dispose();
+      disposeObject3DResources(scene);
       bodyGeo?.dispose();
       bodyMat?.dispose();
       handMat?.dispose();
       femaleApparelGeo?.dispose();
       femaleApparelMat?.dispose();
+      morphScratchGeo?.dispose();
       poseRig?.skeleton.dispose();
       wireBodyMat.dispose();
       wireHandMat.dispose();
-      snowGeo.dispose();
-      snowMat.dispose();
-      const disposedMats = new Set<THREE.Material>();
-      [leftHandGroup, rightHandGroup, femalePonytailGroup, customGlbGroup].forEach((grp) => {
-        grp?.traverse((obj) => {
-          const m = obj as THREE.Mesh;
-          if (m.isMesh) {
-            m.geometry?.dispose();
-            const mats = Array.isArray(m.material) ? m.material : [m.material];
-            for (const mat of mats) {
-              if (mat && mat !== handMat && !disposedMats.has(mat)) {
-                mat.dispose();
-                disposedMats.add(mat);
-              }
-            }
-          }
-        });
-      });
-      jointMeshes.forEach((jm) => {
-        jm.mesh.geometry.dispose();
-        jm.mat.dispose();
-      });
-      ftShadowMesh.geometry.dispose();
-      (ftShadowMesh.material as THREE.Material).dispose();
+      jointSphereGeo.dispose();
       ftShadowTex.dispose();
       envRT.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
@@ -1134,6 +1507,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       try {
         renderer.forceContextLoss();
       } catch {}
+      host.replaceChildren();
     };
   }, [retryTick]);
 
@@ -1321,9 +1695,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           >
             {focusedItem && (
               <div className="-translate-x-1/2 -translate-y-full pb-2 flex flex-col items-center">
-                <div className="px-2.5 py-1 rounded-full bg-[#0b0d11]/90 border border-[var(--ic-accent-border)] shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+                <div className="px-2.5 py-1 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-accent-border)] shadow-lg flex items-center gap-1.5 whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)]" />
-                  <span className="text-[11px] font-semibold text-white">{focusedItem.label}</span>
+                  <span className="text-[11px] font-semibold luma-title">{focusedItem.label}</span>
                   <span className="font-mono tabular text-[11px] font-bold ic-signal-text">
                     {focusedPct}%
                   </span>
@@ -1334,7 +1708,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             )}
           </div>
 
-          <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+          <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-sm">
             {([
               { id: 'male', label: 'М' },
               { id: 'female', label: 'Ж' },
@@ -1348,7 +1722,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                   onGenderChange?.(g.id);
                 }}
                 className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all ${
-                  localGender === g.id ? 'bg-white text-[#0b0d11]' : 'text-white/60 hover:text-white'
+                  localGender === g.id
+                    ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
+                    : 'luma-muted hover:opacity-100'
                 }`}
               >
                 {g.label}
@@ -1356,12 +1732,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             ))}
           </div>
 
-          <div className="pointer-events-none absolute top-2.5 right-2.5 max-w-[54%] px-2 py-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/[0.12] text-[9.5px] font-mono tabular text-white/75 flex items-center gap-1">
+          <div className="pointer-events-none absolute top-2.5 right-2.5 max-w-[54%] px-2 py-0.5 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] text-[9.5px] font-mono tabular luma-title flex items-center gap-1 shadow-sm">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)] opacity-85 shrink-0" />
             <span className="truncate">{focusedItem ? `${viewMode === 'recovery' ? 'ГОТОВ.' : 'ФОКУС'} · ${focusedItem.label}` : 'STUDIO'}</span>
           </div>
 
-          <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 bg-black/55 backdrop-blur-md border border-white/10 rounded-full p-0.5">
+          <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-sm">
             {focusedItem && (
               <button
                 type="button"
@@ -1369,7 +1745,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                   NativeiOSBridge.haptic('light', hapticsEnabled);
                   setFocusedId(null);
                 }}
-                className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium text-white/75 hover:text-white transition-colors active:scale-95"
+                className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium luma-title opacity-80 hover:opacity-100 transition-opacity active:scale-95"
               >
                 Сброс
               </button>
@@ -1382,9 +1758,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 setIsAutoSpin(next);
                 autoSpinRef.current = next;
                 if (next) setFocusedId(null);
+                wakeRenderRef.current?.();
               }}
               className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors active:scale-95 ${
-                isAutoSpin ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'text-white/60 hover:text-white'
+                isAutoSpin ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
               }`}
               title="Автовращение 360°"
             >
@@ -1392,7 +1769,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             </button>
           </div>
 
-          <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2.5 px-2.5 py-1 rounded-full bg-black/45 border border-white/10 text-[10px] text-white/70">
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2.5 px-2.5 py-1 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] text-[10px] luma-muted shadow-sm">
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-[#353c49] border border-white/20" />
               Свежие
