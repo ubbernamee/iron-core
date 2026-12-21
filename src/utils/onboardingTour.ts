@@ -1,11 +1,39 @@
 export const ONBOARDING_TOUR_KEY = 'ic_onboarding_tour_done';
 export const ONBOARDING_HEIGHT_KEY = 'ic_onboarding_height_cm';
+export const TOUR_SKIP_TOAST_MESSAGE = 'Инструктаж всегда можно открыть в Настройках';
 
 export type OnboardingGender = 'male' | 'female';
 export type OnboardingTourTabId = 'workout' | 'fridge' | 'calc';
+export type OnboardingTourMode = 'full' | 'quick';
+export type OnboardingTourChapterId = 'gym' | 'nutrition' | 'progress' | 'system';
+
+export interface OnboardingTourChapter {
+  id: OnboardingTourChapterId;
+  label: string;
+}
+
+export const TOUR_CHAPTERS: readonly OnboardingTourChapter[] = [
+  { id: 'gym', label: '01 · ЗАЛ' },
+  { id: 'nutrition', label: '02 · ПИТАНИЕ' },
+  { id: 'progress', label: '03 · ПРОГРЕСС' },
+  { id: 'system', label: '04 · СИСТЕМА' },
+];
+
+export type OnboardingTourStepId =
+  | 'workout'
+  | 'plates'
+  | 'island'
+  | 'kitchen-hero'
+  | 'kitchen-quicklog'
+  | 'analytics-body3d'
+  | 'analytics-records'
+  | 'coop'
+  | 'settings';
 
 export interface OnboardingTourStep {
-  id: 'workout' | 'island' | 'kitchen' | 'analytics' | 'settings';
+  id: OnboardingTourStepId;
+  chapterId: OnboardingTourChapterId;
+  chapterLabel: string;
   tab: OnboardingTourTabId;
   selector: string;
   fallbackSelector?: string;
@@ -19,57 +47,135 @@ export interface OnboardingTourStep {
 export const TOUR_STEPS: readonly OnboardingTourStep[] = [
   {
     id: 'workout',
+    chapterId: 'gym',
+    chapterLabel: '01 · ЗАЛ',
     tab: 'workout',
     selector: '[data-tour="workout-card"]',
     fallbackSelector: '[data-tour="tab-workout"]',
-    title: 'Тренировка и веса',
-    body: 'Рабочие веса и кнопка «Блины и 3D» автоматически считаются от твоего 1ПМ.',
+    title: 'Подходы и рабочие веса',
+    body: 'Веса считаются от твоих 1ПМ. Тап отмечает подход и фиксирует прогресс.',
     preferredPlacement: 'bottom',
     padding: 6,
-    radius: 18,
+    radius: 20,
+  },
+  {
+    id: 'plates',
+    chapterId: 'gym',
+    chapterLabel: '01 · ЗАЛ',
+    tab: 'workout',
+    selector: '[data-tour="plates-btn"]',
+    fallbackSelector: '[data-tour="workout-card"]',
+    title: 'Блины и 3D-штанга',
+    body: 'Точная раскладка блинов на грифе и интерактивная 3D-модель для любого подхода.',
+    preferredPlacement: 'bottom',
+    padding: 8,
+    radius: 14,
   },
   {
     id: 'island',
+    chapterId: 'gym',
+    chapterLabel: '01 · ЗАЛ',
     tab: 'workout',
     selector: '[data-tour="dynamic-island"]',
     fallbackSelector: '[data-tour="gym-focus-btn"]',
     title: 'Островок и Режим зала',
-    body: 'Dynamic Island и «Режим зала» ведут активный подход и таймер отдыха.',
+    body: 'Активный подход и автотаймер отдыха живут сверху. Тап раскрывает управление.',
     preferredPlacement: 'bottom',
     padding: 8,
     radius: 26,
   },
   {
-    id: 'kitchen',
+    id: 'kitchen-hero',
+    chapterId: 'nutrition',
+    chapterLabel: '02 · ПИТАНИЕ',
     tab: 'fridge',
-    selector: '[data-tour="tab-fridge"]',
-    title: 'Питание и вода',
-    body: 'В разделе «Кухня» — норма КБЖУ, быстрый учёт воды и приёмов пищи.',
-    preferredPlacement: 'top',
+    selector: '[data-tour="kitchen-hero"]',
+    fallbackSelector: '[data-tour="tab-fridge"]',
+    title: 'Норма КБЖУ и день',
+    body: 'Калории, белок и баланс дня автоматически подстраиваются под тренировку.',
+    preferredPlacement: 'bottom',
     padding: 6,
     radius: 20,
   },
   {
-    id: 'analytics',
-    tab: 'calc',
-    selector: '[data-tour="tab-calc"]',
-    title: 'Прогресс и 3D-тело',
-    body: 'В разделе «1ПМ» — карта мышц, история рекордов и сезонная цель.',
+    id: 'kitchen-quicklog',
+    chapterId: 'nutrition',
+    chapterLabel: '02 · ПИТАНИЕ',
+    tab: 'fridge',
+    selector: '[data-tour="kitchen-quicklog"]',
+    fallbackSelector: '[data-tour="tab-fridge"]',
+    title: 'Быстрый учёт питания',
+    body: 'Добавление блюд, штрихкод, фото и добивание белка — всё в один тап.',
     preferredPlacement: 'top',
     padding: 6,
-    radius: 20,
+    radius: 18,
+  },
+  {
+    id: 'analytics-body3d',
+    chapterId: 'progress',
+    chapterLabel: '03 · ПРОГРЕСС',
+    tab: 'calc',
+    selector: '[data-tour="analytics-body3d-tab"]',
+    fallbackSelector: '[data-tour="tab-calc"]',
+    title: '3D-карта нагрузки мышц',
+    body: 'Переключайся на «3D-тело», чтобы видеть загрузку и восстановление групп мышц.',
+    preferredPlacement: 'bottom',
+    padding: 6,
+    radius: 999,
+  },
+  {
+    id: 'analytics-records',
+    chapterId: 'progress',
+    chapterLabel: '03 · ПРОГРЕСС',
+    tab: 'calc',
+    selector: '[data-tour="analytics-strength-card"]',
+    fallbackSelector: '[data-tour="analytics-progress-tab"]',
+    title: 'База 1ПМ и рекорды',
+    body: 'Силовые максимумы, сумма SBD, DOTS и графики динамики по циклам.',
+    preferredPlacement: 'bottom',
+    padding: 6,
+    radius: 18,
+  },
+  {
+    id: 'coop',
+    chapterId: 'system',
+    chapterLabel: '04 · СИСТЕМА',
+    tab: 'workout',
+    selector: '[data-tour="coop-btn"]',
+    fallbackSelector: '[data-tour="settings-btn"]',
+    title: 'Co-op зал и облако',
+    body: 'Совместная тренировка с напарником, одна штанга и облачная синхронизация.',
+    preferredPlacement: 'bottom',
+    padding: 8,
+    radius: 999,
   },
   {
     id: 'settings',
+    chapterId: 'system',
+    chapterLabel: '04 · СИСТЕМА',
     tab: 'workout',
     selector: '[data-tour="settings-btn"]',
-    title: 'Настройки и Co-op',
-    body: 'Темы, зимний режим, облачная копия и совместный зал — всё здесь.',
+    title: 'Настройки и повтор тура',
+    body: 'Темы, кованый карбон, зимний режим, бэкапы и повторный запуск инструктажа.',
     preferredPlacement: 'bottom',
     padding: 8,
     radius: 999,
   },
 ];
+
+export const QUICK_TOUR_STEP_IDS: readonly OnboardingTourStepId[] = [
+  'workout',
+  'kitchen-hero',
+  'analytics-body3d',
+  'settings',
+];
+
+export function getTourSteps(mode: OnboardingTourMode = 'full'): readonly OnboardingTourStep[] {
+  if (mode === 'quick') {
+    return TOUR_STEPS.filter((step) => QUICK_TOUR_STEP_IDS.includes(step.id));
+  }
+  return TOUR_STEPS;
+}
 
 export function hasCompletedOnboardingTour(): boolean {
   try {
@@ -187,14 +293,14 @@ export interface TooltipPosition {
   left: number;
   top: number;
   width: number;
-  placement: 'top' | 'bottom';
+  placement: 'top' | 'bottom' | 'center';
 }
 
 export function computeTooltipPosition(
   target: ClampedRect | null,
   viewportW: number,
   viewportH: number,
-  cardHeight = 168,
+  cardHeight = 188,
   safeTop = 12,
   safeBottom = 16
 ): TooltipPosition {
@@ -204,11 +310,13 @@ export function computeTooltipPosition(
   const maxTop = Math.max(minTop, viewportH - cardHeight - Math.max(12, safeBottom));
 
   if (!target) {
+    // Graceful centered fallback when anchor is temporarily absent (never cutout at 0,0)
+    const centeredTop = Math.round((viewportH - cardHeight) / 2);
     return {
       left: Math.round((viewportW - width) / 2),
-      top: Math.round(maxTop),
+      top: Math.round(Math.max(minTop, Math.min(maxTop, centeredTop))),
       width,
-      placement: 'top',
+      placement: 'center',
     };
   }
 
@@ -236,5 +344,24 @@ export function computeTooltipPosition(
     top: Math.round(Math.max(minTop, Math.min(maxTop, top))),
     width,
     placement,
+  };
+}
+
+export function computeGuideOffset(
+  target: ClampedRect | null,
+  tooltipPos: TooltipPosition,
+  cardHeight = 188
+): { x: number; y: number } {
+  if (!target) return { x: 0, y: 0 };
+  const avatarCenterX = tooltipPos.left + 38;
+  const avatarCenterY = tooltipPos.top + Math.min(cardHeight * 0.4, 42);
+  const dx = target.x + target.width / 2 - avatarCenterX;
+  const dy = target.y + target.height / 2 - avatarCenterY;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) return { x: 0, y: 0 };
+  const maxShift = 3;
+  return {
+    x: Number(((dx / dist) * maxShift).toFixed(2)),
+    y: Number(((dy / dist) * maxShift).toFixed(2)),
   };
 }

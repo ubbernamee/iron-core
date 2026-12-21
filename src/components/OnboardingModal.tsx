@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { SeasonPhase, TrainingProgram } from '../types';
 import { getOnboardingHeightCm, saveOnboardingHeightCm } from '../utils/onboardingTour';
@@ -23,6 +23,7 @@ interface OnboardingModalProps {
   isOpen: boolean;
   programs: TrainingProgram[];
   initialName: string;
+  initialGender?: 'male' | 'female';
   initialBodyweight: number;
   initialBench: number;
   initialSquat: number;
@@ -41,6 +42,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   programs,
   initialName,
+  initialGender = 'male',
   initialBodyweight,
   initialBench,
   initialSquat,
@@ -51,7 +53,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState(initialName === 'Атлет' ? '' : initialName);
-  const [gender, setGender] = useState<'male' | 'female'>('male');
+  const [gender, setGender] = useState<'male' | 'female'>(initialGender);
   const [seasonPhase, setSeasonPhase] = useState<SeasonPhase>('maintain');
   const [heightCm, setHeightCm] = useState(() => getOnboardingHeightCm(178));
   const [bodyweightKg, setBodyweightKg] = useState(initialBodyweight || 78);
@@ -81,18 +83,46 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const sbdTotal = Math.round(squat1RM + bench1RM + deadlift1RM);
 
+  // Sync saved gender when reopening calibration from Settings
+  useEffect(() => {
+    if (isOpen) {
+      setGender(initialGender);
+    }
+  }, [isOpen, initialGender]);
+
+  // Lock document scroll while Phase 1 is open (removes native iOS right scroll indicator)
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    const docEl = document.documentElement;
+    const body = document.body;
+    const prevDocOverflow = docEl.style.overflow;
+    const prevDocOverscroll = docEl.style.overscrollBehavior;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+    docEl.style.overflow = 'hidden';
+    docEl.style.overscrollBehavior = 'none';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehavior = 'none';
+    return () => {
+      docEl.style.overflow = prevDocOverflow;
+      docEl.style.overscrollBehavior = prevDocOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[115] bg-black text-white flex flex-col justify-between overflow-hidden"
+      className="fixed inset-0 h-[100dvh] z-[115] bg-black text-white flex flex-col justify-between overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="Калибровка профиля IRON CORE"
       data-onboarding-phase="1"
     >
       {/* Background 2.5D pure WebGL Depth Scanner (zero Three.js, zero backdrop-blur) */}
-      <Suspense fallback={<div className="absolute inset-0 bg-black" />}>
+      <Suspense fallback={<div className="absolute inset-0 z-0 bg-black" />}>
         <DepthScannerCanvas
           gender={gender}
           pulseSeq={pulseSeq}
@@ -101,11 +131,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         />
       </Suspense>
 
-      {/* Top Safe-Area Chrome */}
-      <div className="relative z-10 w-full max-w-md mx-auto px-5 pt-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-3">
+      {/* Top Safe-Area Chrome — strictly above top vignette (z-20) */}
+      <div className="relative z-20 w-full max-w-md mx-auto px-5 pt-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#cfe8ff]" aria-hidden="true" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#cfe8ff]/90 font-semibold">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#cfe8ff] shadow-[0_0_8px_rgba(207,232,255,0.65)]" aria-hidden="true" />
+          <span
+            className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/90 font-semibold"
+            style={{ textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}
+          >
             Калибровка · {step}/3
           </span>
         </div>
@@ -116,15 +149,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             NativeiOSBridge.haptic('light', hapticsEnabled);
             onSkip();
           }}
-          className="px-3 py-1.5 rounded-full border border-white/15 bg-black/75 text-xs font-medium text-white/80 hover:text-white active:scale-[0.97] transition-transform"
+          className="px-3.5 py-1.5 rounded-full border border-white/25 bg-black/80 text-xs font-medium text-white/90 hover:text-white hover:bg-black/95 active:scale-[0.97] transition-transform"
         >
           Пропустить
         </button>
       </div>
 
       {/* Bottom Compact Calibration Card (zero backdrop-blur over WebGL) */}
-      <div className="relative z-10 w-full max-w-md mx-auto px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <div className="rounded-[24px] border border-white/15 bg-[#0b0e13]/95 p-4 space-y-3.5 shadow-[0_20px_60px_rgba(0,0,0,0.85)]">
+      <div className="relative z-20 w-full max-w-md mx-auto px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shrink-0">
+        <div className="max-h-[calc(100dvh-5.5rem)] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-[24px] border border-white/15 bg-[#0b0e13]/95 p-4 space-y-3.5 shadow-[0_20px_60px_rgba(0,0,0,0.85)]">
           {/* Progress rail */}
           <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
             {[1, 2, 3].map((n) => (

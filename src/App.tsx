@@ -87,7 +87,11 @@ const HudVideoRecorder = lazy(() => import('./components/HudVideoRecorder').then
 const LabVaultModal = lazy(() => import('./components/LabVaultModal').then((m) => ({ default: m.LabVaultModal })));
 const OnboardingModal = lazy(() => import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
 const OnboardingTourOverlay = lazy(() => import('./components/OnboardingTourOverlay').then((m) => ({ default: m.OnboardingTourOverlay })));
-import { hasCompletedOnboardingTour, markOnboardingTourCompleted } from './utils/onboardingTour';
+import {
+  TOUR_SKIP_TOAST_MESSAGE,
+  hasCompletedOnboardingTour,
+  markOnboardingTourCompleted,
+} from './utils/onboardingTour';
 const IronCoreProModal = lazy(() => import('./components/IronCoreProModal').then((m) => ({ default: m.IronCoreProModal })));
 const LegalDocsModal = lazy(() => import('./components/LegalDocsModal').then((m) => ({ default: m.LegalDocsModal })));
 import {
@@ -253,6 +257,7 @@ export default function App() {
   const isOnboardingOpen = useAppUI80Selector((s) => s.isOnboardingOpen);
   const isTourOpen = useAppUI80Selector((s) => s.isTourOpen);
   const tourGender = useAppUI80Selector((s) => s.tourGender);
+  const tourMode = useAppUI80Selector((s) => s.tourMode);
   const [storageBanner, setStorageBanner] = useState<string>('');
   const [undoBanner, setUndoBanner] = useState<string>('');
   const undoTimerRef = useRef<number | null>(null);
@@ -3528,6 +3533,7 @@ export default function App() {
             isOpen={isOnboardingOpen}
             programs={programs}
             initialName={userProfile.name}
+            initialGender={userProfile.gender === 'female' ? 'female' : 'male'}
             initialBodyweight={nutritionLog.bodyweight}
             initialBench={exercises.find((e) => e.id === 'bench')?.oneRepMax || 100}
             initialSquat={exercises.find((e) => e.id === 'squat')?.oneRepMax || 130}
@@ -3547,7 +3553,7 @@ export default function App() {
               if (res.recommendedProgramId) setActiveProgramId(res.recommendedProgramId);
               markOnboardingCompleted();
               if (!hasCompletedOnboardingTour()) {
-                window.setTimeout(() => openOnboardingTour(res.gender), 80);
+                window.setTimeout(() => openOnboardingTour(res.gender, 'full'), 80);
               } else {
                 showToast('Настройки сохранены ✓', 3000);
               }
@@ -3556,20 +3562,24 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* ================= PHASE 2: 5-STEP LIVE UI SPOTLIGHT TOUR ================= */}
+      {/* ================= PHASE 2: 4-CHAPTER LIVE UI SPOTLIGHT TOUR ================= */}
       {isTourOpen && !isOnboardingOpen && (
         <Suspense fallback={null}>
           <OnboardingTourOverlay
             isOpen={isTourOpen}
+            mode={tourMode}
             gender={userProfile.gender === 'female' ? 'female' : tourGender}
             activeTab={activeTab === 'recipes' ? 'fridge' : activeTab}
             hapticsEnabled={iosSettings.hapticsEnabled}
             onNavigateTab={(tab) => setActiveTab(tab)}
-            onFinish={() => {
+            onFinish={(reason) => {
               markOnboardingTourCompleted();
               closeOnboardingTour();
               setActiveTab('workout');
-              showToast('Инструктаж завершён ✓', 2600);
+              showToast(
+                reason === 'skipped' ? TOUR_SKIP_TOAST_MESSAGE : 'Инструктаж завершён',
+                reason === 'skipped' ? 3000 : 2600
+              );
             }}
           />
         </Suspense>
@@ -3682,6 +3692,7 @@ export default function App() {
 
             <div className="flex items-center gap-2 shrink-0">
               <button
+                data-tour="coop-btn"
                 onClick={() => {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                   setIsCloudSheetOpen(true);

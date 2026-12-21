@@ -1258,6 +1258,16 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                   {b.weightKg && b.weightKg >= 20 && (
                                     <button
                                       type="button"
+                                      data-tour={
+                                        idx ===
+                                          computedDayItems.findIndex((it) =>
+                                            it.computedBlocks.some((bl) => Boolean(bl.weightKg && bl.weightKg >= 20))
+                                          ) &&
+                                        bIdx ===
+                                          item.computedBlocks.findIndex((bl) => Boolean(bl.weightKg && bl.weightKg >= 20))
+                                          ? 'plates-btn'
+                                          : undefined
+                                      }
                                       onClick={() => {
                                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                                         setActivePlateTarget({

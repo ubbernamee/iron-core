@@ -48,7 +48,7 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = React.memo(({
   };
 
   return (
-    <div className="space-y-2">
+    <div data-tour="kitchen-quicklog" className="space-y-2">
       {/* Row 1: Section Title + Fast Entry Actions */}
       <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
         <h3 className="text-[15px] font-semibold tracking-[-0.015em] luma-title">Питание</h3>
