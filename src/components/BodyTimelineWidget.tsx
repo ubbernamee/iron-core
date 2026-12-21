@@ -186,7 +186,7 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setIsAdding(true);
               }}
-              className="px-3 py-1.5 rounded-full ic-mono-btn text-[11px] font-semibold active:scale-95 transition-all"
+              className="px-3 py-1.5 rounded-full ic-mono-btn text-[11px] font-semibold active:scale-95 transition-transform"
             >
               + Замер
             </button>

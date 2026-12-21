@@ -2836,7 +2836,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                   setHighlightedPlateIdx(null);
                 }}
                 aria-label={`Добавить пару блинов по ${plate} кг (+${pairKg} кг)`}
-                className="ic-press-sm min-h-[44px] rounded-xl bg-[var(--ic-accent-soft)] border border-[var(--ic-well-border)] hover:border-[var(--ic-accent)]/40 font-mono tabular text-[11px] font-semibold luma-title flex flex-col items-center justify-center leading-none gap-0.5 transition-colors disabled:opacity-35 disabled:pointer-events-none"
+                className="ic-press-sm min-h-[44px] rounded-xl bg-[var(--ic-accent-soft)] border border-[var(--ic-well-border)] hover:border-[var(--ic-accent-border)] font-mono tabular text-[11px] font-semibold luma-title flex flex-col items-center justify-center leading-none gap-0.5 transition-colors disabled:opacity-35 disabled:pointer-events-none"
               >
                 <span>+{plate}</span>
               </button>

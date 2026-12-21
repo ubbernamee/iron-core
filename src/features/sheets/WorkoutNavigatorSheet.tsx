@@ -88,7 +88,7 @@ export const WorkoutNavigatorSheet: React.FC<WorkoutNavigatorSheetProps> = ({
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setSelectedWeek(w.week);
                   }}
-                  className={`px-3.5 py-2 rounded-xl font-mono tabular text-xs font-semibold shrink-0 transition-all active:scale-95 ${
+                  className={`px-3.5 py-2 rounded-xl font-mono tabular text-xs font-semibold shrink-0 transition-[transform,background-color,border-color,color] active:scale-95 ${
                     active ? 'ic-mono-pill-active luma-title' : 'slate-well luma-muted hover:opacity-100'
                   }`}
                 >

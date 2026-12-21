@@ -64,7 +64,7 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
 
   return (
     <div className="max-w-5xl mx-auto mb-3 animate-cascade">
-      <div className="rounded-2xl bg-[var(--ic-surface)]/90 border border-emerald-400/25 px-3 py-2.5 backdrop-blur-md space-y-2">
+      <div className="rounded-2xl bg-[var(--ic-card-bg)] border border-emerald-400/25 px-3 py-2.5 backdrop-blur-md space-y-2">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -189,7 +189,7 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => switchMode('me')}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                   viewMode === 'me' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
                 }`}
               >
@@ -198,7 +198,7 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => switchMode('partner')}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                   viewMode === 'partner' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
                 }`}
               >
@@ -207,7 +207,7 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => switchMode('split')}
-                className={`hidden lg:inline-flex px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                className={`hidden lg:inline-flex px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                   viewMode === 'split' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
                 }`}
               >

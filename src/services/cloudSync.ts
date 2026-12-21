@@ -607,7 +607,7 @@ export interface LiveGymReaction {
   at: number;
 }
 
-const ALLOWED_REACTION_EMOJIS = new Set(['🔥', '⚡', '🦾', '💪', '🏆', '']);
+const ALLOWED_REACTION_EMOJIS = new Set(['🔥', '⚡', '🦾', '💪', '🏆', '']); // iron-gate-ignore: protocol allowlist, not UI
 
 function sanitizeWorkoutBlocks(raw: unknown): CoopExerciseSnapshot[] | undefined {
   if (!Array.isArray(raw)) return undefined;

@@ -261,7 +261,7 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
                       setDraftNudges(next);
                     }}
                     placeholder={DEFAULT_TACTICAL_NUDGES[idx]}
-                    className="w-full rounded-xl bg-black/25 border border-white/[0.08] px-2.5 py-1.5 text-[11px] luma-title placeholder:opacity-40 focus:outline-none focus:border-emerald-400/50"
+                    className="w-full rounded-xl bg-black/25 border border-white/[0.08] px-2.5 py-1.5 text-base luma-title placeholder:opacity-40 focus:outline-none focus:border-emerald-400/50"
                   />
                 ))}
               </div>

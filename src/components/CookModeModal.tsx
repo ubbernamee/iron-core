@@ -310,7 +310,7 @@ export const CookModeModal: React.FC<CookModeModalProps> = React.memo(({
                       NativeiOSBridge.haptic('light', hapticsEnabled);
                       setCheckedIngs((prev) => ({ ...prev, [idx]: !done }));
                     }}
-                    className={`w-full text-left px-3.5 py-2.5 rounded-xl flex items-center gap-3 transition-all ${
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl flex items-center gap-3 transition-colors ${
                       done ? 'bg-white/[0.03] opacity-55 line-through' : 'slate-well'
                     }`}
                   >
@@ -345,7 +345,7 @@ export const CookModeModal: React.FC<CookModeModalProps> = React.memo(({
                     NativeiOSBridge.haptic('light', hapticsEnabled);
                     setCheckedSteps((prev) => ({ ...prev, [idx]: !done }));
                   }}
-                  className={`w-full text-left p-3.5 rounded-2xl flex items-start gap-3 transition-all ${
+                  className={`w-full text-left p-3.5 rounded-2xl flex items-start gap-3 transition-colors ${
                     done ? 'bg-white/[0.03] opacity-55' : 'slate-well'
                   }`}
                 >

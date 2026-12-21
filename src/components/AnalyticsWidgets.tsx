@@ -90,10 +90,10 @@ export function RestTimerEdgeBar() {
     <div className="absolute top-0 left-0 right-0 h-[2px] bg-white/[0.06] pointer-events-none">
       <div
         style={{
-          width: `${Math.max(0, Math.min(100, (timerSec / timerTotal) * 100))}%`,
+          transform: `scaleX(${Math.max(0, Math.min(1, timerSec / timerTotal))})`,
           backgroundColor: 'var(--ic-accent, #c8f550)',
         }}
-        className="h-full transition-all duration-500 linear"
+        className="w-full h-full origin-left transition-transform duration-500 ease-linear"
       />
     </div>
   );

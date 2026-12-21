@@ -1,4 +1,5 @@
 import React from 'react';
+import { SparklesIcon } from './Icons';
 import './landing-page.css';
 
 type ScreenProps = { label: string; children: React.ReactNode; className?: string };
@@ -81,8 +82,8 @@ export function LandingPage() {
             <WorkoutScreen />
             <NutritionScreen />
             <ProfileScreen />
-            <span className="landing-visual__spark landing-visual__spark--one" aria-hidden="true">✳</span>
-            <span className="landing-visual__spark landing-visual__spark--two" aria-hidden="true">✳</span>
+            <span className="landing-visual__spark landing-visual__spark--one" aria-hidden="true"><SparklesIcon className="w-[1em] h-[1em]" /></span>
+            <span className="landing-visual__spark landing-visual__spark--two" aria-hidden="true"><SparklesIcon className="w-[1em] h-[1em]" /></span>
           </div>
           <div className="landing-hero__edge" aria-hidden="true"><span>IRON CORE · СИЛОВЫЕ ТРЕНИРОВКИ</span><span>01 / 03</span></div>
         </section>

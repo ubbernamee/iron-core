@@ -263,7 +263,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
             <button
               type="button"
               onClick={() => void handleToggleSensorVbt()}
-              className={`px-2.5 h-9 rounded-full font-mono text-[10px] font-semibold active:scale-95 transition-all ${
+              className={`px-2.5 h-9 rounded-full font-mono text-[10px] font-semibold active:scale-95 transition-[transform,background-color,border-color,color] ${
                 sensorActive
                   ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
                   : 'luma-surface-pill luma-muted'
@@ -487,7 +487,7 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                       NativeiOSBridge.haptic('light', hapticsEnabled);
                       setSelectedOutcome(opt.id);
                     }}
-                    className={`py-2 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
+                    className={`py-2 rounded-xl text-xs font-semibold transition-[transform,background-color,border-color,color] active:scale-95 ${
                       selectedOutcome === opt.id ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
                     }`}
                   >

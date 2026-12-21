@@ -152,7 +152,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
           type="button"
           disabled={loadingProvider !== null}
           onClick={() => handleOAuth('google')}
-          className="w-full h-[54px] rounded-[16px] bg-white text-[#0b0c0f] font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all disabled:opacity-60"
+          className="w-full h-[54px] rounded-[16px] bg-white text-[#0b0c0f] font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-[transform,opacity] disabled:opacity-60"
           style={{
             boxShadow: '0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
           }}
@@ -171,7 +171,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
           type="button"
           disabled={loadingProvider !== null}
           onClick={() => handleOAuth('apple')}
-          className={`w-full h-[54px] rounded-[16px] font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-all border ${
+          className={`w-full h-[54px] rounded-[16px] font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-2.5 active:scale-[0.98] transition-[transform,background-color,border-color,color,opacity] border ${
             APPLE_AUTH_ENABLED
               ? 'text-[var(--ic-ink,#ffffff)] border-[var(--ic-card-border,rgba(255,255,255,0.11))]'
               : 'text-[var(--ic-ink-muted,#8b93a1)] border-[rgba(255,255,255,0.07)]'

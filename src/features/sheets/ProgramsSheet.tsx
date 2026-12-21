@@ -282,7 +282,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
                           setOpenMenuProgId(null);
                           handleSwitchProgram(prog.id);
                         }}
-                        className="relative px-3.5 py-3 cursor-pointer hover:bg-[var(--ic-accent-soft)]/30 transition-colors flex items-center justify-between gap-3"
+                        className="relative px-3.5 py-3 cursor-pointer hover:bg-[var(--ic-accent-soft)] transition-colors flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1">
                           <CycleBadge badge={prog.badge} />
