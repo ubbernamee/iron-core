@@ -84,6 +84,14 @@ export function useAppUI80(): AppUI80State {
   return useSyncExternalStore(ui80Store.subscribe, ui80Store.getSnapshot, ui80Store.getSnapshot);
 }
 
+export function useAppUI80Selector<T>(selector: (state: AppUI80State) => T): T {
+  return useSyncExternalStore(
+    ui80Store.subscribe,
+    () => selector(ui80Store.getSnapshot()),
+    () => selector(ui80Store.getSnapshot())
+  );
+}
+
 // 2. Telemetry Store (ACWR + LVP Samples)
 export interface Telemetry80State {
   acwr: AcwrReport | null;
@@ -114,5 +122,13 @@ export function useTelemetry80(): Telemetry80State {
     telemetry80Store.subscribe,
     telemetry80Store.getSnapshot,
     telemetry80Store.getSnapshot
+  );
+}
+
+export function useTelemetry80Selector<T>(selector: (state: Telemetry80State) => T): T {
+  return useSyncExternalStore(
+    telemetry80Store.subscribe,
+    () => selector(telemetry80Store.getSnapshot()),
+    () => selector(telemetry80Store.getSnapshot())
   );
 }

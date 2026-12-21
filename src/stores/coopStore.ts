@@ -208,3 +208,11 @@ export const coopStore = {
 export function useCoopStore(): CoopStoreSnapshot {
   return useSyncExternalStore(coopStore.subscribe, coopStore.getSnapshot, coopStore.getSnapshot);
 }
+
+export function useCoopSelector<T>(selector: (state: CoopStoreSnapshot) => T): T {
+  return useSyncExternalStore(
+    coopStore.subscribe,
+    () => selector(coopStore.getSnapshot()),
+    () => selector(coopStore.getSnapshot())
+  );
+}

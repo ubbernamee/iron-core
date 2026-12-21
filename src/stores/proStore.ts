@@ -92,6 +92,14 @@ export function useProStore(): ProStoreSnapshot {
   return useSyncExternalStore(proStore.subscribe, proStore.getSnapshot, proStore.getSnapshot);
 }
 
+export function useProSelector<T>(selector: (state: ProStoreSnapshot) => T): T {
+  return useSyncExternalStore(
+    proStore.subscribe,
+    () => selector(proStore.getSnapshot()),
+    () => selector(proStore.getSnapshot())
+  );
+}
+
 export function openProPaywall(featureLabel = 'IRON CORE PRO'): void {
   updateState((s) => ({
     ...s,

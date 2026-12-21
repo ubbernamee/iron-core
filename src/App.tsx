@@ -10,7 +10,7 @@ import { CoopLiveHudBar, CoopNudgeOverlay } from './components/CoopPartnerView';
 const CoopPartnerWorkoutScreen = lazy(() =>
   import('./components/CoopPartnerWorkoutScreen').then((m) => ({ default: m.CoopPartnerWorkoutScreen }))
 );
-import { coopStore, resolveCoopNudgeIcon, useCoopStore } from './stores/coopStore';
+import { coopStore, resolveCoopNudgeIcon, useCoopSelector } from './stores/coopStore';
 const ProgramsSheet = lazy(() => import('./features/sheets/ProgramsSheet').then((m) => ({ default: m.ProgramsSheet })));
 const SettingsSheet = lazy(() => import('./features/sheets/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
 const CloudCoopSheet = lazy(() => import('./features/sheets/CloudCoopSheet').then((m) => ({ default: m.CloudCoopSheet })));
@@ -38,13 +38,13 @@ import {
   openOnboardingModal,
   setAcwrReport,
   telemetry80Store,
-  useAppUI80,
+  useAppUI80Selector,
 } from './stores/appExternalStores';
 import {
   formatCloudSyncLabel,
   refreshEntitlementFromServer,
   setCloudSyncStatus,
-  useProStore,
+  useProSelector,
   openLegalDocs,
 } from './stores/proStore';
 import { subscribeShakeGesture } from './services/motionSensors';
@@ -240,7 +240,9 @@ function restoreBuiltInMealVideos(list: MealTemplate[]): MealTemplate[] {
 export default function App() {
   const isNativeApp = NativeiOSBridge.isNativeCapacitor();
   const [isHydrated, setIsHydrated] = useState(false);
-  const ui80 = useAppUI80();
+  const isLabOpen = useAppUI80Selector((s) => s.isLabOpen);
+  const labInitialTab = useAppUI80Selector((s) => s.labInitialTab);
+  const isOnboardingOpen = useAppUI80Selector((s) => s.isOnboardingOpen);
   const [storageBanner, setStorageBanner] = useState<string>('');
   const [undoBanner, setUndoBanner] = useState<string>('');
   const undoTimerRef = useRef<number | null>(null);
@@ -406,7 +408,8 @@ export default function App() {
   const [profileAuthLoading, setProfileAuthLoading] = useState<OAuthProviderId | 'signout' | null>(null);
   const [profileAuthMsg, setProfileAuthMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
-  const proState = useProStore();
+  const cloudSyncState = useProSelector((s) => s.cloudSyncState);
+  const lastCloudSyncAt = useProSelector((s) => s.lastCloudSyncAt);
   const isApplyingRemoteSyncRef = useRef<boolean>(false);
   const accountSyncReadyUserRef = useRef<string | null>(null);
   const lastRemoteUpdatedAtRef = useRef<string | null>(null);
@@ -475,7 +478,17 @@ export default function App() {
     requestSnapshots?: () => void;
     leave: () => void;
   } | null>(null);
-  const coopState = useCoopStore();
+  const coopViewMode = useCoopSelector((s) => s.viewMode);
+  const coopRoomMode = useCoopSelector((s) => s.roomMode);
+  const coopOneBarMode = useCoopSelector((s) => s.oneBarMode);
+  const coopTurnOwner = useCoopSelector((s) => s.turnOwner);
+  const coopHasPeers = useCoopSelector((s) => s.peers.length > 0);
+  const coopActivePeer = useCoopSelector((s) =>
+    s.viewMode === 'partner' || s.viewMode === 'split'
+      ? s.peers[s.activePeerIdx] || s.peers[0] || null
+      : null
+  );
+  const coopLastNudge = useCoopSelector((s) => s.lastNudge);
   const [coopPrBanner, setCoopPrBanner] = useState<string | null>(null);
   const [aiFoodLoading, setAiFoodLoading] = useState(false);
   const [activePlateTarget, setActivePlateTarget] = useState<{
@@ -491,6 +504,19 @@ export default function App() {
   const [hasOpenedSettingsSheet, setHasOpenedSettingsSheet] = useState(false);
   const [hasOpenedCloudSheet, setHasOpenedCloudSheet] = useState(false);
   const [programsSheetMode, setProgramsSheetMode] = useState<'list' | 'add'>('list');
+  const handleOpenProgramsFromIsland = useCallback(() => {
+    setProgramsSheetMode('list');
+    setIsProgramsSheetOpen(true);
+  }, []);
+  const handleOpenSettingsFromIsland = useCallback(() => {
+    setIsSettingsSheetOpen(true);
+  }, []);
+  const handleDismissCoopNudge = useCallback(() => {
+    coopStore.setLastNudge(null);
+  }, []);
+  const handleBackToMyWorkout = useCallback(() => {
+    coopStore.setViewMode('me');
+  }, []);
   const [snapshots, setSnapshots] = useState<SnapshotRecord[]>([]);
   const [workoutSessions, setWorkoutSessions] = useState<WorkoutSessionRecord[]>([]);
   const [nutritionDays, setNutritionDays] = useState<NutritionDayRecord[]>([]);
@@ -1749,8 +1775,9 @@ export default function App() {
       if (isBase) startTimer(effectivePct >= 88 ? 300 : 180);
       else startTimer(60);
       // Auto-pass turn in One-Bar Co-op mode on set completion
-      if (isInLiveRoom && coopState.oneBarMode && livePeers.length > 0) {
-        const partner = livePeers[coopState.activePeerIdx] || livePeers[0];
+      const coopSnap = coopStore.getSnapshot();
+      if (isInLiveRoom && coopSnap.oneBarMode && livePeers.length > 0) {
+        const partner = livePeers[coopSnap.activePeerIdx] || livePeers[0];
         if (partner) {
           const now = Date.now();
           coopStore.setTurnOwner(partner.name, now);
@@ -1758,7 +1785,7 @@ export default function App() {
         }
       }
       if (willCompleteAll && isInLiveRoom && livePeers.length > 0) {
-        const partner = livePeers[coopState.activePeerIdx] || livePeers[0];
+        const partner = livePeers[coopSnap.activePeerIdx] || livePeers[0];
         if (partner) {
           coopStore.recordCoopSession(
             coopRoomCode || 'GYM77A',
@@ -2711,9 +2738,9 @@ export default function App() {
     completedSetsCount,
     flatDaySets.length,
     dayTonnage,
-    coopState.roomMode,
-    coopState.oneBarMode,
-    coopState.turnOwner,
+    coopRoomMode,
+    coopOneBarMode,
+    coopTurnOwner,
     coopPrBanner,
   ]);
 
@@ -3376,12 +3403,12 @@ export default function App() {
       )}
 
       {/* ================= IRON CORE 8.0: PRIVATE OPFS LAB (VIDEO A/B + PHOTO TIMELINE) ================= */}
-      {ui80.isLabOpen && (
+      {isLabOpen && (
         <ErrorBoundary moduleName="Лаборатория">
           <Suspense fallback={null}>
             <LabVaultModal
-              isOpen={ui80.isLabOpen}
-              initialTab={ui80.labInitialTab}
+              isOpen={isLabOpen}
+              initialTab={labInitialTab}
               onClose={closeLabModal}
               hapticsEnabled={iosSettings.hapticsEnabled}
               showToast={showToast}
@@ -3391,10 +3418,10 @@ export default function App() {
       )}
 
       {/* ================= IRON CORE 8.0: 15-SECOND ENGINEERING ONBOARDING ================= */}
-      {ui80.isOnboardingOpen && (
+      {isOnboardingOpen && (
         <Suspense fallback={null}>
           <OnboardingModal
-            isOpen={ui80.isOnboardingOpen}
+            isOpen={isOnboardingOpen}
             programs={programs}
             initialName={userProfile.name}
             initialBodyweight={nutritionLog.bodyweight}
@@ -3463,11 +3490,8 @@ export default function App() {
         startTimer={startTimer}
         stopTimer={stopTimer}
         onCompleteNext={handleCompleteNextSet}
-        onOpenPrograms={() => {
-          setProgramsSheetMode('list');
-          setIsProgramsSheetOpen(true);
-        }}
-        onOpenSettings={() => setIsSettingsSheetOpen(true)}
+        onOpenPrograms={handleOpenProgramsFromIsland}
+        onOpenSettings={handleOpenSettingsFromIsland}
         isNativeApp={isNativeApp}
         shortcutsEnabled={iosSettings.shortcutsIslandEnabled}
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -3475,8 +3499,8 @@ export default function App() {
         undoLabel={undoBanner}
         onUndo={handleUndoLastAction}
         ghostBadge={ghostPacer.compactBadge}
-        coopNudge={(iosSettings.coopNudgePosition || 'dock') === 'island' ? coopState.lastNudge : null}
-        onDismissCoopNudge={() => coopStore.setLastNudge(null)}
+        coopNudge={(iosSettings.coopNudgePosition || 'dock') === 'island' ? coopLastNudge : null}
+        onDismissCoopNudge={handleDismissCoopNudge}
       />
       <CoopNudgeOverlay
         position={iosSettings.coopNudgePosition || 'dock'}
@@ -3628,8 +3652,8 @@ export default function App() {
         >
         {/* ================= TAB 1: АКТИВНАЯ ПРОГРАММА (ZERO-SCROLL FOCUS + CO-OP 2.0) ================= */}
         {activeTab === 'workout' && (
-          <div className={isInLiveRoom && coopState.viewMode === 'split' && coopState.peers.length > 0 ? 'max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-4 items-start' : ''}>
-          {(!isInLiveRoom || coopState.viewMode !== 'partner' || coopState.peers.length === 0) && (
+          <div className={isInLiveRoom && coopViewMode === 'split' && coopHasPeers ? 'max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-4 items-start' : ''}>
+          {(!isInLiveRoom || coopViewMode !== 'partner' || !coopHasPeers) && (
           <ErrorBoundary moduleName="Тренировка" compact>
             <WorkoutTab
               isFreestyleMode={isFreestyleMode}
@@ -3727,11 +3751,11 @@ export default function App() {
             />
           </ErrorBoundary>
           )}
-          {isInLiveRoom && (coopState.viewMode === 'partner' || coopState.viewMode === 'split') && coopState.peers.length > 0 && (
+          {isInLiveRoom && (coopViewMode === 'partner' || coopViewMode === 'split') && coopActivePeer && (
             <ErrorBoundary moduleName="Напарник" compact>
               <Suspense fallback={null}>
                 <CoopPartnerWorkoutScreen
-                  partner={coopState.peers[coopState.activePeerIdx] || coopState.peers[0]}
+                  partner={coopActivePeer}
                   myName={userProfile.name.trim() || 'Атлет'}
                   myWeightKg={nextPendingSet?.weightKg ?? null}
                   myDots={dotsScore}
@@ -3741,7 +3765,7 @@ export default function App() {
                     showToast(`Отправлено напарнику: ${label}`, 2200);
                   }}
                   onPassTurn={handlePassCoopTurn}
-                  onBackToMine={coopState.viewMode === 'partner' ? () => coopStore.setViewMode('me') : undefined}
+                  onBackToMine={coopViewMode === 'partner' ? handleBackToMyWorkout : undefined}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -4467,7 +4491,7 @@ export default function App() {
                     {cloudAccount.email || cloudAccount.fullName || 'Аккаунт подключён'}
                   </div>
                   <div className="text-[10px] luma-muted mt-0.5">
-                    {formatCloudSyncLabel(proState.cloudSyncState, proState.lastCloudSyncAt)}
+                    {formatCloudSyncLabel(cloudSyncState, lastCloudSyncAt)}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">

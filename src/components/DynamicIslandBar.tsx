@@ -45,7 +45,7 @@ interface DynamicIslandBarProps {
   onDismissCoopNudge?: () => void;
 }
 
-export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
+export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = React.memo(({
   expanded,
   setExpanded,
   activeProgramTitle,
@@ -387,4 +387,6 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
       </div>
     </div>
   );
-};
+});
+
+DynamicIslandBar.displayName = 'DynamicIslandBar';
