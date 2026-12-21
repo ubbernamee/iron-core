@@ -241,8 +241,6 @@ export const CoopLiveHudBar: React.FC<CoopLiveHudBarProps> = React.memo(({
   );
 });
 
-export { CoopPartnerWorkoutScreen, type CoopPartnerWorkoutScreenProps } from './CoopPartnerWorkoutScreen';
-
 export interface CoopNudgeOverlayProps {
   position: 'island' | 'dock' | 'center';
   hapticsEnabled: boolean;

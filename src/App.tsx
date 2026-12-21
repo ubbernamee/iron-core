@@ -1,12 +1,17 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatedNumber } from './components/AnimatedNumber';
-import { PrecisionDial } from './components/PrecisionDial';
+const PrecisionDial = lazy(() => import('./components/PrecisionDial').then((m) => ({ default: m.PrecisionDial })));
 const BarbellWebGL3D = lazy(() => import('./components/BarbellWebGL3D').then((m) => ({ default: m.BarbellWebGL3D })));
 const RecipesTab = lazy(() => import('./features/recipes/RecipesTab').then((m) => ({ default: m.RecipesTab })));
 const KitchenTab = lazy(() => import('./features/kitchen/KitchenTab').then((m) => ({ default: m.KitchenTab })));
 const AnalyticsTab = lazy(() => import('./features/analytics/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab })));
 import { WorkoutTab } from './features/workout/WorkoutTab';
-import { CoopLiveHudBar, CoopNudgeOverlay } from './components/CoopPartnerView';
+const CoopLiveHudBar = lazy(() =>
+  import('./components/CoopPartnerView').then((m) => ({ default: m.CoopLiveHudBar }))
+);
+const CoopNudgeOverlay = lazy(() =>
+  import('./components/CoopPartnerView').then((m) => ({ default: m.CoopNudgeOverlay }))
+);
 const CoopPartnerWorkoutScreen = lazy(() =>
   import('./components/CoopPartnerWorkoutScreen').then((m) => ({ default: m.CoopPartnerWorkoutScreen }))
 );
@@ -19,15 +24,8 @@ import { BottomSheet } from './components/BottomSheet';
 import { registerAppStageElement, setSheetStageOpen } from './utils/sheetStageBridge';
 import { IOSPopoverSelect } from './components/IOSPopoverSelect';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { restTimerStore, useRestTimer } from './hooks/useRestTimerStore';
+import { restTimerStore } from './hooks/useRestTimerStore';
 import { useThemeSync } from './hooks/useThemeSync';
-import { isEncryptedBackupEnvelope } from './utils/cryptoBackup';
-import {
-  buildCycleCsvInWorker,
-  computeAcwrInWorker,
-  decryptBackupInWorker,
-  encryptBackupInWorker,
-} from './services/backgroundWorker';
 import { computeGhostPacer } from './engine/ghostPacer';
 import { broadcastCrdtEvents, initCrdtEventSync } from './services/crdtSync';
 import { computeRealRestTelemetrySec } from './storage/eventLog';
@@ -2288,9 +2286,11 @@ export default function App() {
   useEffect(() => {
     if (!isHydrated) return;
     let alive = true;
-    void computeAcwrInWorker(workoutSessions, dayTonnage).then((report) => {
-      if (alive) setAcwrReport(report);
-    });
+    void import('./services/backgroundWorker').then(({ computeAcwrInWorker }) =>
+      computeAcwrInWorker(workoutSessions, dayTonnage).then((report) => {
+        if (alive) setAcwrReport(report);
+      })
+    );
     return () => {
       alive = false;
     };
@@ -2928,7 +2928,7 @@ export default function App() {
 
   const handleExportCycleCsv = useCallback(() => {
     void Promise.all([
-      buildCycleCsvInWorker(workoutSessions, nutritionDays),
+      import('./services/backgroundWorker').then((m) => m.buildCycleCsvInWorker(workoutSessions, nutritionDays)),
       import('./utils/cycleReportExport'),
     ]).then(([csv, { downloadTextFile }]) => {
       downloadTextFile(
@@ -2958,6 +2958,7 @@ export default function App() {
         void (async () => {
           try {
             const payload = buildCurrentPayload();
+            const { encryptBackupInWorker } = await import('./services/backgroundWorker');
             const envelope = await encryptBackupInWorker(payload, secret);
             const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -3329,6 +3330,7 @@ export default function App() {
       const raw = safeJsonParse<unknown>(text, 2 * 1024 * 1024);
       const safeFileName = sanitizePlainText(file.name, 40);
 
+      const { isEncryptedBackupEnvelope } = await import('./utils/cryptoBackup');
       if (isEncryptedBackupEnvelope(raw)) {
         setPromptDialog({
           title: 'Расшифровка бэкапа',
@@ -3344,6 +3346,7 @@ export default function App() {
             setPromptDialog(null);
             void (async () => {
               try {
+                const { decryptBackupInWorker } = await import('./services/backgroundWorker');
                 const decrypted = await decryptBackupInWorker(raw, secret);
                 const sanitized = sanitizeBackupPayload(decrypted, syncCode);
                 await applyBackupPayload(sanitized, `Перед импортом ${safeFileName}`);
@@ -3592,10 +3595,14 @@ export default function App() {
         coopNudge={(iosSettings.coopNudgePosition || 'dock') === 'island' ? coopLastNudge : null}
         onDismissCoopNudge={handleDismissCoopNudge}
       />
-      <CoopNudgeOverlay
-        position={iosSettings.coopNudgePosition || 'dock'}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      />
+      {(isInLiveRoom || coopLastNudge) && (
+        <Suspense fallback={null}>
+          <CoopNudgeOverlay
+            position={iosSettings.coopNudgePosition || 'dock'}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+          />
+        </Suspense>
+      )}
 
       {/* ================= MAIN APP STAGE ================= */}
       <div
@@ -3717,17 +3724,19 @@ export default function App() {
 
         {/* ================= LIVE CO-OP 2.0 PARTNER HUD ================= */}
         {isInLiveRoom && (
-          <CoopLiveHudBar
-            myName={userProfile.name.trim() || 'Атлет'}
-            myWeightKg={nextPendingSet?.weightKg ?? null}
-            hapticsEnabled={iosSettings.hapticsEnabled}
-            onOpenLobby={() => setIsCloudSheetOpen(true)}
-            onPassTurn={handlePassCoopTurn}
-            onCelebratePr={(partnerName) => {
-              liveRoomRef.current?.sendReaction('', 'С новым рекордом!');
-              showToast(`Поздравление отправлено: ${partnerName}`, 2200);
-            }}
-          />
+          <Suspense fallback={null}>
+            <CoopLiveHudBar
+              myName={userProfile.name.trim() || 'Атлет'}
+              myWeightKg={nextPendingSet?.weightKg ?? null}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              onOpenLobby={() => setIsCloudSheetOpen(true)}
+              onPassTurn={handlePassCoopTurn}
+              onCelebratePr={(partnerName) => {
+                liveRoomRef.current?.sendReaction('', 'С новым рекордом!');
+                showToast(`Поздравление отправлено: ${partnerName}`, 2200);
+              }}
+            />
+          </Suspense>
         )}
 
         <div
@@ -4062,17 +4071,19 @@ export default function App() {
             {!isCookMode && (
               <>
                 {/* Tactile Precision Dial for Portion Scaling (0.5x — 3.0x) */}
-                <PrecisionDial
-                  label="Масштаб порции"
-                  value={recipePortionScale}
-                  min={0.5}
-                  max={3}
-                  step={0.25}
-                  unit="×"
-                  onChange={setRecipePortionScale}
-                  hapticsEnabled={iosSettings.hapticsEnabled}
-                  soundEnabled={iosSettings.soundEffectsEnabled}
-                />
+                <Suspense fallback={<div className="h-16 rounded-2xl slate-well" />}>
+                  <PrecisionDial
+                    label="Масштаб порции"
+                    value={recipePortionScale}
+                    min={0.5}
+                    max={3}
+                    step={0.25}
+                    unit="×"
+                    onChange={setRecipePortionScale}
+                    hapticsEnabled={iosSettings.hapticsEnabled}
+                    soundEnabled={iosSettings.soundEffectsEnabled}
+                  />
+                </Suspense>
 
                 {/* Rolling Odometer Macro Telemetry */}
                 <div className="grid grid-cols-4 gap-1.5 sm:gap-2">

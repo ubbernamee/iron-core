@@ -3,14 +3,9 @@
  * Keeps 310,000-iteration PBKDF2 + AES-256-GCM encryption and heavy parsing completely off the 120Hz UI thread.
  */
 
-import {
-  decryptBackupEnvelope,
-  encryptBackupEnvelope,
-  EncryptedBackupEnvelope,
-} from '../utils/cryptoBackup';
+import type { EncryptedBackupEnvelope } from '../utils/cryptoBackup';
 import { parseUniversalProgram } from '../engine/parser';
 import { AcwrReport, computeAcwrReport } from '../engine/acwrEngine';
-import { buildCycleCsvString } from '../utils/cycleReportExport';
 import { FullBackupPayload, NutritionDayRecord, WorkoutSessionRecord, WorkoutWeek } from '../types';
 
 interface PendingTask {
@@ -103,7 +98,10 @@ export function encryptBackupInWorker(
 ): Promise<EncryptedBackupEnvelope> {
   return runWorkerTask<EncryptedBackupEnvelope>(
     { type: 'encryptBackup', payload, passphrase },
-    () => encryptBackupEnvelope(payload, passphrase)
+    async () => {
+      const { encryptBackupEnvelope } = await import('../utils/cryptoBackup');
+      return encryptBackupEnvelope(payload, passphrase);
+    }
   );
 }
 
@@ -113,7 +111,10 @@ export function decryptBackupInWorker(
 ): Promise<Partial<FullBackupPayload>> {
   return runWorkerTask<Partial<FullBackupPayload>>(
     { type: 'decryptBackup', envelope, passphrase },
-    () => decryptBackupEnvelope(envelope, passphrase)
+    async () => {
+      const { decryptBackupEnvelope } = await import('../utils/cryptoBackup');
+      return decryptBackupEnvelope(envelope, passphrase);
+    }
   );
 }
 
@@ -140,6 +141,9 @@ export function buildCycleCsvInWorker(
 ): Promise<string> {
   return runWorkerTask<string>(
     { type: 'buildCsv', sessions, nutritionDays },
-    async () => buildCycleCsvString(sessions, nutritionDays)
+    async () => {
+      const { buildCycleCsvString } = await import('../utils/cycleReportExport');
+      return buildCycleCsvString(sessions, nutritionDays);
+    }
   );
 }
