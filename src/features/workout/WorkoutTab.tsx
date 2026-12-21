@@ -245,7 +245,7 @@ const SwipeableSetRow: React.FC<SwipeableSetRowProps> = ({
           style={{ opacity: Math.min(1, offsetX / 54) }}
           className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--ic-status-done-bg)] border border-[var(--ic-status-done-border)] flex items-center pl-3 text-[11px] font-semibold text-[var(--ic-status-done-ink)]"
         >
-          {done ? 'Снять ✓' : 'Готово ✓'}
+          {done ? 'Снять' : 'Зачесть'}
         </div>
       )}
 

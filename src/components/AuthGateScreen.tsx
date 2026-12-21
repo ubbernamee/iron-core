@@ -112,7 +112,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
         </div>
 
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full mb-4 border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)]">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/90" aria-hidden="true" />
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ic-ink-soft,#d6dae2)] font-semibold">
             IRON CORE · ЗАКРЫТАЯ БЕТА
           </span>

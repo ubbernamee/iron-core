@@ -270,11 +270,11 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
               <div className="text-right">
                 <div className="text-[10px] uppercase tracking-wider luma-muted">Ориентир</div>
                 <div className="font-mono tabular text-sm font-bold luma-title mt-1">
-                  {plan.kgLeft <= 0 ? 'Цель достигнута ✓' : `~${plan.weeksNeeded} нед.`}
+                  {plan.kgLeft <= 0 ? 'В цели' : `~${plan.weeksNeeded} нед.`}
                 </div>
                 <div className="text-[11px] luma-muted mt-0.5">
                   {plan.kgLeft <= 0
-                    ? 'Можно ставить следующую планку'
+                    ? 'Доступна новая цель'
                     : `${plan.etaLabel} (+${plan.kgLeft} кг)`}
                 </div>
               </div>
