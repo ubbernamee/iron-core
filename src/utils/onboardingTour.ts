@@ -230,18 +230,88 @@ export function saveOnboardingHeightCm(heightCm: number): void {
   }
 }
 
+export interface OnboardingEyeEllipse {
+  readonly cx: number;
+  readonly cy: number;
+  readonly rx: number;
+  readonly ry: number;
+}
+
+export interface OnboardingEyePair {
+  readonly left: OnboardingEyeEllipse;
+  readonly right: OnboardingEyeEllipse;
+}
+
+// Shared eye strip bounds (352x140 px inside 896x1194 portrait) in TOP-DOWN UV (y=0 top, y=1 bottom)
+export const EYE_STRIP_UV_TOP_DOWN: readonly [number, number, number, number] = [
+  0.29464,
+  0.29481,
+  0.6875,
+  0.41206,
+];
+
+export const ONBOARDING_EYE_GEOMETRY: Record<OnboardingGender, OnboardingEyePair> = {
+  male: {
+    left: { cx: 0.39460, cy: 0.35204, rx: 0.04911, ry: 0.02178 },
+    right: { cx: 0.60495, cy: 0.35159, rx: 0.03929, ry: 0.01960 },
+  },
+  female: {
+    left: { cx: 0.39125, cy: 0.35343, rx: 0.05033, ry: 0.02232 },
+    right: { cx: 0.60601, cy: 0.35280, rx: 0.04297, ry: 0.01742 },
+  },
+};
+
+export const GAZE_MAX_X = 0.0055;
+export const GAZE_MAX_Y = 0.0032;
+
+export function clampGazeVector(x: number, y: number): { x: number; y: number } {
+  const safeX = Number.isFinite(x) ? x : 0;
+  const safeY = Number.isFinite(y) ? y : 0;
+  return {
+    x: Math.max(-GAZE_MAX_X, Math.min(GAZE_MAX_X, safeX)),
+    y: Math.max(-GAZE_MAX_Y, Math.min(GAZE_MAX_Y, safeY)),
+  };
+}
+
+export function nextBlinkIntervalSec(seed: number): number {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  const frac = x - Math.floor(x);
+  return 5.0 + frac * 3.0;
+}
+
+export interface InitialEyeState {
+  eyeOpen: number;
+  gazeX: number;
+  gazeY: number;
+  allowBlink: boolean;
+  allowMicroMotion: boolean;
+}
+
+export function computeInitialEyeState(reducedMotion: boolean): InitialEyeState {
+  return {
+    eyeOpen: reducedMotion ? 1 : 0,
+    gazeX: 0,
+    gazeY: 0,
+    allowBlink: !reducedMotion,
+    allowMicroMotion: !reducedMotion,
+  };
+}
+
 export function getOnboardingAssetPaths(gender: OnboardingGender): {
   colorUrl: string;
   depthUrl: string;
+  eyesUrl: string;
 } {
   return gender === 'female'
     ? {
         colorUrl: './onboarding/bust-female.webp',
         depthUrl: './onboarding/bust-female-depth.webp',
+        eyesUrl: './onboarding/bust-female-eyes.webp',
       }
     : {
         colorUrl: './onboarding/bust-male.webp',
         depthUrl: './onboarding/bust-male-depth.webp',
+        eyesUrl: './onboarding/bust-male-eyes.webp',
       };
 }
 
