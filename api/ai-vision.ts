@@ -76,6 +76,36 @@ async function checkAndConsumeAiQuota(userId: string): Promise<{
   } catch {}
 
   const limit = isPro ? PRO_MONTHLY_AI_LIMIT : FREE_MONTHLY_AI_LIMIT;
+
+  // Preferred atomic RPC path (zero TOCTOU race)
+  try {
+    const rpcRes = await fetch(`${url}/rest/v1/rpc/increment_ai_quota`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        p_user_id: userId,
+        p_month: period,
+        p_limit: limit,
+      }),
+    });
+    if (rpcRes.ok) {
+      const rpcCount = (await rpcRes.json()) as number | null;
+      if (typeof rpcCount === 'number' && Number.isFinite(rpcCount)) {
+        return { allowed: true, used: rpcCount, limit, isPro };
+      }
+      if (rpcCount === null) {
+        return { allowed: false, used: limit, limit, isPro };
+      }
+    } else {
+      const errBody = (await rpcRes.json().catch(() => ({}))) as { code?: string };
+      if (errBody?.code === '42883' || errBody?.code === 'PGRST202') {
+        console.warn('[ai-vision] increment_ai_quota RPC missing; falling back to legacy quota check.');
+      }
+    }
+  } catch {
+    // Fallback below keeps production operational if RPC is not deployed yet
+  }
+
   let used = 0;
   try {
     const qRes = await fetch(
@@ -177,19 +207,6 @@ export default async function handler(req: any, res: any) {
     return res.status(429).json({ error: 'Слишком много запросов. Подожди минуту.' });
   }
 
-  const quota = await checkAndConsumeAiQuota(auth.userId || rlKey);
-  res.setHeader('X-AI-Quota-Used', String(quota.used));
-  res.setHeader('X-AI-Quota-Limit', String(quota.limit));
-  if (!quota.allowed) {
-    return res.status(429).json({
-      code: 'AI_QUOTA_EXCEEDED',
-      error: quota.isPro
-        ? `Достигнут месячный лимит PRO (${quota.limit} AI-сканов).`
-        : `Бесплатный лимит (${quota.limit} AI-сканов/мес) исчерпан. Открой IRON CORE PRO для 180 сканов.`,
-      quota,
-    });
-  }
-
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     return res.status(503).json({
@@ -222,6 +239,20 @@ export default async function handler(req: any, res: any) {
 
     if (!/^[A-Za-z0-9+/=]+$/.test(cleanBase64) || !verifyMagicBytes(cleanBase64, mimeType)) {
       return res.status(400).json({ error: 'Файл повреждён или не является корректным изображением.' });
+    }
+
+    // Consume monthly quota only AFTER config and payload validation succeed
+    const quota = await checkAndConsumeAiQuota(auth.userId || rlKey);
+    res.setHeader('X-AI-Quota-Used', String(quota.used));
+    res.setHeader('X-AI-Quota-Limit', String(quota.limit));
+    if (!quota.allowed) {
+      return res.status(429).json({
+        code: 'AI_QUOTA_EXCEEDED',
+        error: quota.isPro
+          ? `Достигнут месячный лимит PRO (${quota.limit} AI-сканов).`
+          : `Бесплатный лимит (${quota.limit} AI-сканов/мес) исчерпан. Открой IRON CORE PRO для 180 сканов.`,
+        quota,
+      });
     }
 
     const systemGuard =

@@ -179,3 +179,32 @@ create policy "Users read own ai quota"
   for select
   to authenticated
   using (auth.uid() = user_id);
+
+-- Atomic server-side AI quota increment (eliminates TOCTOU race conditions)
+create or replace function public.increment_ai_quota(
+  p_user_id uuid,
+  p_month text,
+  p_limit integer
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer;
+begin
+  insert into public.ai_usage_quotas (user_id, period_ym, used_count, updated_at)
+  values (p_user_id, p_month, 1, now())
+  on conflict (user_id, period_ym) do update
+    set used_count = public.ai_usage_quotas.used_count + 1,
+        updated_at = now()
+    where public.ai_usage_quotas.used_count < p_limit
+  returning used_count into v_count;
+
+  return v_count;
+end;
+$$;
+
+revoke all on function public.increment_ai_quota(uuid, text, integer) from public, anon, authenticated;
+grant execute on function public.increment_ai_quota(uuid, text, integer) to service_role;

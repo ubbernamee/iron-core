@@ -17,20 +17,28 @@ export interface CycleReportInput {
   avgRestSec: number | null;
 }
 
-function escapeCsvCell(val: string | number | null | undefined): string {
-  const s = String(val ?? '');
+export function escapeCsvCell(val: string | number | null | undefined): string {
+  const raw = String(val ?? '');
+  const trimmedStart = raw.replace(/^\s+/, '');
+  const isFormulaStart =
+    /^[=+@\t\r]/.test(raw) ||
+    /^[=+@]/.test(trimmedStart) ||
+    ((raw.startsWith('-') || trimmedStart.startsWith('-')) &&
+      !/^-?\d+(?:[.,]\d+)?$/.test(trimmedStart));
+  const s = isFormulaStart ? `'${raw}` : raw;
   if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -200,14 +208,15 @@ export function openPrintableCycleReport(input: CycleReportInput): void {
     (window.matchMedia?.('(display-mode: standalone)').matches ||
       Boolean((navigator as unknown as { standalone?: boolean }).standalone));
 
-  if (!isStandalone) {
-    const w = window.open('', '_blank');
+  if (!isStandalone && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(blob);
+    const w = window.open(blobUrl, '_blank', 'noopener,noreferrer');
     if (w) {
-      w.document.open();
-      w.document.write(html);
-      w.document.close();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
       return;
     }
+    URL.revokeObjectURL(blobUrl);
   }
   downloadTextFile(
     html,

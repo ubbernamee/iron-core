@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import {
   applyApiSecurityHeaders,
   checkDistributedRateLimit,
@@ -7,6 +8,10 @@ import {
 } from './_security.js';
 
 declare const process: { env: Record<string, string | undefined> };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALLOWED_TIERS = new Set(['free', 'pro_monthly', 'pro_annual', 'pro_lifetime']);
+const ALLOWED_STATUSES = new Set(['active', 'trialing', 'canceled', 'expired']);
 
 const IS_BETA_OPEN = process.env.BETA_FREE_ACCESS !== 'false';
 const BETA_AI_LIMIT = Math.max(10, Math.min(200, Number(process.env.AI_BETA_LIMIT || 40) || 40));
@@ -18,12 +23,15 @@ function currentPeriodYm(): string {
 }
 
 function timingSafeEqualStr(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  try {
+    return crypto.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
   }
-  return diff === 0;
 }
 
 async function fetchEntitlementFromSupabase(userId: string) {
@@ -108,11 +116,14 @@ export default async function handler(req: any, res: any) {
   if (req.method === 'GET') {
     const auth = await verifySupabaseJwt(req);
     if (!auth.ok || !auth.userId) {
+      if (!IS_BETA_OPEN) {
+        return res.status(401).json({ error: 'Требуется авторизация.' });
+      }
       return res.status(200).json({
         tier: 'free',
         status: 'active',
-        isPro: IS_BETA_OPEN,
-        betaMode: IS_BETA_OPEN,
+        isPro: true,
+        betaMode: true,
         expiresAt: null,
         aiUsed: 0,
         aiLimit: FREE_AI_LIMIT,
@@ -132,6 +143,11 @@ export default async function handler(req: any, res: any) {
 
   // Server-to-server Payment Webhook (Stripe / YooKassa / RevenueCat)
   if (req.method === 'POST') {
+    const ip = getClientIp(req);
+    if (await checkDistributedRateLimit('sub-webhook', ip, 30, 60)) {
+      return res.status(429).json({ error: 'Too many requests' });
+    }
+
     const expectedSecret = process.env.SUBSCRIPTION_WEBHOOK_SECRET;
     const providedSecret = String(req.headers?.['x-ironcore-webhook-secret'] || '');
     if (!expectedSecret || !providedSecret || !timingSafeEqualStr(expectedSecret, providedSecret)) {
@@ -144,18 +160,19 @@ export default async function handler(req: any, res: any) {
       return res.status(503).json({ error: 'Supabase service role not configured' });
     }
 
-    const body = req.body || {};
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
     const userId = typeof body.userId === 'string' ? body.userId.trim() : '';
     const tier = typeof body.tier === 'string' ? body.tier : 'free';
-    const status = typeof body.status === 'string' ? body.status : 'active';
-    const provider = typeof body.provider === 'string' ? body.provider : 'web';
+    const rawStatus = typeof body.status === 'string' ? body.status : 'active';
+    const status = ALLOWED_STATUSES.has(rawStatus) ? rawStatus : 'active';
+    const provider = String(typeof body.provider === 'string' ? body.provider : 'web').slice(0, 40);
     const expiresAt = typeof body.expiresAt === 'string' ? body.expiresAt : null;
 
-    if (!userId || !['free', 'pro_monthly', 'pro_annual', 'pro_lifetime'].includes(tier)) {
+    if (!UUID_RE.test(userId) || !ALLOWED_TIERS.has(tier) || !ALLOWED_STATUSES.has(rawStatus)) {
       return res.status(400).json({ error: 'Invalid subscription payload' });
     }
 
-    const upsertRes = await fetch(`${url}/rest/v1/user_subscriptions`, {
+    const upsertRes = await fetch(`${url.replace(/\/$/, '')}/rest/v1/user_subscriptions?on_conflict=user_id`, {
       method: 'POST',
       headers: {
         apikey: serviceKey,
