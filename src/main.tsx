@@ -9,6 +9,30 @@ import { initSavedThemeSync } from './hooks/useThemeSync';
 installGlobalCrashHandlers();
 initSavedThemeSync();
 
+// Recover once from stale hashed CSS/JS chunks after a new Vercel deployment without reload loops
+const PRELOAD_RELOAD_KEY = 'ic_preload_reload_once';
+const PRELOAD_RELOAD_WINDOW_MS = 30_000;
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    try {
+      const path = window.location.pathname || '/';
+      const now = Date.now();
+      const raw = window.sessionStorage.getItem(PRELOAD_RELOAD_KEY) || '';
+      const sep = raw.lastIndexOf('|');
+      const prevPath = sep > 0 ? raw.slice(0, sep) : '';
+      const prevAt = sep > 0 ? Number(raw.slice(sep + 1)) : 0;
+      const alreadyReloaded = prevPath === path && Number.isFinite(prevAt) && now - prevAt < PRELOAD_RELOAD_WINDOW_MS;
+      if (!alreadyReloaded) {
+        event.preventDefault();
+        window.sessionStorage.setItem(PRELOAD_RELOAD_KEY, `${path}|${now}`);
+        window.location.reload();
+      }
+    } catch {
+      // sessionStorage unavailable (private WebView) — let ErrorBoundary handle recovery safely
+    }
+  });
+}
+
 // Load web fonts asynchronously after first paint so iOS Safari never blocks startup on network
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   const loadFonts = () => {
@@ -40,9 +64,11 @@ const isLandingRoute = window.location.pathname === '/landing' || window.locatio
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {isLandingRoute ? (
-      <Suspense fallback={<div className="min-h-dvh bg-[#090a0c]" />}>
-        <LandingPage />
-      </Suspense>
+      <ErrorBoundary moduleName="Landing">
+        <Suspense fallback={<div className="min-h-dvh bg-[#090a0c]" />}>
+          <LandingPage />
+        </Suspense>
+      </ErrorBoundary>
     ) : (
       <ErrorBoundary moduleName="IRON CORE">
         <App />
