@@ -375,7 +375,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   return (
     <div className="max-w-3xl mx-auto space-y-5 mt-1">
       {/* Understated Monochrome 4-Tab Segmented Control */}
-      <div className="slate-well rounded-full p-1 border border-white/[0.06]">
+      <div className="slate-well rounded-full p-1 border border-[var(--ic-well-border)]">
         <div className="relative grid grid-cols-4">
           <div
             style={{
@@ -401,7 +401,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                 {st.badge !== undefined && st.badge > 0 && (
                   <span
                     className={`shrink-0 px-1.5 rounded-full font-mono tabular text-[9.5px] ${
-                      active ? 'bg-white/15 luma-title' : 'bg-white/[0.07] luma-muted'
+                      active ? 'bg-[var(--ic-nav-active-bg)] luma-title' : 'bg-[var(--ic-pill-bg)] luma-muted'
                     }`}
                   >
                     {st.badge}
@@ -496,9 +496,10 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => setLowStockPrompt([])}
-                  className="text-xs luma-muted px-1"
+                  aria-label="Закрыть"
+                  className="w-6 h-6 rounded-full luma-muted hover:text-[var(--ic-ink)] flex items-center justify-center"
                 >
-                  ✕
+                  <CloseIcon className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -572,7 +573,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                       cy="66"
                       r={arcR}
                       fill="none"
-                      stroke="rgba(255,255,255,0.08)"
+                      stroke="var(--ic-track-bg)"
                       strokeWidth="7.5"
                       strokeLinecap="round"
                       strokeDasharray={`${arcSpan} ${arcCircumference}`}
@@ -650,14 +651,14 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
             </div>
 
             {/* 3 Restrained Macro Columns */}
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-2 border-t border-white/[0.06]">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-2 border-t border-[var(--ic-divider)]">
               {[
                 {
                   label: 'Углеводы',
                   cur: Math.round(nutritionTotals.c),
                   target: targetCarbs,
                   pct: carbPct,
-                  color: 'rgba(255, 255, 255, 0.45)',
+                  color: 'var(--ic-bar-tertiary)',
                 },
                 {
                   label: 'Белки',
@@ -671,7 +672,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   cur: Math.round(nutritionTotals.f),
                   target: targetFat,
                   pct: fatPct,
-                  color: 'rgba(255, 255, 255, 0.78)',
+                  color: 'var(--ic-bar-secondary)',
                 },
               ].map((m) => (
                 <div key={m.label} className="min-w-0 space-y-1.5">
@@ -751,9 +752,10 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => setShowProteinFinisher(false)}
-                    className="text-xs luma-muted px-2 py-1"
+                    aria-label="Закрыть"
+                    className="w-7 h-7 rounded-full luma-muted hover:text-[var(--ic-ink)] flex items-center justify-center shrink-0"
                   >
-                    ✕
+                    <CloseIcon className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 <div className="space-y-1.5">
@@ -766,7 +768,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-xs font-semibold luma-title truncate">{opt.title}</span>
                           {opt.fromFridge && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-semibold text-emerald-300 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-full bg-[var(--ic-status-done-bg)] border border-[var(--ic-status-done-border)] text-[9px] font-semibold text-[var(--ic-status-done-ink)] shrink-0">
                               Из Базы
                             </span>
                           )}
@@ -811,7 +813,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
               </div>
             )}
 
-            <div className="slate-card rounded-[20px] divide-y divide-white/[0.06] overflow-hidden">
+            <div className="slate-card rounded-[20px] divide-y divide-[var(--ic-divider)] overflow-hidden">
               {(['Завтрак', 'Обед', 'Ужин', 'Перекус'] as MealSlot[]).map((slot) => {
                 const rows = groupedEntries[slot];
                 const slotKcal = rows.reduce((s, r) => s + r.item.kcal, 0);
@@ -839,7 +841,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                               cy="21"
                               r={miniR}
                               fill="none"
-                              stroke="rgba(255,255,255,0.08)"
+                              stroke="var(--ic-track-bg)"
                               strokeWidth="2.5"
                             />
                             <circle
@@ -889,7 +891,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
 
                     <div className={`ic-accordion !mt-0 ${isExpanded ? 'is-open' : ''}`} aria-hidden={!isExpanded}>
                       <div className="ic-accordion-inner">
-                        <div className="px-4 pb-3 pt-1.5 space-y-2 bg-black/15">
+                        <div className="px-4 pb-3 pt-1.5 space-y-2 bg-[var(--ic-well-bg)]">
                           {/* Zero-Friction Slot Controls: Repeat Yesterday + Top 3 Frequent */}
                           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                             {prevNutritionDay &&
@@ -904,7 +906,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                                     yEntries.forEach((ye) => handleLogWithFridgeCheck(ye, 1));
                                     showToast(`Повторили вчерашний ${slot.toLowerCase()} ✓`, 1800);
                                   }}
-                                  className="shrink-0 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/15 text-[10.5px] font-semibold luma-title active:scale-95"
+                                  className="shrink-0 px-2.5 py-1 rounded-full luma-surface-pill text-[10.5px] font-semibold luma-title active:scale-95"
                                 >
                                   ↺ Вчерашний
                                 </button>
@@ -926,7 +928,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                             {rows.map(({ item, origIdx }) => (
                               <div
                                 key={item.uid || `${item.id}-${origIdx}`}
-                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] text-xs"
+                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--ic-pill-bg)] text-xs"
                               >
                                 <div className="min-w-0">
                                   <div className="font-medium luma-title truncate">{item.name}</div>
@@ -942,7 +944,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                                     type="button"
                                     onClick={() => removeEntryByIndex(origIdx)}
                                     aria-label="Удалить"
-                                    className="w-6 h-6 rounded-full hover:bg-white/10 luma-muted flex items-center justify-center"
+                                    className="w-6 h-6 rounded-full hover:bg-[var(--ic-pill-hover)] luma-muted flex items-center justify-center"
                                   >
                                     <TrashIcon className="w-3 h-3" />
                                   </button>
@@ -1237,7 +1239,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                   {(prepSummary.missing.length > 0 || prepSummary.inFridge.length > 0) && (
                     <div className="text-[10.5px] luma-muted">
                       Докупить: <span className="luma-title font-semibold">{prepSummary.missing.length}</span> · Уже в Базе:{' '}
-                      <span className="text-emerald-300 font-semibold">{prepSummary.inFridge.length}</span>
+                      <span className="text-[var(--ic-status-done-ink)] font-semibold">{prepSummary.inFridge.length}</span>
                     </div>
                   )}
                 </div>
@@ -1298,7 +1300,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                       setSupplementsDone((prev) => ({ ...prev, [sup.id]: !done }));
                     }}
                     className={`ic-tactile min-w-0 overflow-hidden px-3 py-2 rounded-xl text-left flex items-center gap-2 transition-colors ${
-                      done ? 'bg-white/[0.08] border border-white/20' : 'luma-surface-tile'
+                      done ? 'bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)]' : 'luma-surface-tile'
                     }`}
                   >
                     <span
@@ -1420,7 +1422,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
               </div>
             )}
 
-            <div className="pt-3 border-t border-white/[0.06] space-y-2">
+            <div className="pt-3 border-t border-[var(--ic-divider)] space-y-2">
               <div className="ic-grouped-label !px-0">
                 Подходящие рецепты ({fridgeMatchedRecipes.length})
               </div>
@@ -1570,7 +1572,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
                         setShoppingList((prev) => prev.filter((it) => it.id !== item.id));
                       }}
                       aria-label="Удалить"
-                      className="w-6 h-6 rounded-full hover:bg-white/10 luma-muted flex items-center justify-center shrink-0"
+                      className="w-6 h-6 rounded-full hover:bg-[var(--ic-pill-hover)] luma-muted flex items-center justify-center shrink-0"
                     >
                       <CloseIcon className="w-3 h-3" />
                     </button>

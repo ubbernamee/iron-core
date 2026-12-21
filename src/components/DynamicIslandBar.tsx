@@ -72,6 +72,19 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
   const [timerFinishedPulse, setTimerFinishedPulse] = useState<boolean>(false);
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (expanded) {
+      root.dataset.islandExpanded = 'true';
+    } else {
+      delete root.dataset.islandExpanded;
+    }
+    return () => {
+      delete root.dataset.islandExpanded;
+    };
+  }, [expanded]);
+
+  useEffect(() => {
     if (prevRunningRef.current && !timerRunning && timerSec === 0) {
       setTimerFinishedPulse(true);
       const t = window.setTimeout(() => setTimerFinishedPulse(false), 950);
@@ -126,7 +139,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
               style={{
                 transform: `scaleX(${Math.max(0.02, progressPct / 100)})`,
                 transformOrigin: 'left center',
-                backgroundColor: isFinalThree ? '#F59E0B' : 'var(--ic-accent)',
+                backgroundColor: isFinalThree ? 'var(--ic-status-warn-ink)' : 'var(--ic-accent)',
               }}
               className="w-full h-full transition-transform duration-500 ease-linear"
             />
@@ -209,7 +222,13 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                     cy="12"
                     r={radius}
                     fill="none"
-                    stroke={isPreStart ? '#F59E0B' : timerRunning ? 'var(--ic-accent)' : 'var(--ic-ink)'}
+                    stroke={
+                      isPreStart
+                        ? 'var(--ic-status-warn-ink)'
+                        : timerRunning
+                        ? 'var(--ic-accent)'
+                        : 'var(--ic-ink)'
+                    }
                     strokeOpacity={timerRunning ? 1 : 0.72}
                     strokeWidth="2.2"
                     strokeDasharray={circumference}
@@ -223,7 +242,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
               <span
                 className={`font-mono tabular text-xs font-semibold truncate ${
                   isFinalThree
-                    ? 'text-amber-400'
+                    ? 'text-[var(--ic-status-warn-ink)]'
                     : timerRunning
                     ? 'ic-signal-text'
                     : 'luma-title'
@@ -289,7 +308,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
               <div className="slate-well rounded-2xl p-2.5 flex items-center gap-3">
                 <span
                   className={`ic-metric-display text-[18px] font-semibold ${
-                    isFinalThree ? 'text-amber-400' : 'ic-signal-text'
+                    isFinalThree ? 'text-[var(--ic-status-warn-ink)]' : 'ic-signal-text'
                   }`}
                 >
                   {formatTime(timerSec)}
@@ -298,7 +317,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = ({
                   <div
                     style={{
                       transform: `scaleX(${Math.max(0.02, progressPct / 100)})`,
-                      backgroundColor: isFinalThree ? '#F59E0B' : 'var(--ic-accent)',
+                      backgroundColor: isFinalThree ? 'var(--ic-status-warn-ink)' : 'var(--ic-accent)',
                     }}
                     className="ic-bar-gpu w-full h-full rounded-full"
                   />

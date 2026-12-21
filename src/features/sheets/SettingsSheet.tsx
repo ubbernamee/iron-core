@@ -1,9 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { isMotionSensorSupported, requestMotionSensorPermission } from '../../services/motionSensors';
 import { computeRealRestTelemetrySec } from '../../storage/eventLog';
-import { openLabModal, openOnboardingModal, useAppUI80 } from '../../stores/appExternalStores';
+import { openLabModal, openOnboardingModal } from '../../stores/appExternalStores';
 import {
   formatCloudSyncLabel,
   formatTierLabel,
@@ -14,8 +14,6 @@ import {
 import { buildCrashReportText, clearCrashLogs, getCrashLogs } from '../../utils/crashLogger';
 import {
   deleteVaultMedia,
-  getVaultTotalBytes,
-  isOpfsSupported,
   listVaultMedia,
   readVaultMediaObjectUrl,
   VaultMediaItem,
@@ -95,22 +93,56 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
   const [previewTitle, setPreviewTitle] = useState<string>('');
   const [shakeMsg, setShakeMsg] = useState<string>('');
-  const ui80 = useAppUI80();
   const pro = useProStore();
   const [crashCount, setCrashCount] = useState<number>(() => getCrashLogs().length);
+  const [restTelemetry, setRestTelemetry] = useState<{ avgRestSec: number | null; samples: number }>({
+    avgRestSec: null,
+    samples: 0,
+  });
   const [showAdvancedData, setShowAdvancedData] = useState<boolean>(false);
+  const [pushStatus, setPushStatus] = useState('');
+  const [prevIsOpen, setPrevIsOpen] = useState<boolean>(isSettingsSheetOpen);
+  if (isSettingsSheetOpen !== prevIsOpen) {
+    setPrevIsOpen(isSettingsSheetOpen);
+    if (isSettingsSheetOpen) {
+      setSubDir('none');
+      setShakeMsg('');
+      setPushStatus('');
+    }
+  }
+
+  const isOpenRef = useRef<boolean>(isSettingsSheetOpen);
+  isOpenRef.current = isSettingsSheetOpen;
+  const previewVideoUrlRef = useRef<string | null>(previewVideoUrl);
+  previewVideoUrlRef.current = previewVideoUrl;
+
+  const vaultTotalBytes = useMemo(
+    () => vaultItems.reduce((sum, item) => sum + (item.sizeBytes || 0), 0),
+    [vaultItems]
+  );
 
   React.useEffect(() => {
     if (isSettingsSheetOpen && activeTab === 'data') {
       setVaultItems(listVaultMedia());
       setCrashCount(getCrashLogs().length);
+      setRestTelemetry(computeRealRestTelemetrySec());
     }
-    if (!isSettingsSheetOpen && previewVideoUrl) {
-      URL.revokeObjectURL(previewVideoUrl);
+    if (!isSettingsSheetOpen && previewVideoUrlRef.current) {
+      URL.revokeObjectURL(previewVideoUrlRef.current);
+      previewVideoUrlRef.current = null;
       setPreviewVideoUrl(null);
     }
   }, [isSettingsSheetOpen, activeTab]);
-  const [pushStatus, setPushStatus] = useState('');
+
+  React.useEffect(() => {
+    return () => {
+      if (previewVideoUrlRef.current) {
+        URL.revokeObjectURL(previewVideoUrlRef.current);
+        previewVideoUrlRef.current = null;
+      }
+    };
+  }, []);
+
   const importJsonRef = useRef<HTMLInputElement | null>(null);
 
   const activeTabIdx = Math.max(
@@ -652,24 +684,21 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
 
             {/* Event Log Rest Telemetry */}
-            {(() => {
-              const tel = computeRealRestTelemetrySec();
-              return tel.avgRestSec ? (
-                <div className="ic-grouped-section">
-                  <div className="ic-grouped-row flex items-center justify-between gap-2">
-                    <div>
-                      <div className="font-medium luma-title">Реальный темп отдыха</div>
-                      <div className="text-[11px] luma-muted mt-0.5">
-                        По журналу событий ({tel.samples} интерв.)
-                      </div>
+            {restTelemetry.avgRestSec ? (
+              <div className="ic-grouped-section">
+                <div className="ic-grouped-row flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-medium luma-title">Реальный темп отдыха</div>
+                    <div className="text-[11px] luma-muted mt-0.5">
+                      По журналу событий ({restTelemetry.samples} интерв.)
                     </div>
-                    <span className="font-mono tabular text-xs font-semibold ic-signal-text">
-                      {Math.floor(tel.avgRestSec / 60)}:{String(tel.avgRestSec % 60).padStart(2, '0')}
-                    </span>
                   </div>
+                  <span className="font-mono tabular text-xs font-semibold ic-signal-text">
+                    {Math.floor(restTelemetry.avgRestSec / 60)}:{String(restTelemetry.avgRestSec % 60).padStart(2, '0')}
+                  </span>
                 </div>
-              ) : null;
-            })()}
+              </div>
+            ) : null}
 
             {/* IRON CORE 8.1 PRO Status & Cloud Sync Pill */}
             <div className="ic-grouped-section">
@@ -763,7 +792,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 <div>
                   <div className="font-medium luma-title">Сохранённые видео</div>
                   <div className="text-[11px] luma-muted mt-0.5">
-                    Приватные видео и фото · {vaultItems.length} ({(getVaultTotalBytes() / (1024 * 1024)).toFixed(1)} МБ)
+                    Приватные видео и фото · {vaultItems.length} ({(vaultTotalBytes / (1024 * 1024)).toFixed(1)} МБ)
                   </div>
                 </div>
                 <button
@@ -812,9 +841,16 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                       <button
                         type="button"
                         onClick={async () => {
-                          if (previewVideoUrl) URL.revokeObjectURL(previewVideoUrl);
+                          if (previewVideoUrlRef.current) {
+                            URL.revokeObjectURL(previewVideoUrlRef.current);
+                            previewVideoUrlRef.current = null;
+                          }
                           const url = await readVaultMediaObjectUrl(item);
                           if (url) {
+                            if (!isOpenRef.current) {
+                              URL.revokeObjectURL(url);
+                              return;
+                            }
                             setPreviewTitle(item.title);
                             setPreviewVideoUrl(url);
                           }

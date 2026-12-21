@@ -67,6 +67,15 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
   const [addSubMode, setAddSubMode] = useState<'studio' | 'import'>('studio');
   const [shareCodeInput, setShareCodeInput] = useState<string>('');
   const [editingProgram, setEditingProgram] = useState<TrainingProgram | null>(null);
+  const [prevIsOpen, setPrevIsOpen] = useState<boolean>(isProgramsSheetOpen);
+  if (isProgramsSheetOpen !== prevIsOpen) {
+    setPrevIsOpen(isProgramsSheetOpen);
+    if (isProgramsSheetOpen) {
+      setEditingProgram(null);
+      setShareCodeInput('');
+      setAddSubMode('studio');
+    }
+  }
   const pdfFileInputRef = useRef<HTMLInputElement | null>(null);
   const progPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -92,6 +101,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
           <button
             onClick={() => {
               NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+              setEditingProgram(null);
               setProgramsSheetMode('list');
             }}
             className={`relative z-10 py-2 rounded-lg text-xs font-semibold transition-colors ${
@@ -103,6 +113,7 @@ export const ProgramsSheet: React.FC<ProgramsSheetProps> = ({
           <button
             onClick={() => {
               NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+              setEditingProgram(null);
               setProgramsSheetMode('add');
             }}
             className={`relative z-10 py-2 rounded-lg text-xs font-semibold transition-colors ${

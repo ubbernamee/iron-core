@@ -115,13 +115,13 @@ function getGroupLoad(
 
 function getRecoveryVerdict(pct: number): { label: string; hint: string; colorClass: string } {
   if (pct >= 75) {
-    return { label: 'Пик нагрузки', hint: 'Отдых ~48–72 ч', colorClass: 'text-[#d4ff4d]' };
+    return { label: 'Пик нагрузки', hint: 'Отдых ~48–72 ч', colorClass: 'text-[var(--ic-status-danger-ink)]' };
   }
   if (pct >= 35) {
-    return { label: 'Рабочая нагрузка', hint: 'Отдых ~24–48 ч', colorClass: 'text-[#b7eb44]' };
+    return { label: 'Рабочая нагрузка', hint: 'Отдых ~24–48 ч', colorClass: 'text-[var(--ic-status-warn-ink)]' };
   }
   if (pct > 0) {
-    return { label: 'Лёгкий стимул', hint: 'Готова к работе', colorClass: 'text-emerald-400' };
+    return { label: 'Лёгкий стимул', hint: 'Готова к работе', colorClass: 'text-[var(--ic-status-done-ink)]' };
   }
   return { label: 'Свежие мышцы', hint: 'Полностью восстановлены', colorClass: 'luma-muted' };
 }
@@ -1538,9 +1538,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setViewMode((prev) => (prev === 'load' ? 'recovery' : 'load'));
             }}
-            className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold transition-all border ${
+            className={`ic-press-sm px-2.5 py-1 rounded-full text-[10.5px] font-semibold border transition-colors ${
               viewMode === 'recovery'
-                ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                ? 'bg-[var(--ic-status-done-bg)] border-[var(--ic-status-done-border)] text-[var(--ic-status-done-ink)]'
                 : 'luma-surface-pill border-transparent luma-muted'
             }`}
           >
@@ -1560,7 +1560,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setPeriod(tab.id);
               }}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-all ${
+              className={`ic-press-sm px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
                 period === tab.id ? 'ic-mono-pill-active luma-title font-semibold' : 'luma-muted'
               }`}
             >
@@ -1585,7 +1585,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               key={s.id}
               type="button"
               onClick={() => handleSwitchSide(s.id)}
-              className={`py-2 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] ${
+              className={`ic-tactile py-2 rounded-xl text-xs font-semibold transition-colors ${
                 active ? 'ic-mono-pill-active luma-title' : 'luma-muted hover:opacity-100'
               }`}
             >
@@ -1607,12 +1607,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 key={item.id}
                 type="button"
                 onClick={() => handleSelectPill(item)}
-                className={`w-full px-3 py-2 rounded-full border flex items-center justify-between gap-1.5 text-left transition-all active:scale-[0.97] ${
+                className={`ic-tactile w-full px-3 py-2 rounded-full border flex items-center justify-between gap-1.5 text-left transition-colors ${
                   isFocused
                     ? 'border-[var(--ic-accent)] bg-[var(--ic-accent-soft)]'
                     : isLoaded
                     ? 'border-[var(--ic-accent-border)] bg-[var(--ic-accent-soft)]'
-                    : 'border-white/[0.1] bg-white/[0.02] hover:bg-white/[0.05]'
+                    : 'border-[var(--ic-card-border)] bg-[var(--ic-well-bg)] hover:bg-[var(--ic-pill-hover)]'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -1620,7 +1620,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                     className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       isFocused || isLoaded
                         ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
-                        : 'border border-white/25 text-white/35'
+                        : 'border border-[var(--ic-card-active-border)] luma-muted opacity-65'
                     }`}
                   >
                     <CheckIcon className="w-2.5 h-2.5" />
@@ -1708,7 +1708,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             )}
           </div>
 
-          <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-sm">
+          <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-0.5 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-md">
             {([
               { id: 'male', label: 'М' },
               { id: 'female', label: 'Ж' },
@@ -1721,10 +1721,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                   setLocalGender(g.id);
                   onGenderChange?.(g.id);
                 }}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all ${
+                className={`ic-press-sm px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors ${
                   localGender === g.id
                     ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
-                    : 'luma-muted hover:opacity-100'
+                    : 'text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)]'
                 }`}
               >
                 {g.label}
@@ -1732,12 +1732,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             ))}
           </div>
 
-          <div className="pointer-events-none absolute top-2.5 right-2.5 max-w-[54%] px-2 py-0.5 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] text-[9.5px] font-mono tabular luma-title flex items-center gap-1 shadow-sm">
+          <div className="pointer-events-none absolute top-2.5 right-2.5 max-w-[54%] px-2 py-0.5 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] text-[9.5px] font-mono tabular luma-title flex items-center gap-1 shadow-md">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-accent)] opacity-85 shrink-0" />
             <span className="truncate">{focusedItem ? `${viewMode === 'recovery' ? 'ГОТОВ.' : 'ФОКУС'} · ${focusedItem.label}` : 'STUDIO'}</span>
           </div>
 
-          <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-sm">
+          <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-md">
             {focusedItem && (
               <button
                 type="button"
@@ -1745,7 +1745,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                   NativeiOSBridge.haptic('light', hapticsEnabled);
                   setFocusedId(null);
                 }}
-                className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium luma-title opacity-80 hover:opacity-100 transition-opacity active:scale-95"
+                className="ic-press-sm px-2 py-0.5 rounded-full text-[10px] font-mono font-medium luma-title opacity-85 hover:opacity-100 transition-opacity"
               >
                 Сброс
               </button>
@@ -1760,8 +1760,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 if (next) setFocusedId(null);
                 wakeRenderRef.current?.();
               }}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors active:scale-95 ${
-                isAutoSpin ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-muted hover:opacity-100'
+              className={`ic-press-sm px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold transition-colors ${
+                isAutoSpin
+                  ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
+                  : 'text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)]'
               }`}
               title="Автовращение 360°"
             >
@@ -1769,9 +1771,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             </button>
           </div>
 
-          <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2.5 px-2.5 py-1 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] text-[10px] luma-muted shadow-sm">
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2.5 px-2.5 py-1 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] text-[10px] text-[var(--ic-ink-soft)] shadow-md">
             <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#353c49] border border-white/20" />
+              <span className="w-2 h-2 rounded-full bg-[var(--ic-ink-muted)] border border-[var(--ic-card-border)]" />
               Свежие
             </span>
             <span className="inline-flex items-center gap-1">
@@ -1802,7 +1804,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
       {/* 3D Studio Pose Switcher (Стойка / Пояс) */}
       <div className="flex items-center justify-center pt-1.5">
-        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill border border-white/[0.08]">
+        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill border border-[var(--ic-pill-border)]">
           {(
             [
               { id: 'stance', label: 'Стойка' },
@@ -1816,7 +1818,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setPoseId(p.id);
               }}
-              className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all active:scale-95 ${
+              className={`ic-press-sm px-3 py-1 rounded-full text-[11px] font-medium transition-colors ${
                 poseId === p.id ? 'ic-mono-pill-active luma-title font-semibold' : 'luma-muted'
               }`}
             >
@@ -1828,7 +1830,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
       {/* 3D Render Mode Switcher (full-width below viewport so it never overlaps 360° on iPhone) */}
       <div className="flex items-center justify-center pt-1">
-        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill border border-white/[0.08]">
+        <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full luma-surface-pill border border-[var(--ic-pill-border)]">
           {(
             [
               { id: 'titanium', label: 'Титан' },
@@ -1844,7 +1846,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setRenderMode(rm.id);
               }}
-              className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all active:scale-95 ${
+              className={`ic-press-sm px-3 py-1 rounded-full text-[11px] font-medium transition-colors ${
                 renderMode === rm.id ? 'ic-mono-pill-active luma-title font-semibold' : 'luma-muted'
               }`}
             >
@@ -1856,7 +1858,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
       {/* Digital Twin Timeline Slider ("Прогресс во времени") */}
       {sortedMeasurements.length >= 2 && (
-        <div className="pt-2.5 border-t border-white/[0.06] flex items-center gap-3">
+        <div className="pt-2.5 border-t border-[var(--ic-divider)] flex items-center gap-3">
           <span className="text-[10.5px] font-semibold luma-muted shrink-0">
             Прогресс тела
           </span>

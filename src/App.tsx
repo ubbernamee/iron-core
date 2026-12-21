@@ -4325,14 +4325,7 @@ export default function App() {
           />
 
           {/* Unified Hero Profile Card: Interactive Avatar + Name */}
-          <div
-            className="p-4 rounded-2xl border border-[rgba(255,255,255,0.09)] flex items-center gap-4"
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.012) 100%)',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.07)',
-            }}
-          >
+          <div className="p-4 rounded-2xl slate-well border border-[var(--ic-well-border)] flex items-center gap-4">
             <button
               type="button"
               onClick={() => {
@@ -4346,12 +4339,12 @@ export default function App() {
                 <img
                   src={resolvedAvatarSrc}
                   alt={userProfile.name}
-                  className="w-full h-full rounded-[20px] object-cover border border-[rgba(255,255,255,0.16)] shadow-lg"
+                  className="w-full h-full rounded-[20px] object-cover border border-[var(--ic-card-border)] shadow-lg"
                   referrerPolicy="no-referrer"
                 />
               ) : (
                 <div
-                  className={`w-full h-full rounded-[20px] font-mono text-2xl font-extrabold flex items-center justify-center shadow-lg border border-[rgba(255,255,255,0.14)] ${
+                  className={`w-full h-full rounded-[20px] font-mono text-2xl font-extrabold flex items-center justify-center shadow-lg border border-[var(--ic-card-border)] ${
                     (AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).bg
                   } ${(AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).text}`}
                 >
@@ -4359,7 +4352,7 @@ export default function App() {
                 </div>
               )}
               <span
-                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#181b21] border border-[rgba(255,255,255,0.22)] flex items-center justify-center text-white shadow-md"
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[var(--ic-card-solid)] border border-[var(--ic-card-active-border)] flex items-center justify-center text-[var(--ic-ink)] shadow-md"
                 aria-hidden="true"
               >
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -4379,7 +4372,7 @@ export default function App() {
                   value={userProfile.name}
                   onChange={(e) => setUserProfile((p) => ({ ...p, name: e.target.value }))}
                   placeholder="Например: Максим"
-                  className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-sm font-bold luma-title focus:outline-none focus:border-[rgba(255,255,255,0.28)]"
+                  className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-sm font-bold luma-title focus:outline-none focus:border-[var(--ic-card-active-border)]"
                 />
               </div>
               <div className="flex items-center gap-3 text-[11px]">
@@ -4389,7 +4382,7 @@ export default function App() {
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     avatarFileInputRef.current?.click();
                   }}
-                  className="font-medium text-[var(--ic-ink-soft,#d6dae2)] hover:text-white transition-colors"
+                  className="font-medium text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)] transition-colors"
                 >
                   {userProfile.avatarDataUrl ? 'Сменить фото' : 'Загрузить фото'}
                 </button>
@@ -4401,7 +4394,7 @@ export default function App() {
                       setUserProfile((p) => ({ ...p, avatarDataUrl: undefined }));
                       showToast('Своё фото удалено', 1800);
                     }}
-                    className="luma-muted hover:text-rose-300 transition-colors"
+                    className="luma-muted hover:text-[var(--ic-status-danger-ink)] transition-colors"
                   >
                     Удалить
                   </button>
@@ -4411,13 +4404,13 @@ export default function App() {
           </div>
 
           {/* Compact Cloud Account Bar (no duplicate avatar) */}
-          <div className="p-3.5 rounded-2xl slate-well border border-[rgba(255,255,255,0.06)] space-y-2.5">
+          <div className="p-3.5 rounded-2xl slate-well border border-[var(--ic-well-border)] space-y-2.5">
             {cloudAccount && !cloudAccount.isAnonymous ? (
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="inline-flex items-center gap-1.5 mb-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-emerald-300/90 font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-status-done-ink)]" />
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ic-status-done-ink)] font-semibold">
                       {cloudAccount.provider === 'google'
                         ? 'Google · Облако активно'
                         : cloudAccount.provider === 'apple'
@@ -4438,7 +4431,7 @@ export default function App() {
                     disabled={manualSyncing || profileAuthLoading !== null}
                     onClick={() => void handleManualAccountSync()}
                     title="Синхронизировать сейчас"
-                    className="ic-tactile px-2.5 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-title disabled:opacity-50"
+                    className="ic-tactile px-2.5 py-1.5 rounded-xl luma-surface-tile text-[11px] font-medium luma-title disabled:opacity-50"
                   >
                     {manualSyncing ? '…' : '↻'}
                   </button>
@@ -4454,7 +4447,7 @@ export default function App() {
                       setProfileAuthLoading(null);
                       setProfileAuthMsg({ ok: true, text: 'Вы вышли из аккаунта. Локальные данные сохранены.' });
                     }}
-                    className="ic-tactile px-3 py-1.5 rounded-xl bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.09)] text-[11px] font-medium luma-muted hover:text-white disabled:opacity-50"
+                    className="ic-tactile px-3 py-1.5 rounded-xl luma-surface-tile text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] disabled:opacity-50"
                   >
                     {profileAuthLoading === 'signout' ? '…' : 'Выйти'}
                   </button>
@@ -4464,7 +4457,7 @@ export default function App() {
               <>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-ink-muted,#8b93a1)] opacity-60" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-ink-muted)] opacity-60" />
                     <span className="font-semibold text-[13px] luma-title">Гостевой режим</span>
                   </div>
                   <div className="text-[11px] luma-muted mt-0.5">
@@ -4486,8 +4479,7 @@ export default function App() {
                         setProfileAuthMsg({ ok: false, text: res.message || 'Не удалось войти через Google' });
                       }
                     }}
-                    className="h-[42px] rounded-xl bg-white text-[#0b0c0f] font-semibold text-[13px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
-                    style={{ boxShadow: '0 6px 18px rgba(0,0,0,0.35)' }}
+                    className="ic-tactile h-[42px] rounded-xl bg-white text-[#0b0c0f] border border-[var(--ic-card-border)] font-semibold text-[13px] flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
                   >
                     <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" aria-hidden="true">
                       <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
@@ -4519,10 +4511,10 @@ export default function App() {
                         setProfileAuthMsg({ ok: false, text: res.message || 'Не удалось войти через Apple' });
                       }
                     }}
-                    className={`h-[42px] rounded-xl font-semibold text-[13px] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-60 ${
+                    className={`ic-tactile h-[42px] rounded-xl font-semibold text-[13px] flex items-center justify-center gap-1.5 disabled:opacity-60 ${
                       APPLE_AUTH_ENABLED
-                        ? 'luma-surface-tile luma-title border border-[var(--ic-card-border,rgba(255,255,255,0.1))]'
-                        : 'luma-surface-tile luma-muted border border-[var(--ic-card-border,rgba(255,255,255,0.07))] opacity-80'
+                        ? 'luma-surface-tile luma-title border border-[var(--ic-card-border)]'
+                        : 'luma-surface-tile luma-muted border border-[var(--ic-well-border)] opacity-85'
                     }`}
                   >
                     <svg className="w-[15px] h-[15px] -mt-[1px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -4530,7 +4522,7 @@ export default function App() {
                     </svg>
                     <span>{profileAuthLoading === 'apple' ? 'Apple…' : 'Apple'}</span>
                     {!APPLE_AUTH_ENABLED && (
-                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full bg-[rgba(255,255,255,0.08)]">
+                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full bg-[var(--ic-well-bg)] border border-[var(--ic-well-border)]">
                         Скоро
                       </span>
                     )}
@@ -4543,8 +4535,8 @@ export default function App() {
               <div
                 className={`px-3 py-2 rounded-xl text-[11px] leading-snug border ${
                   profileAuthMsg.ok
-                    ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-200'
-                    : 'bg-rose-500/10 border-rose-400/30 text-rose-200'
+                    ? 'bg-[var(--ic-status-done-bg)] border-[var(--ic-status-done-border)] text-[var(--ic-status-done-ink)]'
+                    : 'bg-[var(--ic-status-danger-bg)] border-[var(--ic-status-danger-border)] text-[var(--ic-status-danger-ink)]'
                 }`}
               >
                 {profileAuthMsg.text}
@@ -4616,7 +4608,7 @@ export default function App() {
                   style={{ backgroundColor: col.hex }}
                   className={`w-7 h-7 rounded-full transition-transform active:scale-90 ${
                     userProfile.avatarColor === col.id
-                      ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-950 scale-110'
+                      ? 'ring-2 ring-[var(--ic-ink)] ring-offset-2 ring-offset-[var(--ic-sheet-bg)] scale-110'
                       : 'opacity-70'
                   }`}
                 />
@@ -4653,7 +4645,7 @@ export default function App() {
               setIsProfileSheetOpen(false);
               showToast(`Профиль «${cleanName}» сохранён ✓`);
             }}
-            className="w-full py-3.5 rounded-xl luma-primary-btn text-xs font-extrabold shadow-lg shadow-sky-400/25 active:scale-95 transition-transform"
+            className="ic-tactile w-full py-3.5 rounded-xl luma-primary-btn text-xs font-extrabold"
           >
             {userProfile.onboarded ? 'Сохранить профиль ✓' : 'Начать тренировки ✓'}
           </button>

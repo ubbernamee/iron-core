@@ -113,7 +113,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
   return (
           <div className="max-w-3xl mx-auto space-y-4 mt-1">
             {/* Understated Monochrome 3-Tab Segmented Control: Сила · 3D-тело · Прогресс */}
-            <div className="animate-cascade slate-well rounded-full p-1 border border-white/[0.06]" style={{ animationDelay: '20ms' }}>
+            <div className="animate-cascade slate-well rounded-full p-1 border border-[var(--ic-well-border)]" style={{ animationDelay: '20ms' }}>
               <div className="relative grid grid-cols-3">
                 <div
                   style={{
@@ -341,10 +341,10 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
               const pct = Math.min(100, Math.round((winterTonnageKg / targetKg) * 100));
               const tons = (winterTonnageKg / 1000).toFixed(1);
               return (
-                <div className="slate-card rounded-[20px] p-4 space-y-2.5 border border-sky-300/20 mb-4">
+                <div className="slate-card rounded-[20px] p-4 space-y-2.5 border border-[var(--ic-accent-border)] mb-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-sky-300 font-semibold">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.14em] ic-signal-text font-semibold">
                         ЗИМНИЙ СЕЗОН · 2026
                       </div>
                       <div className="text-sm font-semibold luma-title mt-0.5">
@@ -352,16 +352,16 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-mono tabular text-base font-bold text-sky-200">{tons} / 50 т</div>
+                      <div className="font-mono tabular text-base font-bold luma-title">{tons} / 50 т</div>
                       <div className="font-mono text-[10px] luma-muted">{winterSessions.length} трен. · {pct}%</div>
                     </div>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-sky-950/60 overflow-hidden border border-sky-300/15">
+                  <div className="h-2 w-full rounded-full bg-[var(--ic-track-bg)] overflow-hidden border border-[var(--ic-divider)]">
                     <div
                       className="ic-bar-gpu w-full h-full rounded-full"
                       style={{
                         transform: `scaleX(${Math.max(0.04, Math.min(1, pct / 100))})`,
-                        background: 'linear-gradient(90deg, #38bdf8 0%, #bae6fd 55%, #f472b6 100%)',
+                        background: 'linear-gradient(90deg, #38bdf8 0%, #7dd3fc 55%, #f472b6 100%)',
                       }}
                     />
                   </div>
@@ -370,7 +370,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
             })()}
             {activeCoopPartner && (
               <div className="flex items-center justify-center mb-2">
-                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full slate-well border border-emerald-400/25">
+                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full slate-well border border-[var(--ic-status-done-border)]">
                   <button
                     type="button"
                     onClick={() => setBodyOwner('me')}
@@ -384,7 +384,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                     type="button"
                     onClick={() => setBodyOwner('partner')}
                     className={`ic-press-sm px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
-                      bodyOwner === 'partner' ? 'ic-mono-pill-active text-emerald-300' : 'luma-muted'
+                      bodyOwner === 'partner' ? 'ic-mono-pill-active text-[var(--ic-status-done-ink)]' : 'luma-muted'
                     }`}
                   >
                     {activeCoopPartner.name} (3D)
@@ -476,12 +476,12 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                         <div className="text-sm font-semibold luma-title mt-0.5">{acwr.headline}</div>
                       </div>
                       <span
-                        className={`px-2.5 py-1 rounded-full font-mono tabular text-xs font-bold ${
+                        className={`px-2.5 py-1 rounded-full font-mono tabular text-xs font-bold border ${
                           acwr.zone === 'overload'
-                            ? 'bg-rose-500/20 text-rose-300 border border-rose-400/35'
+                            ? 'bg-[var(--ic-status-danger-bg)] text-[var(--ic-status-danger-ink)] border-[var(--ic-status-danger-border)]'
                             : acwr.zone === 'caution'
-                            ? 'bg-amber-400/20 text-amber-300 border border-amber-400/35'
-                            : 'bg-[var(--ic-accent-soft)] ic-signal-text border border-[var(--ic-accent-border)]'
+                            ? 'bg-[var(--ic-status-warn-bg)] text-[var(--ic-status-warn-ink)] border-[var(--ic-status-warn-border)]'
+                            : 'bg-[var(--ic-accent-soft)] ic-signal-text border-[var(--ic-accent-border)]'
                         }`}
                       >
                         {acwr.ratio.toFixed(2)}

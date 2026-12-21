@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { ACCENT_PRESETS, type AccentPreset, type VisualTheme } from '../utils/appHelpers';
 
 export function applyThemeTokens(visualTheme: VisualTheme, accentPreset: AccentPreset): void {
@@ -21,10 +21,37 @@ export function applyThemeTokens(visualTheme: VisualTheme, accentPreset: AccentP
   let hex = preset.hex;
   let rgb = preset.rgb;
   let fg = preset.fg;
-  if (isLight && preset.id === 'lime') {
-    hex = '#e54826';
-    rgb = '229, 72, 38';
-    fg = '#ffffff';
+  if (isLight) {
+    // WCAG AA contrast-calibrated accents on Braun Ceramic light surfaces
+    if (preset.id === 'mono') {
+      hex = '#111214';
+      rgb = '17, 18, 20';
+      fg = '#ffffff';
+    } else if (preset.id === 'lime') {
+      hex = '#d93f1f';
+      rgb = '217, 63, 31';
+      fg = '#ffffff';
+    } else if (preset.id === 'orange') {
+      hex = '#d9420e';
+      rgb = '217, 66, 14';
+      fg = '#ffffff';
+    } else if (preset.id === 'blue') {
+      hex = '#0066d6';
+      rgb = '0, 102, 214';
+      fg = '#ffffff';
+    } else if (preset.id === 'green') {
+      hex = '#15803d';
+      rgb = '21, 128, 61';
+      fg = '#ffffff';
+    } else if (preset.id === 'rose') {
+      hex = '#db2777';
+      rgb = '219, 39, 119';
+      fg = '#ffffff';
+    } else if (preset.id === 'lavender') {
+      hex = '#7c3aed';
+      rgb = '124, 58, 237';
+      fg = '#ffffff';
+    }
   } else if (isOled && preset.id === 'lime') {
     hex = '#ff5a1f';
     rgb = '255, 90, 31';
@@ -48,8 +75,10 @@ export function applyThemeTokens(visualTheme: VisualTheme, accentPreset: AccentP
   root.style.setProperty('--ic-accent', hex);
   root.style.setProperty('--ic-accent-rgb', rgb);
   root.style.setProperty('--ic-accent-fg', fg);
-  root.style.setProperty('--ic-accent-soft', `rgba(${rgb}, ${isLight ? 0.08 : 0.14})`);
-  root.style.setProperty('--ic-accent-border', `rgba(${rgb}, ${isLight ? 0.22 : 0.34})`);
+  root.style.setProperty('--accent-hex', hex);
+  root.style.setProperty('--accent-rgb', rgb);
+  root.style.setProperty('--ic-accent-soft', `rgba(${rgb}, ${isLight ? 0.1 : 0.14})`);
+  root.style.setProperty('--ic-accent-border', `rgba(${rgb}, ${isLight ? 0.28 : 0.34})`);
 
   const bg =
     safeTheme === 'luma-light'
@@ -57,7 +86,7 @@ export function applyThemeTokens(visualTheme: VisualTheme, accentPreset: AccentP
       : safeTheme === 'ios-dark'
       ? '#000000'
       : safeTheme === 'titanium'
-      ? '#0d0f13'
+      ? '#0e1114'
       : safeTheme === 'rose-quartz'
       ? '#141016'
       : safeTheme === 'lilac-velvet'
@@ -81,19 +110,48 @@ export function initSavedThemeSync(): void {
     const rawTheme = localStorage.getItem('ironcore_visual_theme_v1');
     const rawAccent = localStorage.getItem('ironcore_accent_preset_v2');
     const parsedTheme = rawTheme ? (JSON.parse(rawTheme) as VisualTheme) : 'graphite';
-    const parsedAccent = rawAccent ? (JSON.parse(rawAccent) as AccentPreset) : 'lime';
+    const parsedAccent = rawAccent ? (JSON.parse(rawAccent) as AccentPreset) : 'mono';
     applyThemeTokens(parsedTheme, parsedAccent);
   } catch {
-    applyThemeTokens('graphite', 'lime');
+    applyThemeTokens('graphite', 'mono');
   }
 }
 
 export function useThemeSync(visualTheme: VisualTheme, accentPreset: AccentPreset): void {
+  const isInitialMountRef = useRef(true);
+  const transitionTimerRef = useRef<number | null>(null);
+
   useLayoutEffect(() => {
+    const root = typeof document !== 'undefined' ? document.documentElement : null;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (!isInitialMountRef.current && root && !reduced) {
+      root.classList.add('ic-theme-transition');
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      transitionTimerRef.current = window.setTimeout(() => {
+        root.classList.remove('ic-theme-transition');
+        transitionTimerRef.current = null;
+      }, 260);
+    }
+    isInitialMountRef.current = false;
+
     applyThemeTokens(visualTheme, accentPreset);
     try {
       localStorage.setItem('ironcore_visual_theme_v1', JSON.stringify(visualTheme));
       localStorage.setItem('ironcore_accent_preset_v2', JSON.stringify(accentPreset));
     } catch {}
+
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+      root?.classList.remove('ic-theme-transition');
+    };
   }, [visualTheme, accentPreset]);
 }

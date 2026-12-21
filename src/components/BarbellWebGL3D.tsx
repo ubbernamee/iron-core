@@ -2330,7 +2330,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         </div>
 
         {/* Unified Hairline Stepper Pill */}
-        <div className="inline-flex items-center rounded-full slate-well border border-white/[0.08] overflow-hidden shrink-0">
+        <div className="inline-flex items-center rounded-full slate-well border border-[var(--ic-well-border)] overflow-hidden shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -2339,7 +2339,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               setHighlightedPlateIdx(null);
             }}
             aria-label="Убавить 2.5 кг"
-            className="h-8 px-3 font-mono text-xs font-semibold luma-title hover:bg-white/[0.05] active:scale-90 transition-all"
+            className="ic-press-sm h-8 px-3 font-mono text-xs font-semibold luma-title hover:bg-[var(--ic-pill-hover)]"
           >
             −2.5
           </button>
@@ -2352,7 +2352,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               setHighlightedPlateIdx(null);
             }}
             aria-label="Добавить 2.5 кг"
-            className="h-8 px-3 font-mono text-xs font-semibold luma-title hover:bg-white/[0.05] active:scale-90 transition-all"
+            className="ic-press-sm h-8 px-3 font-mono text-xs font-semibold luma-title hover:bg-[var(--ic-pill-hover)]"
           >
             +2.5
           </button>
@@ -2360,7 +2360,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       </div>
 
       {/* Understated Monochrome Segmented Control (Жим / Присед / Становая / Мостик) */}
-      <div className="slate-well rounded-full p-1 border border-white/[0.06] overflow-hidden">
+      <div className="slate-well rounded-full p-1 border border-[var(--ic-well-border)] overflow-hidden">
         <div className="relative grid grid-cols-4">
           <div
             style={{
@@ -2412,7 +2412,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         )}
 
         {/* Top-Left Minimal Camera Angles */}
-        <div className="absolute top-3 left-3 flex items-center gap-0.5 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-sm">
+        <div className="absolute top-3 left-3 flex items-center gap-0.5 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-md">
           {(
             [
               { id: 'macro', label: 'Макро' },
@@ -2428,10 +2428,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setCameraPreset(cam.id);
               }}
-              className={`px-2.5 py-1 rounded-full text-[10px] font-medium transition-colors ${
+              className={`ic-press-sm px-2.5 py-1 rounded-full text-[10px] font-medium transition-colors ${
                 cameraPreset === cam.id
                   ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] font-semibold'
-                  : 'luma-muted hover:opacity-100'
+                  : 'text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)]'
               }`}
             >
               {cam.label}
@@ -2440,10 +2440,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         </div>
 
         {/* Top-Right Subtle Phase Indicator (No heavy border clutter) */}
-        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] font-mono tabular text-[10px] font-medium luma-title flex items-center gap-1.5 pointer-events-none shadow-sm">
+        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] font-mono tabular text-[10px] font-medium luma-title flex items-center gap-1.5 pointer-events-none shadow-md">
           <span
             className={`w-1.5 h-1.5 rounded-full ${
-              techniqueMode === 'fault' ? 'bg-[#ff5a1f]' : 'bg-[var(--ic-accent)]'
+              techniqueMode === 'fault' ? 'bg-[var(--ic-status-danger-ink)]' : 'bg-[var(--ic-accent)]'
             }`}
           />
           <span>{phaseLabel}</span>
@@ -2465,7 +2465,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               });
             }}
             aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-            className="w-6 h-6 rounded-full bg-[var(--ic-nav-active-bg)] hover:opacity-90 luma-title text-[9px] flex items-center justify-center active:scale-90 transition-transform shrink-0"
+            className="ic-press-sm w-6 h-6 rounded-full bg-[var(--ic-nav-active-bg)] hover:opacity-90 luma-title text-[9px] flex items-center justify-center shrink-0"
           >
             {isPlaying ? <PauseIcon className="w-3 h-3" /> : <PlayIcon className="w-3 h-3 ml-0.5 fill-current" />}
           </button>
@@ -2477,8 +2477,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setPlaybackSpeed((s) => (s === 1 ? 0.5 : s === 0.5 ? 1.5 : 1));
             }}
-            className={`px-2 py-1 rounded-full font-mono tabular text-[10px] font-medium transition-colors shrink-0 ${
-              playbackSpeed !== 1 ? 'ic-signal-text' : 'luma-muted hover:opacity-100'
+            className={`ic-press-sm px-2 py-1 rounded-full font-mono tabular text-[10px] font-medium transition-colors shrink-0 ${
+              playbackSpeed !== 1 ? 'ic-signal-text' : 'text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)]'
             }`}
           >
             {playbackSpeed}×
@@ -2493,8 +2493,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setShowBarPath((v) => !v);
             }}
-            className={`px-2 py-1 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
-              showBarPath ? 'luma-title bg-[var(--ic-nav-active-bg)]' : 'luma-muted opacity-65 hover:opacity-100'
+            className={`ic-press-sm px-2 py-1 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
+              showBarPath ? 'luma-title bg-[var(--ic-nav-active-bg)] font-semibold' : 'text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)]'
             }`}
           >
             Путь
@@ -2507,8 +2507,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setShowHeatmap((v) => !v);
             }}
-            className={`px-2 py-1 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
-              showHeatmap ? 'luma-title bg-[var(--ic-nav-active-bg)]' : 'luma-muted opacity-65 hover:opacity-100'
+            className={`ic-press-sm px-2 py-1 rounded-full text-[10px] font-medium transition-colors shrink-0 ${
+              showHeatmap ? 'luma-title bg-[var(--ic-nav-active-bg)] font-semibold' : 'text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)]'
             }`}
           >
             Мышцы
@@ -2523,10 +2523,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               NativeiOSBridge.haptic('medium', hapticsEnabled);
               setTechniqueMode((m) => (m === 'reference' ? 'fault' : 'reference'));
             }}
-            className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors shrink-0 ${
+            className={`ic-press-sm px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors shrink-0 ${
               techniqueMode === 'fault'
-                ? 'bg-[#ff5a1f] text-white'
-                : 'luma-title opacity-80 hover:opacity-100'
+                ? 'bg-[var(--ic-status-danger-bg)] border border-[var(--ic-status-danger-border)] text-[var(--ic-status-danger-ink)]'
+                : 'luma-title opacity-90 hover:opacity-100'
             }`}
           >
             {techniqueMode === 'fault' ? 'Ошибка' : 'Эталон'}
@@ -2570,7 +2570,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         )}
 
         {techniqueMode === 'fault' && (
-          <div className="px-3 py-2 rounded-xl bg-[#ff5a1f]/10 border border-[#ff5a1f]/25 text-[11px] text-[#ff8a65] leading-snug">
+          <div className="px-3 py-2 rounded-xl bg-[var(--ic-status-danger-bg)] border border-[var(--ic-status-danger-border)] text-[11px] text-[var(--ic-status-danger-ink)] leading-snug">
             {activeStation === 'bench'
               ? 'Ошибка: развод локтей на 90°, уход грифа к шее и отрыв таза — перегрузка плечевых суставов.'
               : activeStation === 'squat'
@@ -2583,7 +2583,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       </div>
 
       {/* Refined Brushed-Steel Sleeve Diagram & Barbell Weight Selector */}
-      <div className="slate-well rounded-2xl p-3 space-y-2 border border-white/[0.05]">
+      <div className="slate-well rounded-2xl p-3 space-y-2 border border-[var(--ic-well-border)]">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-medium luma-muted">
             Блины на сторону
@@ -2612,12 +2612,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         </div>
 
         <div className="relative h-11 flex items-center px-1.5">
-          <div className="w-7 h-1.5 rounded-l-full bg-gradient-to-b from-white/35 to-white/15 shrink-0" />
-          <div className="w-2 h-4 rounded-[3px] bg-gradient-to-b from-white/50 to-white/20 shrink-0 mr-1" />
+          <div className="w-7 h-1.5 rounded-l-full bg-[var(--ic-bar-tertiary)] shrink-0" />
+          <div className="w-2 h-4 rounded-[3px] bg-[var(--ic-bar-secondary)] shrink-0 mr-1" />
 
           {plates.length === 0 ? (
             <div className="flex-1 flex items-center gap-2">
-              <div className="h-2 flex-1 rounded-r-full bg-white/[0.12]" />
+              <div className="h-2 flex-1 rounded-r-full bg-[var(--ic-track-bg)]" />
               <span className="font-mono text-[11px] luma-muted shrink-0">
                 Пустой гриф · {localBarbell} кг
               </span>
@@ -2647,7 +2647,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                       p.weight === 5 || p.weight === 1.25 ? 'text-[#0b0d11]' : 'text-white'
                     } ${
                       isSelected
-                        ? 'ring-2 ring-white ring-offset-2 ring-offset-[#111318] scale-105'
+                        ? 'ring-2 ring-[var(--ic-ink)] ring-offset-2 ring-offset-[var(--ic-well-bg)] scale-105'
                         : 'opacity-[0.92] hover:opacity-100'
                     }`}
                   >
@@ -2655,8 +2655,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                   </button>
                 );
               })}
-              <div className="w-2 h-4 rounded-[3px] bg-gradient-to-b from-white/45 to-white/20 shrink-0 ml-0.5" />
-              <div className="h-1.5 flex-1 min-w-[16px] rounded-r-full bg-white/[0.12]" />
+              <div className="w-2 h-4 rounded-[3px] bg-[var(--ic-bar-secondary)] shrink-0 ml-0.5" />
+              <div className="h-1.5 flex-1 min-w-[16px] rounded-r-full bg-[var(--ic-track-bg)]" />
             </div>
           )}
         </div>

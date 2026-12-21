@@ -609,10 +609,10 @@ export const CoopNudgeOverlay: React.FC<CoopNudgeOverlayProps> = React.memo(({
       <div className="fixed inset-0 z-[75] pointer-events-none flex items-center justify-center px-6">
         <div
           key={`center-nudge-${lastNudge.at}`}
-          className="animate-cascade max-w-sm w-full rounded-3xl bg-[var(--ic-sheet-bg)] border border-[var(--ic-status-done-border)] px-6 py-5 text-center shadow-[var(--ic-nav-shadow)] backdrop-blur-xl"
+          className="animate-cascade max-w-sm w-full rounded-3xl bg-[var(--ic-sheet-bg)] border border-[var(--ic-status-done-border)] px-6 py-5 text-center shadow-[var(--ic-nav-shadow)]"
         >
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--ic-status-done-bg)] border border-[var(--ic-status-done-border)] font-mono text-[10px] font-bold text-[var(--ic-status-done-ink)] mb-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-status-done-ink)] animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-status-done-ink)] ic-live-dot" />
             {lastNudge.from}
           </div>
           <div className="flex items-center justify-center gap-2 text-2xl sm:text-3xl font-extrabold tracking-tight luma-title leading-tight break-words">
@@ -627,7 +627,7 @@ export const CoopNudgeOverlay: React.FC<CoopNudgeOverlayProps> = React.memo(({
   // Default: 'dock' — floating capsule right above FloatingTabDock
   const dockIconNode = renderNudgeIcon(lastNudge.icon, 'w-4 h-4 ic-signal-text shrink-0');
   return (
-    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[72] w-[calc(100%-2rem)] max-w-sm pointer-events-auto">
+    <div className="fixed bottom-[calc(5.75rem+var(--sab))] left-1/2 -translate-x-1/2 z-[72] w-[calc(100%-2rem)] max-w-sm pointer-events-auto">
       <button
         type="button"
         key={`dock-nudge-${lastNudge.at}`}
@@ -635,11 +635,11 @@ export const CoopNudgeOverlay: React.FC<CoopNudgeOverlayProps> = React.memo(({
           NativeiOSBridge.haptic('light', hapticsEnabled);
           coopStore.setLastNudge(null);
         }}
-        className="w-full animate-cascade rounded-2xl bg-[var(--ic-sheet-bg)] border border-[var(--ic-status-done-border)] px-4 py-3 shadow-[var(--ic-nav-shadow)] backdrop-blur-xl flex items-center justify-between gap-3 text-left active:scale-[0.98] transition-transform"
+        className="ic-tactile w-full animate-cascade rounded-2xl bg-[var(--ic-sheet-bg)] border border-[var(--ic-status-done-border)] px-4 py-3 shadow-[var(--ic-nav-shadow)] flex items-center justify-between gap-3 text-left"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {dockIconNode || (
-            <span className="w-2.5 h-2.5 rounded-full bg-[var(--ic-status-done-ink)] animate-pulse shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[var(--ic-status-done-ink)] ic-live-dot shrink-0" />
           )}
           <div className="min-w-0">
             <div className="font-mono text-[10px] font-semibold text-[var(--ic-status-done-ink)] truncate">

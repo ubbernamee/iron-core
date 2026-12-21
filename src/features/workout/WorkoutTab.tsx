@@ -243,7 +243,7 @@ const SwipeableSetRow: React.FC<SwipeableSetRowProps> = ({
       {offsetX > 4 && (
         <div
           style={{ opacity: Math.min(1, offsetX / 54) }}
-          className="pointer-events-none absolute inset-0 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center pl-3 text-[11px] font-semibold text-emerald-300"
+          className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--ic-status-done-bg)] border border-[var(--ic-status-done-border)] flex items-center pl-3 text-[11px] font-semibold text-[var(--ic-status-done-ink)]"
         >
           {done ? 'Снять ✓' : 'Готово ✓'}
         </div>
@@ -253,7 +253,7 @@ const SwipeableSetRow: React.FC<SwipeableSetRowProps> = ({
       {offsetX < -4 && (
         <div
           style={{ opacity: Math.min(1, Math.abs(offsetX) / 54) }}
-          className="pointer-events-none absolute inset-0 rounded-xl bg-white/[0.08] border border-white/15 flex items-center justify-end pr-3 text-[11px] font-semibold luma-title"
+          className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--ic-pill-bg)] border border-[var(--ic-card-active-border)] flex items-center justify-end pr-3 text-[11px] font-semibold luma-title"
         >
           {canOpenPlates ? '3D блины' : 'Изм.'}
         </div>
@@ -440,7 +440,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
       ? createPortal(
           <div
             aria-hidden={!headerCollapsed}
-            className={`ic-compact-header fixed top-[calc(3.45rem+var(--sat))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xl pointer-events-none ${
+            className={`ic-compact-header fixed top-[calc(max(0.8rem,var(--sat))+2.85rem)] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xl pointer-events-none ${
               headerCollapsed ? 'is-visible' : ''
             }`}
           >
@@ -455,7 +455,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="font-mono tabular text-[11px] font-semibold text-emerald-400">
+                <span className="font-mono tabular text-[11px] font-semibold text-[var(--ic-status-done-ink)]">
                   {completedSetsCount}/{flatDaySets.length}
                 </span>
                 <button
@@ -609,7 +609,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       ? 'Свободный режим'
                       : `${activeProgram.title} · Нед ${weekObj.week} · ${dayObj.day}`}
                   </span>
-                  <span className="text-xs font-medium text-emerald-400 tabular-nums">
+                  <span className="text-xs font-medium text-[var(--ic-status-done-ink)] tabular-nums">
                     {completedSetsCount} из {flatDaySets.length}
                   </span>
                 </div>
@@ -627,7 +627,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       </strong>
                     </span>
                     {tonnageDelta && (
-                      <span className="font-mono tabular text-[#4ade80] font-medium">
+                      <span className="font-mono tabular text-[var(--ic-status-done-ink)] font-medium">
                         {tonnageDelta.diff >= 0 ? `+${tonnageDelta.diff}` : tonnageDelta.diff}
                       </span>
                     )}
@@ -788,7 +788,9 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                       onToggleVoiceCoach();
                     }}
                     className={`ic-tactile py-2 px-3 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 ${
-                      voiceActive ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40' : 'luma-surface-tile'
+                      voiceActive
+                        ? 'bg-[var(--ic-status-danger-bg)] text-[var(--ic-status-danger-ink)] border border-[var(--ic-status-danger-border)]'
+                        : 'luma-surface-tile'
                     }`}
                   >
                     <MicIcon className="w-3.5 h-3.5" />
@@ -825,7 +827,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                         setShowMoreTools(false);
                         handleResetDayOverrides();
                       }}
-                      className="luma-surface-tile py-2 px-3 rounded-xl text-amber-400 text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
+                      className="luma-surface-tile py-2 px-3 rounded-xl text-[var(--ic-status-warn-ink)] text-xs font-medium flex items-center justify-center gap-1.5 active:scale-95"
                     >
                       <RotateCcwIcon className="w-3.5 h-3.5" />
                       <span>Сброс дня</span>
@@ -845,7 +847,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => setShowWarmup(false)}
-                      className="text-xs text-[#8b9490] hover:text-white"
+                      className="text-xs luma-muted hover:text-[var(--ic-ink)] transition-colors"
                     >
                       Скрыть
                     </button>
@@ -1217,7 +1219,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                   setOpenMenuIdx(null);
                                   handleRemoveExtraExercise(item.extraId!);
                                 }}
-                                className="px-2.5 py-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-[11px] font-semibold inline-flex items-center gap-1.5 ml-auto active:scale-95"
+                                className="px-2.5 py-1.5 rounded-full bg-[var(--ic-status-danger-bg)] border border-[var(--ic-status-danger-border)] text-[var(--ic-status-danger-ink)] text-[11px] font-semibold inline-flex items-center gap-1.5 ml-auto active:scale-95"
                               >
                                 <TrashIcon className="w-3 h-3" />
                                 <span>Удалить</span>
@@ -1230,7 +1232,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                           {item.computedBlocks.map((b, bIdx) => (
                             <div
                               key={bIdx}
-                              className={bIdx > 0 ? 'pt-3 border-t border-white/[0.07]' : ''}
+                              className={bIdx > 0 ? 'pt-3 border-t border-[var(--ic-divider)]' : ''}
                             >
                               {(item.computedBlocks.length > 1 || b.effectivePct > 0) && (
                                 <div className="flex items-center justify-between gap-2 mb-2 px-1">
@@ -1374,13 +1376,13 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                           tag === 'warmup' ? 'W' : tag === 'drop' ? 'D' : tag === 'failure' ? 'F' : String(sIdx + 1);
                                         const tagClass =
                                           tag === 'warmup'
-                                            ? 'bg-amber-400/15 text-amber-400 font-bold'
+                                            ? 'bg-[var(--ic-status-warn-bg)] text-[var(--ic-status-warn-ink)] font-bold'
                                             : tag === 'drop'
                                             ? 'ic-mono-pill-active ic-signal-text font-bold'
                                             : tag === 'failure'
-                                            ? 'bg-rose-400/15 text-rose-400 font-bold'
+                                            ? 'bg-[var(--ic-status-danger-bg)] text-[var(--ic-status-danger-ink)] font-bold'
                                             : done
-                                            ? 'text-emerald-400'
+                                            ? 'text-[var(--ic-status-done-ink)]'
                                             : isNextFocus
                                             ? 'luma-title'
                                             : 'luma-muted';
