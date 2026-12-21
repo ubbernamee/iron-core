@@ -1479,9 +1479,14 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       });
 
     // Live theme MutationObserver: updates studio lighting, PMREM & rig theme without recreating renderer
+    let lastThemeKey = `${isLightTheme}|${cssAccent}`;
     const applyStudioTheme = () => {
-      isLightTheme = document.documentElement.getAttribute('data-theme') === 'luma-light';
+      const nextLightTheme = document.documentElement.getAttribute('data-theme') === 'luma-light';
       const nextAccent = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim();
+      const nextThemeKey = `${nextLightTheme}|${nextAccent}`;
+      if (nextThemeKey === lastThemeKey) return;
+      lastThemeKey = nextThemeKey;
+      isLightTheme = nextLightTheme;
       renderer.toneMappingExposure = isLightTheme ? 1.1 : 1.02;
       hemiLight.color.setHex(isLightTheme ? 0xffffff : 0xeef2f9);
       hemiLight.groundColor.setHex(isLightTheme ? 0xdad8d2 : 0x10131a);
@@ -1559,11 +1564,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     };
 
     const animate = (now: number) => {
-      if (isBgPaused || !isInView || document.hidden) {
-        frameId = 0;
+      frameId = 0;
+      if (isBgPaused || !isInView || document.hidden || contextLost) {
         return;
       }
-      frameId = requestAnimationFrame(animate);
 
       const dt = clampDelta((now - lastTime) / 1000, 0.05);
       lastTime = now;
@@ -2127,8 +2131,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         Math.abs(st.targetRotX - st.rotX) > 1e-3 ||
         Math.abs(st.rotX - prevRotX) > 1e-4;
 
-      const sceneActive =
-        needsRender ||
+      const keepRunning =
         isPlayingRef.current ||
         cycleChanged ||
         st.isDragging ||
@@ -2142,10 +2145,13 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         colorSettling ||
         (isFault && !reduced);
 
-      // Pause GPU draw calls completely when scene is idle
-      if (sceneActive && !contextLost && !document.hidden) {
+      // Pause GPU draw calls and idle RAF completely when scene settles
+      if ((needsRender || keepRunning) && !contextLost && !document.hidden) {
         needsRender = false;
         renderer.render(scene, camera);
+      }
+      if (keepRunning && !contextLost && isInView && !isBgPaused && !document.hidden && !frameId) {
+        frameId = requestAnimationFrame(animate);
       }
     };
 
@@ -2195,15 +2201,21 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       startLoop();
     });
 
+    let lastViewportW = width;
+    let lastViewportH = height;
     const resizeObs = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.max(Math.round(entry.contentRect.width), 160);
         const h = Math.max(Math.round(entry.contentRect.height), 160);
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        renderer.setSize(w, h, false);
-        needsRender = true;
-        startLoop();
+        if (w !== lastViewportW || h !== lastViewportH) {
+          lastViewportW = w;
+          lastViewportH = h;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h, false);
+          needsRender = true;
+          startLoop();
+        }
       }
     });
     resizeObs.observe(container);
@@ -2226,7 +2238,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       themeObs.disconnect();
       unsubscribeLifecycle();
       unsubscribeReduced();
-      cancelAnimationFrame(frameId);
+      stopLoop();
       syncStationVisibilityRef.current = null;
       rebuildPlatesRef.current = null;
       disposeObject3DResources(scene);

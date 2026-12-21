@@ -166,7 +166,7 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
         {/* Progress Bar */}
         <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
           <div
-            className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+            className="h-full rounded-full bg-emerald-400 transition-[width] duration-300"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -209,7 +209,7 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
                   NativeiOSBridge.haptic('medium', hapticsEnabled);
                   onSendNudge(label);
                 }}
-                className="px-3 py-1.5 rounded-xl luma-surface-tile text-[11px] font-semibold luma-title hover:bg-white/[0.08] active:scale-95 transition-all"
+                className="px-3 py-1.5 rounded-xl luma-surface-tile text-[11px] font-semibold luma-title hover:bg-white/[0.08] active:scale-95 transition-[transform,background-color,color,opacity]"
               >
                 {label}
               </button>
@@ -221,7 +221,7 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
                 setDraftNudges([...customNudges]);
                 setIsEditingNudges((prev) => !prev);
               }}
-              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-all active:scale-95 ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-[transform,background-color,color,opacity] active:scale-95 ${
                 isEditingNudges ? 'ic-mono-pill-active luma-title' : 'slate-well luma-muted hover:opacity-100'
               }`}
               title="Изменить фразы"
@@ -235,7 +235,7 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
                 NativeiOSBridge.haptic('heavy', hapticsEnabled);
                 onPassTurn(isMyTurn ? partner.name : myName.trim() || 'Атлет');
               }}
-              className={`ml-auto px-3 py-1.5 rounded-xl text-[11px] font-semibold active:scale-95 transition-all ${
+              className={`ml-auto px-3 py-1.5 rounded-xl text-[11px] font-semibold active:scale-95 transition-[transform,background-color,border-color,color,opacity] ${
                 isMyTurn
                   ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-200'
                   : 'luma-primary-btn'

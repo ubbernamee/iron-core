@@ -52,14 +52,15 @@ const POSE_CONNECTIONS: [number, number][] = [
   [26, 28],
 ];
 
+const VBT_PATH_CAP = 52;
+
 export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClose, hapticsEnabled }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [status, setStatus] = useState<string>('Загрузка GPU-модели MediaPipe...');
-  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
-  const [trackPoint, setTrackPoint] = useState<'wrists' | 'shoulders'>('wrists');
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [metrics, setMetrics] = useState<VbtMetrics>({
+  const trackPointRef = useRef<'wrists' | 'shoulders'>('wrists');
+  const hapticsEnabledRef = useRef(hapticsEnabled);
+  const noticeTimerRef = useRef<number | null>(null);
+  const lastMetricsRef = useRef<VbtMetrics>({
     kneeAngleDeg: 180,
     shoulderTiltDeg: 0,
     valgusAlert: false,
@@ -71,9 +72,28 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
     barDriftCm: 0,
     fatigueWarning: false,
   });
+  const [status, setStatus] = useState<string>('Загрузка GPU-модели MediaPipe...');
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [trackPoint, setTrackPoint] = useState<'wrists' | 'shoulders'>('wrists');
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<VbtMetrics>(lastMetricsRef.current);
+
+  trackPointRef.current = trackPoint;
+  hapticsEnabledRef.current = hapticsEnabled;
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const vbtStateRef = useRef({
-    path: [] as PathPoint[],
+    path: Array.from({ length: VBT_PATH_CAP }, () => ({ x: 0, y: 0, driftOk: true })) as PathPoint[],
+    pathHead: 0,
+    pathCount: 0,
     phase: 'top' as 'top' | 'descending' | 'bottom' | 'ascending',
     topY: 0,
     bottomY: 0,
@@ -85,27 +105,28 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
   });
 
   const resetVbtSet = () => {
-    NativeiOSBridge.haptic('light', hapticsEnabled);
-    vbtStateRef.current = {
-      path: [],
-      phase: 'top',
-      topY: 0,
-      bottomY: 0,
-      ascendStartTs: 0,
-      anchorX: 0,
-      repsCount: 0,
-      bestRepVelocity: 0,
-      lastRepVelocity: 0,
-    };
-    setMetrics((prev) => ({
-      ...prev,
+    NativeiOSBridge.haptic('light', hapticsEnabledRef.current);
+    const st = vbtStateRef.current;
+    st.pathHead = 0;
+    st.pathCount = 0;
+    st.phase = 'top';
+    st.topY = 0;
+    st.bottomY = 0;
+    st.ascendStartTs = 0;
+    st.anchorX = 0;
+    st.repsCount = 0;
+    st.bestRepVelocity = 0;
+    st.lastRepVelocity = 0;
+    lastMetricsRef.current = {
+      ...lastMetricsRef.current,
       repsCount: 0,
       lastRepVelocity: 0,
       bestRepVelocity: 0,
       velocityLossPct: 0,
       barDriftCm: 0,
       fatigueWarning: false,
-    }));
+    };
+    setMetrics(lastMetricsRef.current);
   };
 
   const handleSaveSnapshot = () => {
@@ -140,41 +161,310 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
       a.download = `iron-core-vbt-${Date.now()}.png`;
       a.click();
       URL.revokeObjectURL(url);
-      NativeiOSBridge.haptic('success', hapticsEnabled);
+      NativeiOSBridge.haptic('success', hapticsEnabledRef.current);
       setSavedNotice('Кадр с траекторией сохранён');
-      window.setTimeout(() => setSavedNotice(null), 2200);
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      noticeTimerRef.current = window.setTimeout(() => {
+        noticeTimerRef.current = null;
+        setSavedNotice(null);
+      }, 2200);
     }, 'image/png');
   };
 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    let isBgPaused = false;
+    let isStarted = false;
+    let isBgPaused = document.hidden;
     let stream: MediaStream | null = null;
     let landmarker: PoseLandmarker | null = null;
     let rafId = 0;
+    let cachedCtx: CanvasRenderingContext2D | null = null;
+    let cachedCtxCanvas: HTMLCanvasElement | null = null;
+    let lastVideoTime = -1;
+
+    const releaseResources = () => {
+      if (landmarker) {
+        landmarker.close();
+        landmarker = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const loop = () => {
+      rafId = 0;
+      if (!active || isBgPaused || document.hidden || !videoRef.current || !canvasRef.current || !landmarker) {
+        return;
+      }
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        const nextW = video.videoWidth || 640;
+        const nextH = video.videoHeight || 480;
+        if (canvas.width !== nextW || canvas.height !== nextH) {
+          canvas.width = nextW;
+          canvas.height = nextH;
+        }
+        if (cachedCtxCanvas !== canvas) {
+          cachedCtxCanvas = canvas;
+          cachedCtx = canvas.getContext('2d');
+        }
+        const ctx = cachedCtx;
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const nowMs = performance.now();
+          const result = landmarker.detectForVideo(video, nowMs);
+          const lm = result.landmarks?.[0];
+
+          if (lm && lm.length >= 29) {
+            const lShoulder = lm[11];
+            const rShoulder = lm[12];
+            const lWrist = lm[15];
+            const rWrist = lm[16];
+            const lHip = lm[23];
+            const rHip = lm[24];
+            const lKnee = lm[25];
+            const rKnee = lm[26];
+            const lAnkle = lm[27];
+            const rAnkle = lm[28];
+
+            const leftKneeDeg = calcAngle(lHip, lKnee, lAnkle);
+            const rightKneeDeg = calcAngle(rHip, rKnee, rAnkle);
+            const kneeAngleDeg = Math.round((leftKneeDeg + rightKneeDeg) / 2);
+
+            const shoulderTiltDeg = Math.round(
+              Math.abs((Math.atan2(rShoulder.y - lShoulder.y, rShoulder.x - lShoulder.x) * 180) / Math.PI)
+            );
+
+            const ankleSpan = Math.max(0.05, Math.abs(lAnkle.x - rAnkle.x));
+            const kneeSpan = Math.abs(lKnee.x - rKnee.x);
+            const valgusAlert = kneeAngleDeg < 140 && kneeSpan < ankleSpan * 0.72;
+
+            let depthStatus: VbtMetrics['depthStatus'] = 'Стоим';
+            if (kneeAngleDeg <= 88) depthStatus = 'Глубоко ✓';
+            else if (kneeAngleDeg <= 106) depthStatus = 'Параллель ✓';
+            else if (kneeAngleDeg <= 145) depthStatus = 'Недосед';
+
+            // VBT Bar Path & Velocity Tracking
+            const tp = trackPointRef.current;
+            const barX = tp === 'wrists' ? (lWrist.x + rWrist.x) / 2 : (lShoulder.x + rShoulder.x) / 2;
+            const barY = tp === 'wrists' ? (lWrist.y + rWrist.y) / 2 : (lShoulder.y + rShoulder.y) / 2;
+            const torsoNorm = Math.max(
+              0.12,
+              Math.hypot(
+                (lShoulder.x + rShoulder.x) / 2 - (lHip.x + rHip.x) / 2,
+                (lShoulder.y + rShoulder.y) / 2 - (lHip.y + rHip.y) / 2
+              )
+            );
+            // Calibrate normalized coordinates to meters (~0.55m average torso height)
+            const metersPerUnit = 0.55 / torsoNorm;
+
+            const st = vbtStateRef.current;
+            if (st.pathCount === 0) {
+              st.topY = barY;
+              st.bottomY = barY;
+              st.anchorX = barX;
+            }
+
+            const driftMeters = Math.abs(barX - st.anchorX) * metersPerUnit;
+            const driftCm = Math.round(driftMeters * 100);
+            const driftOk = driftCm <= 7;
+
+            // Zero-GC ring buffer write
+            const writeIdx = st.pathCount < VBT_PATH_CAP ? (st.pathHead + st.pathCount) % VBT_PATH_CAP : st.pathHead;
+            const slot = st.path[writeIdx];
+            slot.x = barX * canvas.width;
+            slot.y = barY * canvas.height;
+            slot.driftOk = driftOk;
+            if (st.pathCount < VBT_PATH_CAP) {
+              st.pathCount += 1;
+            } else {
+              st.pathHead = (st.pathHead + 1) % VBT_PATH_CAP;
+            }
+
+            // Rep state machine (Y grows downward in normalized video coords)
+            const minRomNorm = torsoNorm * 0.28;
+            if (st.phase === 'top') {
+              if (barY < st.topY) st.topY = barY;
+              if (barY > st.topY + minRomNorm * 0.45) {
+                st.phase = 'descending';
+                st.bottomY = barY;
+                st.anchorX = barX;
+              }
+            } else if (st.phase === 'descending') {
+              if (barY > st.bottomY) {
+                st.bottomY = barY;
+              } else if (st.bottomY - barY > minRomNorm * 0.18 && st.bottomY - st.topY > minRomNorm) {
+                st.phase = 'ascending';
+                st.ascendStartTs = nowMs;
+              }
+            } else if (st.phase === 'ascending') {
+              if (barY <= st.topY + minRomNorm * 0.25) {
+                const durationSec = Math.max(0.18, (nowMs - st.ascendStartTs) / 1000);
+                const distMeters = (st.bottomY - barY) * metersPerUnit;
+                const vel = Math.min(2.4, Math.max(0.1, Number((distMeters / durationSec).toFixed(2))));
+                st.repsCount += 1;
+                st.lastRepVelocity = vel;
+                if (vel > st.bestRepVelocity) st.bestRepVelocity = vel;
+                st.phase = 'top';
+                st.topY = barY;
+                NativeiOSBridge.haptic('medium', hapticsEnabledRef.current);
+              }
+            }
+
+            const velocityLossPct =
+              st.bestRepVelocity > 0 && st.lastRepVelocity > 0
+                ? Math.max(0, Math.round(((st.bestRepVelocity - st.lastRepVelocity) / st.bestRepVelocity) * 100))
+                : 0;
+            const fatigueWarning = st.repsCount >= 2 && velocityLossPct >= 20;
+
+            // Draw subtle skeleton
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = valgusAlert ? '#f43f5e' : 'rgba(255, 255, 255, 0.35)';
+            for (let i = 0; i < POSE_CONNECTIONS.length; i++) {
+              const pair = POSE_CONNECTIONS[i];
+              const p1 = lm[pair[0]];
+              const p2 = lm[pair[1]];
+              ctx.beginPath();
+              ctx.moveTo(p1.x * canvas.width, p1.y * canvas.height);
+              ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
+              ctx.stroke();
+            }
+
+            // Draw vertical ideal plumb line from anchorX
+            if (st.pathCount > 2) {
+              const ax = st.anchorX * canvas.width;
+              ctx.save();
+              ctx.setLineDash([4, 6]);
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(ax, 24);
+              ctx.lineTo(ax, canvas.height - 24);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Draw Bar Path Ribbon (lime = straight vertical, orange = horizontal drift)
+            if (st.pathCount >= 2) {
+              ctx.lineWidth = 4;
+              ctx.lineCap = 'round';
+              let prev = st.path[st.pathHead];
+              for (let i = 1; i < st.pathCount; i++) {
+                const cur = st.path[(st.pathHead + i) % VBT_PATH_CAP];
+                const alpha = 0.2 + (i / st.pathCount) * 0.8;
+                ctx.strokeStyle = cur.driftOk
+                  ? `rgba(200, 245, 80, ${alpha.toFixed(2)})`
+                  : `rgba(255, 90, 31, ${alpha.toFixed(2)})`;
+                ctx.beginPath();
+                ctx.moveTo(prev.x, prev.y);
+                ctx.lineTo(cur.x, cur.y);
+                ctx.stroke();
+                prev = cur;
+              }
+
+              // Live bar tracker puck
+              ctx.fillStyle = prev.driftOk ? '#c8f550' : '#ff5a1f';
+              ctx.beginPath();
+              ctx.arc(prev.x, prev.y, 6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#0b0d11';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+
+            const prevM = lastMetricsRef.current;
+            if (
+              prevM.kneeAngleDeg !== kneeAngleDeg ||
+              prevM.shoulderTiltDeg !== shoulderTiltDeg ||
+              prevM.valgusAlert !== valgusAlert ||
+              prevM.depthStatus !== depthStatus ||
+              prevM.repsCount !== st.repsCount ||
+              prevM.lastRepVelocity !== st.lastRepVelocity ||
+              prevM.bestRepVelocity !== st.bestRepVelocity ||
+              prevM.velocityLossPct !== velocityLossPct ||
+              prevM.barDriftCm !== driftCm ||
+              prevM.fatigueWarning !== fatigueWarning
+            ) {
+              const nextMetrics: VbtMetrics = {
+                kneeAngleDeg,
+                shoulderTiltDeg,
+                valgusAlert,
+                depthStatus,
+                repsCount: st.repsCount,
+                lastRepVelocity: st.lastRepVelocity,
+                bestRepVelocity: st.bestRepVelocity,
+                velocityLossPct,
+                barDriftCm: driftCm,
+                fatigueWarning,
+              };
+              lastMetricsRef.current = nextMetrics;
+              setMetrics(nextMetrics);
+            }
+          }
+        }
+      }
+      if (active && isStarted && !isBgPaused && !document.hidden && !rafId) {
+        rafId = requestAnimationFrame(loop);
+      }
+    };
+
+    const startLoop = () => {
+      if (active && isStarted && !isBgPaused && !document.hidden && !rafId) {
+        rafId = requestAnimationFrame(loop);
+      }
+    };
 
     const unsubscribeLifecycle = subscribeAppLifecycle((state) => {
       isBgPaused = state === 'background' || state === 'hidden';
+      if (isBgPaused) stopLoop();
+      else startLoop();
     });
 
     const start = async () => {
       try {
         setStatus('Запуск камеры и трекера штанги...');
-        stream = await navigator.mediaDevices.getUserMedia({
+        const localStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
         });
-        if (!active || !videoRef.current) return;
-        videoRef.current.srcObject = stream;
+        if (!active || !videoRef.current) {
+          localStream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        stream = localStream;
+        videoRef.current.srcObject = localStream;
         await videoRef.current.play();
+        if (!active) {
+          releaseResources();
+          return;
+        }
 
         const vision = await FilesetResolver.forVisionTasks(
           'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
         );
-        if (!active) return;
+        if (!active) {
+          releaseResources();
+          return;
+        }
 
-        landmarker = await PoseLandmarker.createFromOptions(vision, {
+        const localLandmarker = await PoseLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath:
               'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
@@ -184,195 +474,17 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
           numPoses: 1,
         });
 
-        if (!active) return;
+        if (!active) {
+          localLandmarker.close();
+          releaseResources();
+          return;
+        }
+        landmarker = localLandmarker;
+        isStarted = true;
         setStatus('Трекер активен · Траектория и скорость');
-
-        let lastVideoTime = -1;
-        const loop = () => {
-          if (!active || !videoRef.current || !canvasRef.current || !landmarker) return;
-          if (isBgPaused) {
-            rafId = requestAnimationFrame(loop);
-            return;
-          }
-          const video = videoRef.current;
-          const canvas = canvasRef.current;
-          if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
-            lastVideoTime = video.currentTime;
-            canvas.width = video.videoWidth || 640;
-            canvas.height = video.videoHeight || 480;
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.clearRect(0, 0, canvas.width, canvas.height);
-              const nowMs = performance.now();
-              const result = landmarker.detectForVideo(video, nowMs);
-              const lm = result.landmarks?.[0];
-
-              if (lm && lm.length >= 29) {
-                const lShoulder = lm[11];
-                const rShoulder = lm[12];
-                const lWrist = lm[15];
-                const rWrist = lm[16];
-                const lHip = lm[23];
-                const rHip = lm[24];
-                const lKnee = lm[25];
-                const rKnee = lm[26];
-                const lAnkle = lm[27];
-                const rAnkle = lm[28];
-
-                const leftKneeDeg = calcAngle(lHip, lKnee, lAnkle);
-                const rightKneeDeg = calcAngle(rHip, rKnee, rAnkle);
-                const kneeAngleDeg = Math.round((leftKneeDeg + rightKneeDeg) / 2);
-
-                const shoulderTiltDeg = Math.round(
-                  Math.abs((Math.atan2(rShoulder.y - lShoulder.y, rShoulder.x - lShoulder.x) * 180) / Math.PI)
-                );
-
-                const ankleSpan = Math.max(0.05, Math.abs(lAnkle.x - rAnkle.x));
-                const kneeSpan = Math.abs(lKnee.x - rKnee.x);
-                const valgusAlert = kneeAngleDeg < 140 && kneeSpan < ankleSpan * 0.72;
-
-                let depthStatus: VbtMetrics['depthStatus'] = 'Стоим';
-                if (kneeAngleDeg <= 88) depthStatus = 'Глубоко ✓';
-                else if (kneeAngleDeg <= 106) depthStatus = 'Параллель ✓';
-                else if (kneeAngleDeg <= 145) depthStatus = 'Недосед';
-
-                // VBT Bar Path & Velocity Tracking
-                const barX = trackPoint === 'wrists' ? (lWrist.x + rWrist.x) / 2 : (lShoulder.x + rShoulder.x) / 2;
-                const barY = trackPoint === 'wrists' ? (lWrist.y + rWrist.y) / 2 : (lShoulder.y + rShoulder.y) / 2;
-                const torsoNorm = Math.max(
-                  0.12,
-                  Math.hypot(
-                    (lShoulder.x + rShoulder.x) / 2 - (lHip.x + rHip.x) / 2,
-                    (lShoulder.y + rShoulder.y) / 2 - (lHip.y + rHip.y) / 2
-                  )
-                );
-                // Calibrate normalized coordinates to meters (~0.55m average torso height)
-                const metersPerUnit = 0.55 / torsoNorm;
-
-                const st = vbtStateRef.current;
-                if (st.path.length === 0) {
-                  st.topY = barY;
-                  st.bottomY = barY;
-                  st.anchorX = barX;
-                }
-
-                const driftMeters = Math.abs(barX - st.anchorX) * metersPerUnit;
-                const driftCm = Math.round(driftMeters * 100);
-                const driftOk = driftCm <= 7;
-
-                st.path.push({ x: barX * canvas.width, y: barY * canvas.height, driftOk });
-                if (st.path.length > 52) st.path.shift();
-
-                // Rep state machine (Y grows downward in normalized video coords)
-                const minRomNorm = torsoNorm * 0.28;
-                if (st.phase === 'top') {
-                  if (barY < st.topY) st.topY = barY;
-                  if (barY > st.topY + minRomNorm * 0.45) {
-                    st.phase = 'descending';
-                    st.bottomY = barY;
-                    st.anchorX = barX;
-                  }
-                } else if (st.phase === 'descending') {
-                  if (barY > st.bottomY) {
-                    st.bottomY = barY;
-                  } else if (st.bottomY - barY > minRomNorm * 0.18 && st.bottomY - st.topY > minRomNorm) {
-                    st.phase = 'ascending';
-                    st.ascendStartTs = nowMs;
-                  }
-                } else if (st.phase === 'ascending') {
-                  if (barY <= st.topY + minRomNorm * 0.25) {
-                    const durationSec = Math.max(0.18, (nowMs - st.ascendStartTs) / 1000);
-                    const distMeters = (st.bottomY - barY) * metersPerUnit;
-                    const vel = Math.min(2.4, Math.max(0.1, Number((distMeters / durationSec).toFixed(2))));
-                    st.repsCount += 1;
-                    st.lastRepVelocity = vel;
-                    if (vel > st.bestRepVelocity) st.bestRepVelocity = vel;
-                    st.phase = 'top';
-                    st.topY = barY;
-                    NativeiOSBridge.haptic('medium', hapticsEnabled);
-                  }
-                }
-
-                const velocityLossPct =
-                  st.bestRepVelocity > 0 && st.lastRepVelocity > 0
-                    ? Math.max(0, Math.round(((st.bestRepVelocity - st.lastRepVelocity) / st.bestRepVelocity) * 100))
-                    : 0;
-                const fatigueWarning = st.repsCount >= 2 && velocityLossPct >= 20;
-
-                // Draw subtle skeleton
-                ctx.lineWidth = 2.5;
-                ctx.strokeStyle = valgusAlert ? '#f43f5e' : 'rgba(255, 255, 255, 0.35)';
-                for (const [a, b] of POSE_CONNECTIONS) {
-                  const p1 = lm[a];
-                  const p2 = lm[b];
-                  ctx.beginPath();
-                  ctx.moveTo(p1.x * canvas.width, p1.y * canvas.height);
-                  ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
-                  ctx.stroke();
-                }
-
-                // Draw vertical ideal plumb line from anchorX
-                if (st.path.length > 2) {
-                  const ax = st.anchorX * canvas.width;
-                  ctx.save();
-                  ctx.setLineDash([4, 6]);
-                  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-                  ctx.lineWidth = 1.5;
-                  ctx.beginPath();
-                  ctx.moveTo(ax, 24);
-                  ctx.lineTo(ax, canvas.height - 24);
-                  ctx.stroke();
-                  ctx.restore();
-                }
-
-                // Draw Bar Path Ribbon (lime = straight vertical, orange = horizontal drift)
-                if (st.path.length >= 2) {
-                  ctx.lineWidth = 4;
-                  ctx.lineCap = 'round';
-                  for (let i = 1; i < st.path.length; i++) {
-                    const prev = st.path[i - 1];
-                    const cur = st.path[i];
-                    const alpha = 0.2 + (i / st.path.length) * 0.8;
-                    ctx.strokeStyle = cur.driftOk
-                      ? `rgba(200, 245, 80, ${alpha.toFixed(2)})`
-                      : `rgba(255, 90, 31, ${alpha.toFixed(2)})`;
-                    ctx.beginPath();
-                    ctx.moveTo(prev.x, prev.y);
-                    ctx.lineTo(cur.x, cur.y);
-                    ctx.stroke();
-                  }
-
-                  // Live bar tracker puck
-                  const head = st.path[st.path.length - 1];
-                  ctx.fillStyle = head.driftOk ? '#c8f550' : '#ff5a1f';
-                  ctx.beginPath();
-                  ctx.arc(head.x, head.y, 6, 0, Math.PI * 2);
-                  ctx.fill();
-                  ctx.strokeStyle = '#0b0d11';
-                  ctx.lineWidth = 2;
-                  ctx.stroke();
-                }
-
-                setMetrics({
-                  kneeAngleDeg,
-                  shoulderTiltDeg,
-                  valgusAlert,
-                  depthStatus,
-                  repsCount: st.repsCount,
-                  lastRepVelocity: st.lastRepVelocity,
-                  bestRepVelocity: st.bestRepVelocity,
-                  velocityLossPct,
-                  barDriftCm: driftCm,
-                  fatigueWarning,
-                });
-              }
-            }
-          }
-          rafId = requestAnimationFrame(loop);
-        };
-
-        rafId = requestAnimationFrame(loop);
+        startLoop();
       } catch {
+        releaseResources();
         if (active) {
           setStatus('Нет доступа к камере. Разреши камеру в Safari / Chrome.');
         }
@@ -383,12 +495,12 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
 
     return () => {
       active = false;
+      isStarted = false;
       unsubscribeLifecycle();
-      cancelAnimationFrame(rafId);
-      landmarker?.close();
-      stream?.getTracks().forEach((t) => t.stop());
+      stopLoop();
+      releaseResources();
     };
-  }, [isOpen, facingMode, trackPoint, hapticsEnabled]);
+  }, [isOpen, facingMode]);
 
   const edgeSwipe = useEdgeSwipeBack({ enabled: isOpen, onBack: onClose, hapticsEnabled });
 

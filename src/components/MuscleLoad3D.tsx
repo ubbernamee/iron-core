@@ -897,9 +897,14 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     };
 
     // Live theme MutationObserver: refreshes studio lighting & PMREM environment without remounting WebGL
+    let lastThemeKey = `${isLightStudio}|${initAccent}`;
     const applyStudioTheme = () => {
-      isLightStudio = document.documentElement.getAttribute('data-theme') === 'luma-light';
+      const nextLightStudio = document.documentElement.getAttribute('data-theme') === 'luma-light';
       const nextAccent = getComputedStyle(document.documentElement).getPropertyValue('--ic-accent').trim();
+      const nextThemeKey = `${nextLightStudio}|${nextAccent}`;
+      if (nextThemeKey === lastThemeKey) return;
+      lastThemeKey = nextThemeKey;
+      isLightStudio = nextLightStudio;
       renderer.toneMappingExposure = isLightStudio ? 1.12 : 1.02;
 
       themeRimColor.set(nextAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
@@ -1449,25 +1454,25 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         lastMobileRenderMs = now;
         needsRender = false;
         renderer.render(scene, camera);
-      }
 
-      // Project 3D muscle anchor to 2D HUD callout using cached viewportW/viewportH (zero layout thrash)
-      const calloutEl = calloutElRef.current;
-      const anchor = focusedAnchorRef.current;
-      if (calloutEl) {
-        if (anchor && viewportW > 0 && viewportH > 0) {
-          projVec.set(anchor[0], anchor[1], anchor[2]);
-          athleteGroup.updateMatrixWorld();
-          projVec.applyMatrix4(athleteGroup.matrixWorld);
-          projVec.project(camera);
-          const sx = (projVec.x * 0.5 + 0.5) * viewportW;
-          const sy = (-projVec.y * 0.5 + 0.5) * viewportH;
-          const clampedX = Math.max(16, Math.min(viewportW - 16, sx));
-          const clampedY = Math.max(24, Math.min(viewportH - 28, sy));
-          calloutEl.style.opacity = '1';
-          calloutEl.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
-        } else {
-          calloutEl.style.opacity = '0';
+        // Project 3D muscle anchor to 2D HUD callout using cached viewportW/viewportH (zero layout thrash)
+        const calloutEl = calloutElRef.current;
+        const anchor = focusedAnchorRef.current;
+        if (calloutEl) {
+          if (anchor && viewportW > 0 && viewportH > 0) {
+            projVec.set(anchor[0], anchor[1], anchor[2]);
+            athleteGroup.updateMatrixWorld();
+            projVec.applyMatrix4(athleteGroup.matrixWorld);
+            projVec.project(camera);
+            const sx = (projVec.x * 0.5 + 0.5) * viewportW;
+            const sy = (-projVec.y * 0.5 + 0.5) * viewportH;
+            const clampedX = Math.max(16, Math.min(viewportW - 16, sx));
+            const clampedY = Math.max(24, Math.min(viewportH - 28, sy));
+            calloutEl.style.opacity = '1';
+            calloutEl.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
+          } else {
+            calloutEl.style.opacity = '0';
+          }
         }
       }
     };
