@@ -708,6 +708,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  data-tour="gym-focus-btn"
                   onClick={() => {
                     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
                     onOpenFocus();
@@ -966,6 +967,7 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     return (
                       <div
                         key={item.extraId || idx}
+                        data-tour={idx === 0 ? 'workout-card' : undefined}
                         ref={(el) => {
                           exerciseCardRefs.current[idx] = el;
                         }}

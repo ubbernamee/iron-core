@@ -1,13 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { SeasonPhase, TrainingProgram } from '../types';
-import { CheckIcon } from './Icons';
-import { PrecisionDial } from './PrecisionDial';
+import { getOnboardingHeightCm, saveOnboardingHeightCm } from '../utils/onboardingTour';
+
+const DepthScannerCanvas = lazy(() =>
+  import('./DepthScannerCanvas').then((m) => ({ default: m.DepthScannerCanvas }))
+);
 
 export interface OnboardingCalibrationResult {
   name: string;
   gender: 'male' | 'female';
   bodyweightKg: number;
+  heightCm?: number;
   seasonPhase: SeasonPhase;
   bench1RM: number;
   squat1RM: number;
@@ -28,6 +32,11 @@ interface OnboardingModalProps {
   onSkip: () => void;
 }
 
+function clampNum(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.max(min, Math.min(max, value));
+}
+
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   programs,
@@ -43,11 +52,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState(initialName === 'Атлет' ? '' : initialName);
   const [gender, setGender] = useState<'male' | 'female'>('male');
-  const [bodyweightKg, setBodyweightKg] = useState(initialBodyweight || 78);
   const [seasonPhase, setSeasonPhase] = useState<SeasonPhase>('maintain');
-  const [bench1RM, setBench1RM] = useState(initialBench || 100);
+  const [heightCm, setHeightCm] = useState(() => getOnboardingHeightCm(178));
+  const [bodyweightKg, setBodyweightKg] = useState(initialBodyweight || 78);
   const [squat1RM, setSquat1RM] = useState(initialSquat || 130);
+  const [bench1RM, setBench1RM] = useState(initialBench || 100);
   const [deadlift1RM, setDeadlift1RM] = useState(initialDeadlift || 150);
+
+  // Light impulse & virtual light direction for DepthScannerCanvas
+  const [pulseSeq, setPulseSeq] = useState(0);
+  const [lightBias, setLightBias] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const triggerPulse = (x = 0, y = 0) => {
+    setLightBias({ x, y });
+    setPulseSeq((s) => s + 1);
+  };
 
   const recommendedProgram = useMemo(() => {
     if (programs.length === 0) return null;
@@ -60,72 +79,74 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     return programs.find((p) => /сил|жим|шейко|wendler|5\/3\/1/i.test(p.title)) || programs[0];
   }, [programs, seasonPhase]);
 
-  const targetKcal = useMemo(() => {
-    const base = Math.round(bodyweightKg * (gender === 'female' ? 28 : 31));
-    if (seasonPhase === 'bulk') return base + 320;
-    if (seasonPhase === 'cut') return Math.max(1450, base - 380);
-    return base;
-  }, [bodyweightKg, gender, seasonPhase]);
-
-  const targetProtein = Math.round(bodyweightKg * 2.0);
+  const sbdTotal = Math.round(squat1RM + bench1RM + deadlift1RM);
 
   if (!isOpen) return null;
 
   return (
     <div
-      style={{ backgroundColor: 'var(--ic-surface)' }}
-      className="fixed inset-0 z-[115] flex flex-col justify-between p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] overflow-y-auto"
+      className="fixed inset-0 z-[115] bg-black text-white flex flex-col justify-between overflow-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Калибровка профиля IRON CORE"
+      data-onboarding-phase="1"
     >
-      {/* Top Progress Rail */}
-      <div className="max-w-md w-full mx-auto space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] ic-signal-text font-semibold">
-            НАСТРОЙКА · ШАГ {step} ИЗ 3
+      {/* Background 2.5D pure WebGL Depth Scanner (zero Three.js, zero backdrop-blur) */}
+      <Suspense fallback={<div className="absolute inset-0 bg-black" />}>
+        <DepthScannerCanvas
+          gender={gender}
+          pulseSeq={pulseSeq}
+          lightBiasX={lightBias.x}
+          lightBiasY={lightBias.y}
+        />
+      </Suspense>
+
+      {/* Top Safe-Area Chrome */}
+      <div className="relative z-10 w-full max-w-md mx-auto px-5 pt-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#cfe8ff]" aria-hidden="true" />
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#cfe8ff]/90 font-semibold">
+            Калибровка · {step}/3
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              onSkip();
-            }}
-            className="text-xs luma-muted hover:opacity-100"
-          >
-            Пропустить
-          </button>
         </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {[1, 2, 3].map((n) => (
-            <div
-              key={n}
-              className={`h-1 rounded-full transition-colors ${
-                n <= step ? 'bg-[var(--ic-accent)]' : 'bg-[var(--ic-card-border)]'
-              }`}
-            />
-          ))}
-        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            NativeiOSBridge.haptic('light', hapticsEnabled);
+            onSkip();
+          }}
+          className="px-3 py-1.5 rounded-full border border-white/15 bg-black/75 text-xs font-medium text-white/80 hover:text-white active:scale-[0.97] transition-transform"
+        >
+          Пропустить
+        </button>
       </div>
 
-      {/* Main Calibration Body */}
-      <div className="max-w-md w-full mx-auto my-auto py-5 space-y-5">
-        {step === 1 && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-2xl font-semibold tracking-[-0.03em] luma-title">
-                Настроим систему под тебя
-              </h2>
-              <p className="text-xs luma-muted mt-1">
-                Займёт 15 секунд — пересчитаем рабочие веса, DOTS и норму КБЖУ.
-              </p>
-            </div>
-
-            <div className="space-y-2.5">
-              <input
-                type="text"
-                placeholder="Твоё имя (необязательно)"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full slate-well rounded-xl px-3.5 py-2.5 text-base luma-title focus:outline-none"
+      {/* Bottom Compact Calibration Card (zero backdrop-blur over WebGL) */}
+      <div className="relative z-10 w-full max-w-md mx-auto px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <div className="rounded-[24px] border border-white/15 bg-[#0b0e13]/95 p-4 space-y-3.5 shadow-[0_20px_60px_rgba(0,0,0,0.85)]">
+          {/* Progress rail */}
+          <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className={`h-0.5 rounded-full transition-colors ${
+                  n <= step ? 'bg-[#cfe8ff]' : 'bg-white/15'
+                }`}
               />
+            ))}
+          </div>
+
+          {step === 1 && (
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-[19px] font-semibold tracking-[-0.025em] text-white leading-tight">
+                  Профиль и цель
+                </h2>
+                <p className="text-xs text-white/60 mt-0.5">
+                  Выбери модель атлета и фокус ближайшего цикла.
+                </p>
+              </div>
 
               <div className="grid grid-cols-2 gap-2">
                 {([
@@ -138,9 +159,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     onClick={() => {
                       NativeiOSBridge.haptic('light', hapticsEnabled);
                       setGender(g.id);
+                      triggerPulse(g.id === 'male' ? -0.35 : 0.35, 0.15);
                     }}
-                    className={`py-2.5 rounded-xl text-xs font-semibold transition-colors ${
-                      gender === g.id ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'slate-well luma-muted'
+                    className={`py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
+                      gender === g.id
+                        ? 'bg-white text-[#0b0d11] border-white'
+                        : 'bg-[#141820] text-white/70 border-white/10 hover:text-white'
                     }`}
                   >
                     {g.label}
@@ -148,22 +172,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 ))}
               </div>
 
-              <PrecisionDial
-                label="Вес тела"
-                value={bodyweightKg}
-                min={40}
-                max={160}
-                step={0.5}
-                unit="кг"
-                onChange={setBodyweightKg}
-                hapticsEnabled={hapticsEnabled}
-              />
-
               <div className="grid grid-cols-3 gap-1.5">
                 {([
-                  { id: 'bulk', label: 'Набор' },
-                  { id: 'maintain', label: 'Сила / Норма' },
-                  { id: 'cut', label: 'Сушка' },
+                  { id: 'bulk', label: 'Набор', bias: -0.4 },
+                  { id: 'maintain', label: 'Сила', bias: 0 },
+                  { id: 'cut', label: 'Сушка', bias: 0.4 },
                 ] as const).map((ph) => (
                   <button
                     key={ph.id}
@@ -171,142 +184,200 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     onClick={() => {
                       NativeiOSBridge.haptic('light', hapticsEnabled);
                       setSeasonPhase(ph.id);
+                      triggerPulse(ph.bias, 0.25);
                     }}
-                    className={`py-2.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                    className={`py-2 rounded-xl text-xs font-medium border transition-colors ${
                       seasonPhase === ph.id
-                        ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
-                        : 'slate-well luma-muted'
+                        ? 'bg-[#cfe8ff]/15 text-[#cfe8ff] border-[#cfe8ff]/50'
+                        : 'bg-[#141820] text-white/65 border-white/10 hover:text-white'
                     }`}
                   >
                     {ph.label}
                   </button>
                 ))}
               </div>
-            </div>
-          </div>
-        )}
 
-        {step === 2 && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-2xl font-semibold tracking-[-0.03em] luma-title">
-                Ориентиры 1ПМ
-              </h2>
-              <p className="text-xs luma-muted mt-1">
-                Прокрути линейки под свои максимумы — программы сразу пересчитают проценты.
-              </p>
-            </div>
-
-            <div className="space-y-2.5">
-              <PrecisionDial
-                label="Жим лёжа (1ПМ)"
-                value={bench1RM}
-                min={30}
-                max={260}
-                step={2.5}
-                unit="кг"
-                onChange={setBench1RM}
-                hapticsEnabled={hapticsEnabled}
-              />
-              <PrecisionDial
-                label="Присед со штангой (1ПМ)"
-                value={squat1RM}
-                min={40}
-                max={340}
-                step={2.5}
-                unit="кг"
-                onChange={setSquat1RM}
-                hapticsEnabled={hapticsEnabled}
-              />
-              <PrecisionDial
-                label="Становая тяга (1ПМ)"
-                value={deadlift1RM}
-                min={50}
-                max={380}
-                step={2.5}
-                unit="кг"
-                onChange={setDeadlift1RM}
-                hapticsEnabled={hapticsEnabled}
+              <input
+                type="text"
+                placeholder="Имя (необязательно)"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-[#141820] px-3.5 py-2.5 text-base text-white placeholder:text-white/35 focus:outline-none focus:border-[#cfe8ff]/50"
               />
             </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-[19px] font-semibold tracking-[-0.025em] text-white leading-tight">
+                  Базовые параметры
+                </h2>
+                <p className="text-xs text-white/60 mt-0.5">
+                  Нужны для расчёта DOTS и суточной нормы КБЖУ.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block rounded-xl border border-white/10 bg-[#141820] px-3 py-2.5">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-white/50">
+                    Рост (см)
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={130}
+                    max={230}
+                    value={heightCm}
+                    onChange={(e) => {
+                      setHeightCm(clampNum(Number(e.target.value), 130, 230));
+                      triggerPulse(-0.25, 0.35);
+                    }}
+                    className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
+                  />
+                </label>
+
+                <label className="block rounded-xl border border-white/10 bg-[#141820] px-3 py-2.5">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-white/50">
+                    Вес (кг)
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={35}
+                    max={200}
+                    step={0.5}
+                    value={bodyweightKg}
+                    onChange={(e) => {
+                      setBodyweightKg(clampNum(Number(e.target.value), 35, 200));
+                      triggerPulse(0.25, -0.15);
+                    }}
+                    className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-3">
+              <div className="flex items-end justify-between gap-2">
+                <div>
+                  <h2 className="text-[19px] font-semibold tracking-[-0.025em] text-white leading-tight">
+                    Рабочие максимумы
+                  </h2>
+                  <p className="text-xs text-white/60 mt-0.5">
+                    1ПМ для точного расчёта процентов и блинов.
+                  </p>
+                </div>
+                <span className="font-mono text-xs font-semibold text-[#cfe8ff] tabular-nums shrink-0">
+                  Σ {sbdTotal} кг
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <label className="block rounded-xl border border-white/10 bg-[#141820] px-2.5 py-2">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.1em] text-white/50">
+                    Присед
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={20}
+                    max={380}
+                    step={2.5}
+                    value={squat1RM}
+                    onChange={(e) => {
+                      setSquat1RM(clampNum(Number(e.target.value), 20, 380));
+                      triggerPulse(-0.45, -0.4);
+                    }}
+                    className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
+                  />
+                </label>
+
+                <label className="block rounded-xl border border-white/10 bg-[#141820] px-2.5 py-2">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.1em] text-white/50">
+                    Жим
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={20}
+                    max={280}
+                    step={2.5}
+                    value={bench1RM}
+                    onChange={(e) => {
+                      setBench1RM(clampNum(Number(e.target.value), 20, 280));
+                      triggerPulse(0, 0.3);
+                    }}
+                    className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
+                  />
+                </label>
+
+                <label className="block rounded-xl border border-white/10 bg-[#141820] px-2.5 py-2">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.1em] text-white/50">
+                    Тяга
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={20}
+                    max={420}
+                    step={2.5}
+                    value={deadlift1RM}
+                    onChange={(e) => {
+                      setDeadlift1RM(clampNum(Number(e.target.value), 20, 420));
+                      triggerPulse(0.45, -0.35);
+                    }}
+                    className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* Action Bar */}
+          <div className="flex items-center gap-2 pt-0.5">
+            {step > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', hapticsEnabled);
+                  setStep((s) => (s === 3 ? 2 : 1));
+                }}
+                className="px-4 py-3 rounded-xl border border-white/10 bg-[#141820] text-xs font-semibold text-white/80 hover:text-white active:scale-[0.97] transition-transform"
+              >
+                Назад
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('medium', hapticsEnabled);
+                if (step < 3) {
+                  setStep((s) => (s === 1 ? 2 : 3));
+                  triggerPulse(0, step === 1 ? 0.15 : -0.2);
+                } else {
+                  saveOnboardingHeightCm(heightCm);
+                  onComplete({
+                    name: name.trim() || 'Атлет',
+                    gender,
+                    bodyweightKg,
+                    heightCm,
+                    seasonPhase,
+                    bench1RM,
+                    squat1RM,
+                    deadlift1RM,
+                    recommendedProgramId: recommendedProgram?.id || programs[0]?.id || '',
+                  });
+                }
+              }}
+              className="flex-1 py-3 rounded-xl bg-white text-[#0b0d11] text-xs font-semibold active:scale-[0.98] transition-transform"
+            >
+              {step < 3 ? 'Далее' : 'Начать инструктаж'}
+            </button>
           </div>
-        )}
-
-        {step === 3 && (
-          <div className="space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] ic-signal-text flex items-center justify-center">
-              <CheckIcon className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-semibold tracking-[-0.03em] luma-title">
-                Всё готово к тренировкам
-              </h2>
-              <p className="text-xs luma-muted mt-1">
-                Всё готово к первой тренировке. Любой параметр можно изменить в любой момент.
-              </p>
-            </div>
-
-            <div className="slate-card rounded-[20px] p-4 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="luma-muted">Сумма SBD</span>
-                <span className="font-mono tabular font-bold ic-signal-text">
-                  {Math.round(bench1RM + squat1RM + deadlift1RM)} кг
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="luma-muted">Стартовый цикл</span>
-                <span className="font-semibold luma-title truncate max-w-[60%]">
-                  {recommendedProgram?.title || 'Базовый цикл'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="luma-muted">Суточная цель</span>
-                <span className="font-mono tabular font-semibold luma-title">
-                  {targetKcal} ккал · Б {targetProtein} г
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Bottom Action Bar */}
-      <div className="max-w-md w-full mx-auto flex items-center gap-2">
-        {step > 1 && (
-          <button
-            type="button"
-            onClick={() => {
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              setStep((s) => (s === 3 ? 2 : 1));
-            }}
-            className="px-5 py-3.5 rounded-2xl luma-surface-tile text-xs font-semibold luma-title active:scale-95"
-          >
-            Назад
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            NativeiOSBridge.haptic('medium', hapticsEnabled);
-            if (step < 3) {
-              setStep((s) => (s === 1 ? 2 : 3));
-            } else {
-              onComplete({
-                name: name.trim() || 'Атлет',
-                gender,
-                bodyweightKg,
-                seasonPhase,
-                bench1RM,
-                squat1RM,
-                deadlift1RM,
-                recommendedProgramId: recommendedProgram?.id || programs[0]?.id || '',
-              });
-            }
-          }}
-          className="flex-1 py-3.5 rounded-2xl luma-primary-btn text-xs font-semibold active:scale-[0.98] transition-transform"
-        >
-          {step < 3 ? 'Далее' : 'Начать тренировки'}
-        </button>
+        </div>
       </div>
     </div>
   );

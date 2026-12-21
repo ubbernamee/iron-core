@@ -31,9 +31,11 @@ import { broadcastCrdtEvents, initCrdtEventSync } from './services/crdtSync';
 import { computeRealRestTelemetrySec } from './storage/eventLog';
 import {
   closeLabModal,
+  closeOnboardingTour,
   hasCompletedOnboarding,
   markOnboardingCompleted,
   openOnboardingModal,
+  openOnboardingTour,
   setAcwrReport,
   telemetry80Store,
   useAppUI80Selector,
@@ -84,6 +86,8 @@ import type { HudTelemetryTarget } from './components/HudVideoRecorder';
 const HudVideoRecorder = lazy(() => import('./components/HudVideoRecorder').then((m) => ({ default: m.HudVideoRecorder })));
 const LabVaultModal = lazy(() => import('./components/LabVaultModal').then((m) => ({ default: m.LabVaultModal })));
 const OnboardingModal = lazy(() => import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
+const OnboardingTourOverlay = lazy(() => import('./components/OnboardingTourOverlay').then((m) => ({ default: m.OnboardingTourOverlay })));
+import { hasCompletedOnboardingTour, markOnboardingTourCompleted } from './utils/onboardingTour';
 const IronCoreProModal = lazy(() => import('./components/IronCoreProModal').then((m) => ({ default: m.IronCoreProModal })));
 const LegalDocsModal = lazy(() => import('./components/LegalDocsModal').then((m) => ({ default: m.LegalDocsModal })));
 import {
@@ -247,6 +251,8 @@ export default function App() {
   const isLabOpen = useAppUI80Selector((s) => s.isLabOpen);
   const labInitialTab = useAppUI80Selector((s) => s.labInitialTab);
   const isOnboardingOpen = useAppUI80Selector((s) => s.isOnboardingOpen);
+  const isTourOpen = useAppUI80Selector((s) => s.isTourOpen);
+  const tourGender = useAppUI80Selector((s) => s.tourGender);
   const [storageBanner, setStorageBanner] = useState<string>('');
   const [undoBanner, setUndoBanner] = useState<string>('');
   const undoTimerRef = useRef<number | null>(null);
@@ -3540,7 +3546,30 @@ export default function App() {
               handleUpdate1RM('deadlift', res.deadlift1RM);
               if (res.recommendedProgramId) setActiveProgramId(res.recommendedProgramId);
               markOnboardingCompleted();
-              showToast('Настройки сохранены ✓', 3000);
+              if (!hasCompletedOnboardingTour()) {
+                window.setTimeout(() => openOnboardingTour(res.gender), 80);
+              } else {
+                showToast('Настройки сохранены ✓', 3000);
+              }
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* ================= PHASE 2: 5-STEP LIVE UI SPOTLIGHT TOUR ================= */}
+      {isTourOpen && !isOnboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingTourOverlay
+            isOpen={isTourOpen}
+            gender={userProfile.gender === 'female' ? 'female' : tourGender}
+            activeTab={activeTab === 'recipes' ? 'fridge' : activeTab}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+            onFinish={() => {
+              markOnboardingTourCompleted();
+              closeOnboardingTour();
+              setActiveTab('workout');
+              showToast('Инструктаж завершён ✓', 2600);
             }}
           />
         </Suspense>
@@ -3704,6 +3733,7 @@ export default function App() {
                 </span>
               )}
               <button
+                data-tour="settings-btn"
                 onClick={() => {
                   NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                   setIsSettingsSheetOpen(true);
