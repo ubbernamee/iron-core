@@ -403,7 +403,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
               <div className="text-[9px] font-mono uppercase tracking-widest text-[#a1a1aa]">DOTS Score</div>
               <div
                 style={{ color: tier.accent }}
-                className="font-mono tabular text-2xl font-bold leading-none mt-0.5"
+                className="font-mono tabular text-[1.65rem] font-bold tracking-[-0.03em] leading-[1.1] mt-0.5"
               >
                 {dotsScore.toFixed(1)}
               </div>
