@@ -18,7 +18,10 @@ export function redactSensitiveText(input: string): string {
     .replace(/sb[p]?_[A-Za-z0-9_-]{12,}/gi, '[sb-key]')
     .replace(/(apikey|token|secret|password)=([^&\s]+)/gi, '$1=[redacted]')
     .replace(/IRON-PROG:[A-Za-z0-9+/=]+/gi, 'IRON-PROG:[redacted]')
-    .replace(/iron-[a-z0-9]{4,}-[a-z0-9]{4,}/gi, '[sync-code]')
+    .replace(
+      /\biron-[a-z0-9]{4,}-[a-z0-9]{4,}\b(?!\.(?:vercel\.app|netlify\.app|pages\.dev|app|com|ru|io|net|org))/gi,
+      (match) => (/^iron-core-/i.test(match) ? match : '[sync-code]')
+    )
     .slice(0, 600);
 }
 

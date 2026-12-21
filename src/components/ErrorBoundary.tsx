@@ -32,6 +32,34 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     this.setState({ hasError: false, errorMsg: '' });
   };
 
+  handleHardReload = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.allSettled(regs.map((r) => r.unregister()));
+      }
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const keys = await window.caches.keys();
+        await Promise.allSettled(keys.map((k) => window.caches.delete(k)));
+      }
+    } catch {
+      // Ignore storage/SW errors and still reload cleanly
+    }
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
+  };
+
+  private isPreloadError(): boolean {
+    const msg = this.state.errorMsg.toLowerCase();
+    return (
+      msg.includes('unable to preload css') ||
+      msg.includes('failed to fetch dynamically imported module') ||
+      msg.includes('loading chunk') ||
+      msg.includes('importing a module script failed')
+    );
+  }
+
   render() {
     if (!this.state.hasError) {
       return this.props.children;
@@ -77,7 +105,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             Произошёл сбой{this.props.moduleName ? ` (${this.props.moduleName})` : ''}
           </div>
           <p className="text-xs luma-muted leading-relaxed">
-            Твои подходы и данные в безопасности в IndexedDB. Перезагрузи модуль или обнови страницу.
+            {this.isPreloadError()
+              ? 'Обнаружена новая версия приложения. Очисти кэш и обнови страницу — твои данные в IndexedDB в безопасности.'
+              : 'Твои подходы и данные в безопасности в IndexedDB. Перезагрузи модуль или обнови страницу.'}
           </p>
           {this.state.errorMsg && (
             <div className="p-2.5 rounded-xl slate-well font-mono text-[10px] luma-muted break-words">
@@ -92,10 +122,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               Повторить
             </button>
             <button
-              onClick={() => window.location.reload()}
+              onClick={() => void this.handleHardReload()}
               className="py-2.5 rounded-xl ic-mono-btn luma-title text-xs font-semibold active:scale-95 transition-transform"
             >
-              Обновить
+              {this.isPreloadError() ? 'Обновить кэш' : 'Обновить'}
             </button>
           </div>
         </div>

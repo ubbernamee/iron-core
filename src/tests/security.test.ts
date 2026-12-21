@@ -207,6 +207,8 @@ describe('IRON CORE security & input sanitization', () => {
     expect(clean).not.toContain('eyJhbGci');
     expect(clean).not.toContain('iron-abc123-def456');
     expect(clean).not.toContain('IRON-PROG:AAAA');
+    const urlMsg = 'Unable to preload CSS for https://iron-core-abcd12.vercel.app/assets/LandingPage-xyz.css';
+    expect(redactSensitiveText(urlMsg)).toContain('iron-core-abcd12.vercel.app');
   });
 
   it('strips __proto__, constructor, and prototype pollution keys in safeJsonParse and backup import', () => {
