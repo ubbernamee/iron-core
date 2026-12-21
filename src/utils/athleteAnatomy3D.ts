@@ -783,6 +783,12 @@ export interface AthletePoseRig {
   lShin: THREE.Bone;
   rThigh: THREE.Bone;
   rShin: THREE.Bone;
+  lHand?: THREE.Bone;
+  rHand?: THREE.Bone;
+  lFingers?: THREE.Bone;
+  rFingers?: THREE.Bone;
+  lThumb?: THREE.Bone;
+  rThumb?: THREE.Bone;
 }
 
 function smoothstepPose(edge0: number, edge1: number, x: number): number {
@@ -974,8 +980,10 @@ export function attachAthleteSkinWeights(
 }
 
 /**
- * Attaches C1-continuous 10-bone skinIndex/skinWeight attributes calibrated specifically
+ * Attaches C1-continuous 16-bone skinIndex/skinWeight attributes calibrated specifically
  * for normalized athletic GLBs (`minY = 0`, `maxY = height`, `facing = +Z`).
+ * Includes articulated wrist (`l/rHand`), MCP finger curl (`l/rFingers`), and thumb CMC
+ * (`l/rThumb`) bones with smooth transitions across the forearm-wrist-palm-finger joints.
  */
 export function attachGlbAthleteSkinWeights(
   geo: THREE.BufferGeometry,
@@ -1001,6 +1009,31 @@ export function attachGlbAthleteSkinWeights(
   const armDy = wrY - shY;
   const armLenSq = armDx * armDx + armDy * armDy;
 
+  // Measured anatomical wrist, MCP knuckles, and thumb CMC pivots (normalized [0..1.988] space)
+  const wristPivotX = isFemale ? 0.419 : 0.495;
+  const wristPivotY = isFemale ? 1.080 : 1.070;
+  const wristPivotZ = isFemale ? -0.001 : 0.003;
+  const mcpX = isFemale ? 0.466 : 0.558;
+  const mcpY = isFemale ? 0.978 : 0.960;
+  const mcpZ = isFemale ? -0.003 : 0.003;
+  const thumbX = isFemale ? 0.426 : 0.502;
+  const thumbY = isFemale ? 1.048 : 1.038;
+  const thumbZ = isFemale ? 0.022 : 0.026;
+
+  // Smooth C1 blend bands (wrist ~6.2cm, MCP knuckles ~4.0cm) to avoid sharp bends/pinching
+  const wristY0 = isFemale ? 1.112 : 1.106;
+  const wristY1 = isFemale ? 1.050 : 1.044;
+  const fingerY0 = isFemale ? 0.996 : 0.980;
+  const fingerY1 = isFemale ? 0.956 : 0.940;
+  const thumbZ0 = isFemale ? 0.022 : 0.028;
+  const thumbZ1 = isFemale ? 0.044 : 0.052;
+  const thumbX0 = isFemale ? 0.440 : 0.518;
+  const thumbX1 = isFemale ? 0.460 : 0.542;
+  const thumbYTop0 = isFemale ? 1.062 : 1.052;
+  const thumbYTop1 = isFemale ? 1.032 : 1.022;
+  const thumbYBot0 = isFemale ? 0.968 : 0.948;
+  const thumbYBot1 = isFemale ? 0.955 : 0.935;
+
   const pelvisY = 0.935;
   const torsoY = 1.100;
   const hipX = isFemale ? 0.095 : 0.109;
@@ -1011,18 +1044,22 @@ export function attachGlbAthleteSkinWeights(
   for (let i = 0; i < numVerts; i++) {
     const x = positions[i * 3];
     const y = positions[i * 3 + 1];
+    const z = positions[i * 3 + 2];
     const absX = x < 0 ? -x : x;
     const ny = y * invH;
     const isRight = x >= 0;
 
     const upperBone = isRight ? 4 : 2;
     const foreBone = isRight ? 5 : 3;
+    const handBone = isRight ? 11 : 10;
+    const fingersBone = isRight ? 13 : 12;
+    const thumbBone = isRight ? 15 : 14;
     const thighBone = isRight ? 8 : 6;
     const shinBone = isRight ? 9 : 7;
 
     // Lateral arm mask hugging the true torso-to-arm gap (19-32cm empty air at ny=0.44..0.55).
     // Extend wArmY well below lowest fingertips (M=0.441, F=0.451) so 100% of hand/finger verts
-    // rotate rigidly with the forearm bone (zero shear/drift toward pelvis/thigh bones).
+    // rotate strictly with the forearm/hand/finger chain (zero shear/drift toward pelvis/thigh).
     const armEdge0 =
       ny < 0.60
         ? (isFemale ? 0.24 : 0.26)
@@ -1033,7 +1070,32 @@ export function attachGlbAthleteSkinWeights(
     const wArmTotal = wArmX * wArmY;
 
     const off = i * 4;
-    if (ny >= 0.49) {
+    if (wArmTotal > 0.999 && y < wristY0) {
+      // Pure forearm -> wrist -> palm / curled fingers / thumb region (4 influences sum strictly to 1.0)
+      const wHand = smoothstepPose(wristY0, wristY1, y);
+      const wThumbZ = smoothstepPose(thumbZ0, thumbZ1, z);
+      const wThumbX = 1 - smoothstepPose(thumbX0, thumbX1, absX);
+      const wThumbY =
+        smoothstepPose(thumbYTop0, thumbYTop1, y) * (1 - smoothstepPose(thumbYBot0, thumbYBot1, y));
+      const wThumbRaw = wThumbZ * wThumbX * wThumbY;
+      const wFinger = smoothstepPose(fingerY0, fingerY1, y) * (1 - wThumbRaw);
+      const wThumb = wThumbRaw * (1 - wFinger * 0.5);
+      const sumChild = wFinger + wThumb;
+      const normFactor = sumChild > 1 ? 1 / sumChild : 1;
+      const wf = wFinger * normFactor;
+      const wt = wThumb * normFactor;
+      const wp = Math.max(0, 1 - wf - wt);
+
+      skinIndices[off] = foreBone;
+      skinIndices[off + 1] = handBone;
+      skinIndices[off + 2] = fingersBone;
+      skinIndices[off + 3] = thumbBone;
+
+      skinWeights[off] = 1 - wHand;
+      skinWeights[off + 1] = wHand * wp;
+      skinWeights[off + 2] = wHand * wf;
+      skinWeights[off + 3] = wHand * wt;
+    } else if (ny >= 0.49) {
       const wCore = 1 - wArmTotal;
       const torsoBlend = smoothstepPose(0.49, 0.58, ny);
       const proj = ((absX - shX) * armDx + (y - shY) * armDy) / armLenSq;
@@ -1119,6 +1181,30 @@ export function attachGlbAthleteSkinWeights(
   rShin.position.set(kneeX - hipX, kneeY - pelvisY, kneeZ);
   rThigh.add(rShin);
 
+  const lHand = new THREE.Bone();
+  lHand.position.set(-(wristPivotX - elX), wristPivotY - elY, wristPivotZ - elZ);
+  lForeArm.add(lHand);
+
+  const rHand = new THREE.Bone();
+  rHand.position.set(wristPivotX - elX, wristPivotY - elY, wristPivotZ - elZ);
+  rForeArm.add(rHand);
+
+  const lFingers = new THREE.Bone();
+  lFingers.position.set(-(mcpX - wristPivotX), mcpY - wristPivotY, mcpZ - wristPivotZ);
+  lHand.add(lFingers);
+
+  const rFingers = new THREE.Bone();
+  rFingers.position.set(mcpX - wristPivotX, mcpY - wristPivotY, mcpZ - wristPivotZ);
+  rHand.add(rFingers);
+
+  const lThumb = new THREE.Bone();
+  lThumb.position.set(-(thumbX - wristPivotX), thumbY - wristPivotY, thumbZ - wristPivotZ);
+  lHand.add(lThumb);
+
+  const rThumb = new THREE.Bone();
+  rThumb.position.set(thumbX - wristPivotX, thumbY - wristPivotY, thumbZ - wristPivotZ);
+  rHand.add(rThumb);
+
   const bones = [
     pelvis,
     torso,
@@ -1130,6 +1216,12 @@ export function attachGlbAthleteSkinWeights(
     lShin,
     rThigh,
     rShin,
+    lHand,
+    rHand,
+    lFingers,
+    rFingers,
+    lThumb,
+    rThumb,
   ];
   const skeleton = new THREE.Skeleton(bones);
 
@@ -1146,6 +1238,12 @@ export function attachGlbAthleteSkinWeights(
     lShin,
     rThigh,
     rShin,
+    lHand,
+    rHand,
+    lFingers,
+    rFingers,
+    lThumb,
+    rThumb,
   };
 }
 
@@ -1165,9 +1263,9 @@ export interface AthletePoseSmoothOptions {
 }
 
 /**
- * Smoothly interpolates the 10-bone skeleton into one of the studio poses:
- * - stance: Natural relaxed athletic stance (default, replaces stiff A-pose)
- * - hips: Hands on hips / Power Stance (contrapposto for female)
+ * Smoothly interpolates the 10- or 16-bone skeleton into one of the studio poses:
+ * - stance: Natural relaxed athletic stance with gentle wrist drop and curled fingers
+ * - hips: Hands on hips / Power Stance (contrapposto for female, calibrated outside shorts/hips)
  */
 export function applyAthletePoseSmooth(
   rig: AthletePoseRig,
@@ -1190,20 +1288,43 @@ export function applyAthletePoseSmooth(
 
   if (pose === 'hips') {
     // Sculpted Power Stance ("Пояс"):
-    // Confident lifted chest, relaxed shoulders (no shrug), elbows angled slightly back,
-    // hands resting cleanly on the iliac crest, natural contrapposto weight shift.
-    const hipTilt = isFemale ? 0.068 : 0.022;
-    const hipTurn = isFemale ? -0.095 : -0.025;
+    // Confident lifted chest, elbows tucked softly back & out, palms angled inward onto the shorts
+    // waistband/iliac crest with fingers sweeping diagonally forward and down (no vertical droop),
+    // calibrated separately for M/F GLB meshes with 0 clipping across breath ±1 (minSD >= +3.6mm).
+    const hipTilt = isFemale ? 0.056 : 0.022;
+    const hipTurn = isFemale ? -0.080 : -0.025;
     lerpEuler(rig.pelvis, 0.015, hipTurn + idleSway * 0.008, hipTilt, effectiveAlpha);
     lerpEuler(rig.torso, -0.055 + breath * 0.008, -hipTurn * 0.78, -hipTilt * 0.92, effectiveAlpha);
 
-    // Arms: slightly wider upper-arm abduction for male lats, sleeker for female
-    const armOut = isFemale ? 0.19 : 0.23;
-    const foreIn = isFemale ? 1.18 : 1.14;
-    lerpEuler(rig.lUpperArm, 0.10 + breath * 0.006, 0.22, -armOut, effectiveAlpha);
-    lerpEuler(rig.rUpperArm, 0.10 + breath * 0.006, -0.22, armOut, effectiveAlpha);
-    lerpEuler(rig.lForeArm, -0.26, 0.10, foreIn, effectiveAlpha);
-    lerpEuler(rig.rForeArm, -0.26, -0.10, -foreIn, effectiveAlpha);
+    // Shoulder internal rotation (uaY) + elbow flexion (faX/faZ) lifts wrists to waistband level and
+    // keeps elbows naturally soft; tiny rUaComp balances contrapposto hip lift on the right arm.
+    const uaX = (isFemale ? 0.30 : 0.38) + breath * 0.006;
+    const uaY = isFemale ? 0.38 : 0.62;
+    const uaZ = isFemale ? 0.205 : 0.146;
+    const rUaComp = isFemale ? 0.006 : 0.002;
+    const faX = isFemale ? -1.26 : -1.15;
+    const faZ = isFemale ? 0.96 : 0.80;
+    lerpEuler(rig.lUpperArm, uaX, uaY, -uaZ, effectiveAlpha);
+    lerpEuler(rig.rUpperArm, uaX, -uaY, uaZ + rUaComp, effectiveAlpha);
+    lerpEuler(rig.lForeArm, faX, 0.06, faZ, effectiveAlpha);
+    lerpEuler(rig.rForeArm, faX, -0.06, -faZ, effectiveAlpha);
+
+    if (rig.lHand && rig.rHand) {
+      // Keep hand aligned inward along the waist contour (negative wrist Z avoids cancelling faZ back to vertical)
+      const handX = isFemale ? -0.10 : -0.12;
+      const handY = isFemale ? -0.18 : 0.02;
+      lerpEuler(rig.lHand, handX, handY, -0.28, effectiveAlpha);
+      lerpEuler(rig.rHand, handX, -handY, 0.28, effectiveAlpha);
+    }
+    if (rig.lFingers && rig.rFingers) {
+      const fingerCurlZ = isFemale ? 0.56 : 0.42;
+      lerpEuler(rig.lFingers, -0.04, 0, fingerCurlZ, effectiveAlpha);
+      lerpEuler(rig.rFingers, -0.04, 0, -fingerCurlZ, effectiveAlpha);
+    }
+    if (rig.lThumb && rig.rThumb) {
+      lerpEuler(rig.lThumb, 0.06, 0, -0.14, effectiveAlpha);
+      lerpEuler(rig.rThumb, 0.06, 0, 0.14, effectiveAlpha);
+    }
 
     // Legs: grounded athletic base with natural contrapposto knee bend on the unloaded leg
     lerpEuler(rig.lThigh, isFemale ? -0.105 : -0.045, 0.085, -0.065, effectiveAlpha);
@@ -1225,6 +1346,20 @@ export function applyAthletePoseSmooth(
     lerpEuler(rig.rUpperArm, 0.05 + breath * 0.005, -0.06, -armAdduct, effectiveAlpha);
     lerpEuler(rig.lForeArm, -0.24, -0.03, -0.025, effectiveAlpha);
     lerpEuler(rig.rForeArm, -0.24, 0.03, 0.025, effectiveAlpha);
+
+    // Relaxed neutral wrist drop & soft finger curl (eliminates stiff flat paddles in default stance)
+    if (rig.lHand && rig.rHand) {
+      lerpEuler(rig.lHand, -0.08, 0.04, -0.16, effectiveAlpha);
+      lerpEuler(rig.rHand, -0.08, -0.04, 0.16, effectiveAlpha);
+    }
+    if (rig.lFingers && rig.rFingers) {
+      lerpEuler(rig.lFingers, -0.04, 0, 0.22, effectiveAlpha);
+      lerpEuler(rig.rFingers, -0.04, 0, -0.22, effectiveAlpha);
+    }
+    if (rig.lThumb && rig.rThumb) {
+      lerpEuler(rig.lThumb, 0.04, 0, 0.08, effectiveAlpha);
+      lerpEuler(rig.rThumb, 0.04, 0, -0.08, effectiveAlpha);
+    }
 
     // Legs: athletic shoulder-width stance, subtle knee softness
     lerpEuler(rig.lThigh, -0.042, 0.075, -0.052, effectiveAlpha);
