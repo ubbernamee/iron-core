@@ -25,7 +25,11 @@ interface GymFocusModalProps {
   timerRunning?: boolean;
   startTimer: (sec: number) => void;
   stopTimer: () => void;
-  onCompleteSetWithOutcome: (outcome: 'easy' | 'solid' | 'hard', actualReps?: number) => void;
+  onCompleteSetWithOutcome: (
+    outcome: 'easy' | 'solid' | 'hard',
+    actualReps?: number,
+    overrideWeightKg?: number
+  ) => void;
   onAdjustReadiness: (delta: number) => void;
   readinessShift: number;
   hapticsEnabled: boolean;
@@ -209,7 +213,16 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
       recordLvpMeasurement(nextPendingSet.exerciseName, displayWeight, sensorVbt.peakVelocityMs);
     }
     setLvpInsight(null);
-    onCompleteSetWithOutcome(selectedOutcome, targetReps);
+    const effectiveOverrideWeight =
+      hasBarbellWeight &&
+      weightOverrideKg != null &&
+      weightOverrideKg > 0 &&
+      weightOverrideKg !== nextPendingSet.weightKg
+        ? weightOverrideKg
+        : undefined;
+    onCompleteSetWithOutcome(selectedOutcome, targetReps, effectiveOverrideWeight);
+    setWeightOverrideKg(null);
+    setBarbellOverrideKg(null);
     setCustomReps(null);
     setSelectedOutcome('solid');
   };

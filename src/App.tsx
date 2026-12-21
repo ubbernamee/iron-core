@@ -1726,15 +1726,43 @@ export default function App() {
     applySetCompletion(nextPendingSet);
   };
 
-  const handleCompleteSetWithOutcome = (outcome: 'easy' | 'solid' | 'hard') => {
+  const handleCompleteSetWithOutcome = (
+    outcome: 'easy' | 'solid' | 'hard',
+    _actualReps?: number,
+    overrideWeightKg?: number
+  ) => {
     if (!nextPendingSet) return;
     const exName = nextPendingSet.exerciseName;
+    const hasWeightOverride =
+      overrideWeightKg != null &&
+      Number.isFinite(overrideWeightKg) &&
+      overrideWeightKg > 0 &&
+      overrideWeightKg !== nextPendingSet.weightKg;
+
+    const targetSet: PendingSetInfo = hasWeightOverride
+      ? { ...nextPendingSet, weightKg: overrideWeightKg }
+      : nextPendingSet;
+
+    if (hasWeightOverride) {
+      const item = computedDayItems[nextPendingSet.itemIdx];
+      const blockMatch = /-b(\d+)-s\d+$/.exec(nextPendingSet.setKey);
+      const bIdx = blockMatch ? Number(blockMatch[1]) : 0;
+      handleUpdateBlockOverride(
+        nextPendingSet.itemIdx,
+        bIdx,
+        Boolean(item?.isExtra),
+        item?.extraId,
+        exName,
+        { weightKg: overrideWeightKg }
+      );
+    }
+
     setProgressionStreaks((prev) => {
       const cur = prev[exName] || 0;
       const nextVal = outcome === 'easy' ? cur + 1 : outcome === 'hard' ? -1 : 0;
       return { ...prev, [exName]: nextVal };
     });
-    applySetCompletion(nextPendingSet, outcome);
+    applySetCompletion(targetSet, outcome);
   };
 
   const handleCycleSetTag = (setKey: string) => {
