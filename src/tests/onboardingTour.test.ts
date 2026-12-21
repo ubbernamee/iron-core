@@ -153,10 +153,12 @@ describe('onboardingTour helpers', () => {
   });
 
   it('clamps gaze vector safely and guards reduced-motion initial eye state', () => {
+    expect(GAZE_MAX_X).toBe(0.003);
+    expect(GAZE_MAX_Y).toBe(0.0018);
     expect(clampGazeVector(0.5, -0.5)).toEqual({ x: GAZE_MAX_X, y: -GAZE_MAX_Y });
     expect(clampGazeVector(-0.5, 0.5)).toEqual({ x: -GAZE_MAX_X, y: GAZE_MAX_Y });
     expect(clampGazeVector(Number.NaN, Number.POSITIVE_INFINITY)).toEqual({ x: 0, y: 0 });
-    expect(clampGazeVector(0.002, -0.001)).toEqual({ x: 0.002, y: -0.001 });
+    expect(clampGazeVector(0.0015, -0.0009)).toEqual({ x: 0.0015, y: -0.0009 });
 
     expect(computeInitialEyeState(false)).toEqual({
       eyeOpen: 0,

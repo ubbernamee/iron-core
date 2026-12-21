@@ -31,7 +31,11 @@ void main() {
 
 // Pure WebGL 1.0 2.5D relief scanner shader (safe on iOS Metal/Adreno: no pow(neg), no inverted smoothstep)
 const FRAG_SRC = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 
 varying vec2 vUv;
 
@@ -127,36 +131,38 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
-// Living eye evaluation inside an ellipse (cx, cy, rx, ry) in TOP-DOWN UV
-vec2 evalEyeLayer(vec2 uv, vec4 eye, float openVal, out float catchlight) {
+// Living eye evaluation inside symmetric eye pair in TOP-DOWN UV
+// x = closed->open blend mask (1.0 cleanly across entire fissure & both lids when open)
+// y = flat-top rigid iris gaze weight (1.0 for r <= 0.48, smooth falloff 0.48..0.78 strictly inside eyeball)
+vec2 evalEyeLayer(vec2 uv, vec4 eye, float openVal) {
+  vec2 outerR = eye.zw * vec2(1.35, 1.55);
+  vec2 oRel = (uv - eye.xy) / max(outerR, vec2(0.001));
+  float oDistSq = dot(oRel, oRel);
+  if (oDistSq > 1.02) return vec2(0.0, 0.0);
+
+  float oDist = sqrt(max(oDistSq, 0.0));
+  // Pure 1.0 across entire eye opening & eyelashes; feather STRICTLY outside eyelids
+  float outerMask = 1.0 - smoothstep(0.76, 1.0, oDist);
+
   vec2 rel = (uv - eye.xy) / max(eye.zw, vec2(0.001));
-  float distSq = dot(rel, rel);
-  catchlight = 0.0;
-  if (distSq > 1.08) return vec2(0.0, 0.0);
+  float eDist = sqrt(max(dot(rel, rel), 0.0));
 
-  float dist = sqrt(max(distSq, 0.0));
-  // Parabolic arch curtain opening from lash line (cy); upper lid rises slightly more than lower
-  float arch = max(0.0, 1.0 - rel.x * rel.x);
-  float openUpper = openVal * 1.14 * (0.44 + 0.56 * arch);
-  float openLower = openVal * 0.92 * (0.50 + 0.50 * arch);
+  // Vertical parabolic arch curtain opening from lash line (cy) with generous margin past both lids
+  float arch = max(0.0, 1.0 - min(1.0, rel.x * rel.x));
+  float openSpan = openVal * 1.65;
+  float openUpper = openSpan * (0.62 + 0.58 * arch);
+  float openLower = openSpan * (0.52 + 0.48 * arch);
   float lidLimit = rel.y < 0.0 ? openUpper : openLower;
-  float yMask = 1.0 - smoothstep(max(0.0, lidLimit - 0.28), lidLimit + 0.14, abs(rel.y));
-  float ellipseMask = 1.0 - smoothstep(0.60, 1.02, dist);
-  float openMask = ellipseMask * yMask * smoothstep(0.0, 0.08, openVal);
+  float yMask = 1.0 - smoothstep(max(0.0, lidLimit - 0.24), lidLimit + 0.10, abs(rel.y));
+  // Guarantee 100% open texture (0% closed-lid ghosting) once fully awake/open
+  float curtain = mix(yMask, 1.0, smoothstep(0.92, 1.0, openVal));
+  float openMask = outerMask * curtain * smoothstep(0.0, 0.06, openVal);
 
-  // Inner eyeball weight keeps eyelids & lash contour completely stationary during gaze
-  float innerBall = 1.0 - smoothstep(0.32, 0.68, dist);
+  // Flat-top gaze core: rigid, undeformed iris/pupil translation up to r <= 0.48,
+  // smoothly clamped to 0.0 before reaching eyelids (0.48..0.78)
+  float gazeWeight = 1.0 - smoothstep(0.48, 0.78, eDist);
 
-  // Subtle corneal catchlight (#e6f3ff) moving slightly faster than iris
-  vec2 gazeNorm = uGaze / max(eye.zw, vec2(0.001));
-  vec2 aspectFix = vec2(1.0, (eye.w / max(eye.z, 0.001)) * 1.333);
-  vec2 cMain = (rel - (vec2(-0.14, -0.18) + gazeNorm * 1.45)) * aspectFix;
-  vec2 cSub = (rel - (vec2(0.16, 0.14) + gazeNorm * 1.15)) * aspectFix;
-  float c1 = 1.0 - smoothstep(0.04, 0.14, length(cMain));
-  float c2 = (1.0 - smoothstep(0.02, 0.08, length(cSub))) * 0.34;
-  catchlight = (c1 + c2) * innerBall * openMask;
-
-  return vec2(openMask, innerBall);
+  return vec2(openMask, gazeWeight);
 }
 
 void main() {
@@ -203,7 +209,6 @@ void main() {
   vec2 eyeStripMax = vec2(${EYE_STRIP_UV_TOP_DOWN[2].toFixed(5)}, ${EYE_STRIP_UV_TOP_DOWN[3].toFixed(5)});
   vec2 eyeStripSize = eyeStripMax - eyeStripMin;
   float eyesMaskAny = 0.0;
-  float eyeCatchTotal = 0.0;
   if (
     uEyeOpen > 0.002 &&
     parallaxUv.x >= eyeStripMin.x && parallaxUv.x <= eyeStripMax.x &&
@@ -216,14 +221,13 @@ void main() {
 
     vec4 eyeL = mix(maleL, femL, uMix);
     vec4 eyeR = mix(maleR, femR, uMix);
-    float catchL = 0.0;
-    float catchR = 0.0;
-    vec2 mL = evalEyeLayer(parallaxUv, eyeL, uEyeOpen, catchL);
-    vec2 mR = evalEyeLayer(parallaxUv, eyeR, uEyeOpen, catchR);
+    // Symmetrize radii so left and right eyes have identical generous opening masks
+    vec2 symR = max(eyeL.zw, eyeR.zw);
+    vec2 mL = evalEyeLayer(parallaxUv, vec4(eyeL.xy, symR), uEyeOpen);
+    vec2 mR = evalEyeLayer(parallaxUv, vec4(eyeR.xy, symR), uEyeOpen);
 
     float openMask = clamp(max(mL.x, mR.x), 0.0, 1.0);
     float innerBall = clamp(max(mL.y, mR.y), 0.0, 1.0);
-    eyeCatchTotal = clamp(max(catchL, catchR), 0.0, 1.0);
 
     // Weight male/female eye textures strictly by availability (safe if one fails)
     float wM = (1.0 - uMix) * uMaleEyesReady;
@@ -255,9 +259,8 @@ void main() {
   // Attenuate scanner beam slightly over open eyes so pupils stay crisp and never blow out
   float eyeBeamDamp = 1.0 - eyesMaskAny * 0.54;
 
-  // Base dark studio shading
+  // Base dark studio shading (relies on razor-sharp baked corneal catchlights in eye textures)
   vec3 lit = color * (0.64 + diff * 0.48);
-  lit += vec3(0.902, 0.953, 1.0) * eyeCatchTotal * eyesMaskAny * 0.48;
   lit += iceRim * rim * (0.26 + uPulse * 0.36) * (1.0 - eyesMaskAny * 0.35);
   lit += iceRim * scanBand * eyeBeamDamp * (0.22 + carbonGrid * 1.4) * (0.45 + depth * 0.72);
   lit += vec3(0.89, 0.95, 1.0) * scanCore * eyeBeamDamp * 0.52;
@@ -331,6 +334,7 @@ function uploadTexture(gl: WebGLRenderingContext, img: HTMLImageElement, unit: n
   if (!tex) return null;
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -454,6 +458,7 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
       if (vert) gl.deleteShader(vert);
       if (frag) gl.deleteShader(frag);
       setWebglSupported(false);
+      canvas.remove();
       return;
     }
 
@@ -462,6 +467,7 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
       gl.deleteShader(vert);
       gl.deleteShader(frag);
       setWebglSupported(false);
+      canvas.remove();
       return;
     }
     gl.attachShader(program, vert);
@@ -472,6 +478,7 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
       gl.deleteShader(vert);
       gl.deleteShader(frag);
       setWebglSupported(false);
+      canvas.remove();
       return;
     }
 
@@ -656,6 +663,8 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
     const onPointerUp = () => {
       if (isCoarsePointer || touchActive) {
         touchActive = false;
+        pTargetX = 0;
+        pTargetY = 0;
         gTargetX = 0;
         gTargetY = 0;
       }

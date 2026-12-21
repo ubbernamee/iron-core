@@ -261,8 +261,8 @@ export const ONBOARDING_EYE_GEOMETRY: Record<OnboardingGender, OnboardingEyePair
   },
 };
 
-export const GAZE_MAX_X = 0.0055;
-export const GAZE_MAX_Y = 0.0032;
+export const GAZE_MAX_X = 0.003;
+export const GAZE_MAX_Y = 0.0018;
 
 export function clampGazeVector(x: number, y: number): { x: number; y: number } {
   const safeX = Number.isFinite(x) ? x : 0;
