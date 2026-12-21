@@ -147,6 +147,28 @@ export const restTimerStore = {
     emit();
     config.onPersist?.(null, state.timerTotal);
   },
+  adjust(deltaSec: number) {
+    if (!state.timerRunning || !state.timerEndTime) return;
+    NativeiOSBridge.haptic('light', config.hapticsEnabled);
+    const now = Date.now();
+    const currentRem = Math.max(0, (state.timerEndTime - now) / 1000);
+    const nextRem = Math.round(currentRem + deltaSec);
+    if (nextRem <= 0) {
+      restTimerStore.stop();
+      return;
+    }
+    const nextEnd = now + nextRem * 1000;
+    const nextTotal = Math.max(state.timerTotal, nextRem);
+    preCueFiredFor = null;
+    state = {
+      ...state,
+      timerSec: nextRem,
+      timerTotal: nextTotal,
+      timerEndTime: nextEnd,
+    };
+    emit();
+    config.onPersist?.(nextEnd, nextTotal);
+  },
   getSnapshot(): RestTimerSnapshot {
     return state;
   },
