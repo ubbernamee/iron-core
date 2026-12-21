@@ -11,26 +11,28 @@ import {
   prefersReducedMotion,
   subscribeReducedMotion,
 } from '../utils/studio3dEnv';
-import { createAnatomicalHand, FORE_VEC_LEFT, FORE_VEC_RIGHT, trimPrimitiveHands, WRIST_POS_LEFT, WRIST_POS_RIGHT } from '../utils/humanHands3D';
 import {
-  applyAnatomyMorph,
   applyAthletePoseSmooth,
   AthleteGender,
   AthletePoseId,
   AthletePoseRig,
-  attachAthleteSkinWeights,
-  blendMorphedGeometry,
-  buildApparelOverlayGeometry,
-  createFemalePonytail,
-  createPremiumApparelMaterial,
-  getApparelShadeMultiplier,
+  attachGlbAthleteSkinWeights,
+  GLB_APPAREL_COLOR_GLSL,
+  GLB_APPAREL_COMMON_GLSL,
+  GLB_APPAREL_EMISSIVE_GLSL,
 } from '../utils/athleteAnatomy3D';
 import { BodyMeasurementEntry, MuscleGroupId } from '../types';
 import type { UserProfile } from '../utils/appHelpers';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 import { CheckIcon } from './Icons';
-import { loadAthleteSculpture, resetSculptureCache } from '../utils/athleteSculptureLoader';
+import {
+  DecodedAthleticModel,
+  loadAthleticModel,
+  MUSCLE_SLOT_ORDER,
+  resetAthleticModelCache,
+  SCULPTURE_FLOOR_Y,
+} from '../utils/athleteSculptureLoader';
 
 const HEAT_POW_LUT = new Float32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -63,40 +65,25 @@ interface MusclePillItem {
   anchor: [number, number, number];
 }
 
-const ALL_MUSCLE_IDS: MuscleGroupId[] = [
-  'chest',
-  'front_delts',
-  'side_delts',
-  'rear_delts',
-  'triceps',
-  'biceps',
-  'lats',
-  'upper_back',
-  'lower_back',
-  'quads',
-  'hamstrings',
-  'glutes',
-  'calves',
-  'core',
-];
+const ALL_MUSCLE_IDS: MuscleGroupId[] = MUSCLE_SLOT_ORDER;
 
 const FRONT_PILLS: MusclePillItem[] = [
-  { id: 'shoulders', label: 'Плечи', muscles: ['front_delts', 'side_delts'], bestAngle: 0.42, side: 'front', cameraY: 0.46, cameraZ: 2.95, anchor: [0.26, 0.60, 0.04] },
-  { id: 'chest', label: 'Грудь', muscles: ['chest'], bestAngle: 0.16, side: 'front', cameraY: 0.44, cameraZ: 2.95, anchor: [0.10, 0.54, 0.12] },
-  { id: 'biceps', label: 'Бицепс', muscles: ['biceps'], bestAngle: -0.58, side: 'front', cameraY: 0.38, cameraZ: 3.05, anchor: [0.31, 0.44, 0.05] },
-  { id: 'core', label: 'Пресс', muscles: ['core'], bestAngle: 0.0, side: 'front', cameraY: 0.24, cameraZ: 3.05, anchor: [0.0, 0.31, 0.11] },
-  { id: 'quads', label: 'Ноги', muscles: ['quads'], bestAngle: 0.22, side: 'front', cameraY: -0.22, cameraZ: 3.15, anchor: [0.13, -0.20, 0.09] },
-  { id: 'calves_f', label: 'Икры', muscles: ['calves'], bestAngle: 0.48, side: 'front', cameraY: -0.56, cameraZ: 3.10, anchor: [0.14, -0.62, -0.04] },
+  { id: 'shoulders', label: 'Плечи', muscles: ['front_delts', 'side_delts'], bestAngle: 0.42, side: 'front', cameraY: 0.46, cameraZ: 2.95, anchor: [0.27, 0.56, 0.02] },
+  { id: 'chest', label: 'Грудь', muscles: ['chest'], bestAngle: 0.16, side: 'front', cameraY: 0.42, cameraZ: 2.95, anchor: [0.10, 0.46, 0.14] },
+  { id: 'biceps', label: 'Бицепс', muscles: ['biceps'], bestAngle: -0.58, side: 'front', cameraY: 0.36, cameraZ: 3.05, anchor: [0.31, 0.40, -0.02] },
+  { id: 'core', label: 'Пресс', muscles: ['core'], bestAngle: 0.0, side: 'front', cameraY: 0.22, cameraZ: 3.05, anchor: [0.0, 0.24, 0.14] },
+  { id: 'quads', label: 'Ноги', muscles: ['quads'], bestAngle: 0.22, side: 'front', cameraY: -0.26, cameraZ: 3.15, anchor: [0.14, -0.26, 0.09] },
+  { id: 'calves_f', label: 'Икры', muscles: ['calves'], bestAngle: 0.48, side: 'front', cameraY: -0.58, cameraZ: 3.10, anchor: [0.16, -0.63, -0.02] },
 ];
 
 const BACK_PILLS: MusclePillItem[] = [
-  { id: 'upper_back', label: 'Верх спины', muscles: ['upper_back', 'rear_delts'], bestAngle: Math.PI - 0.12, side: 'back', cameraY: 0.48, cameraZ: 2.95, anchor: [0.08, 0.62, -0.11] },
-  { id: 'lats', label: 'Широчайшие', muscles: ['lats'], bestAngle: Math.PI + 0.32, side: 'back', cameraY: 0.38, cameraZ: 3.05, anchor: [0.16, 0.46, -0.10] },
-  { id: 'triceps', label: 'Трицепс', muscles: ['triceps'], bestAngle: Math.PI - 0.65, side: 'back', cameraY: 0.38, cameraZ: 3.05, anchor: [0.31, 0.44, -0.07] },
-  { id: 'lower_back', label: 'Поясница', muscles: ['lower_back'], bestAngle: Math.PI, side: 'back', cameraY: 0.22, cameraZ: 3.05, anchor: [0.0, 0.26, -0.10] },
-  { id: 'glutes', label: 'Ягодицы', muscles: ['glutes'], bestAngle: Math.PI + 0.24, side: 'back', cameraY: 0.04, cameraZ: 3.05, anchor: [0.09, 0.05, -0.12] },
-  { id: 'hamstrings', label: 'Задн. бедра', muscles: ['hamstrings'], bestAngle: Math.PI - 0.22, side: 'back', cameraY: -0.24, cameraZ: 3.15, anchor: [0.12, -0.22, -0.09] },
-  { id: 'calves_b', label: 'Икры', muscles: ['calves'], bestAngle: Math.PI + 0.18, side: 'back', cameraY: -0.56, cameraZ: 3.10, anchor: [0.14, -0.62, -0.08] },
+  { id: 'upper_back', label: 'Верх спины', muscles: ['upper_back', 'rear_delts'], bestAngle: Math.PI - 0.12, side: 'back', cameraY: 0.46, cameraZ: 2.95, anchor: [0.08, 0.58, -0.16] },
+  { id: 'lats', label: 'Широчайшие', muscles: ['lats'], bestAngle: Math.PI + 0.32, side: 'back', cameraY: 0.36, cameraZ: 3.05, anchor: [0.15, 0.40, -0.15] },
+  { id: 'triceps', label: 'Трицепс', muscles: ['triceps'], bestAngle: Math.PI - 0.65, side: 'back', cameraY: 0.36, cameraZ: 3.05, anchor: [0.31, 0.38, -0.10] },
+  { id: 'lower_back', label: 'Поясница', muscles: ['lower_back'], bestAngle: Math.PI, side: 'back', cameraY: 0.20, cameraZ: 3.05, anchor: [0.0, 0.22, -0.10] },
+  { id: 'glutes', label: 'Ягодицы', muscles: ['glutes'], bestAngle: Math.PI + 0.24, side: 'back', cameraY: 0.02, cameraZ: 3.05, anchor: [0.09, 0.02, -0.15] },
+  { id: 'hamstrings', label: 'Задн. бедра', muscles: ['hamstrings'], bestAngle: Math.PI - 0.22, side: 'back', cameraY: -0.26, cameraZ: 3.15, anchor: [0.13, -0.26, -0.11] },
+  { id: 'calves_b', label: 'Икры', muscles: ['calves'], bestAngle: Math.PI + 0.18, side: 'back', cameraY: -0.58, cameraZ: 3.10, anchor: [0.16, -0.63, -0.13] },
 ];
 
 const ALL_PILLS: MusclePillItem[] = [...FRONT_PILLS, ...BACK_PILLS];
@@ -176,27 +163,27 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     }
   }, [userProfile?.gender]);
 
-  // Digital Twin morph ratios from profile & selected measurement
+  // Digital Twin scale ratios from profile & selected measurement (baseline 1.0 per gender GLB)
   const morphParams = useMemo(() => {
     const isFemale = localGender === 'female';
     const bw = bodyWeightKg || (isFemale ? 60 : 78);
     const baseBw = isFemale ? 60 : 78;
-    const massScale = Math.max(0.84, Math.min(1.24, Math.pow(bw / baseBw, 0.36)));
+    const massScale = Math.max(0.88, Math.min(1.16, Math.pow(bw / baseBw, 0.32)));
     const chestScale = activeMeasurement?.chest
-      ? Math.max(0.85, Math.min(1.28, activeMeasurement.chest / (isFemale ? 90 : 102)))
-      : massScale * (isFemale ? 0.94 : 1.0);
+      ? Math.max(0.88, Math.min(1.18, activeMeasurement.chest / (isFemale ? 90 : 102)))
+      : massScale;
     const waistScale = activeMeasurement?.waist
-      ? Math.max(0.78, Math.min(1.32, activeMeasurement.waist / (isFemale ? 68 : 82)))
-      : massScale * (isFemale ? 0.88 : 1.0);
+      ? Math.max(0.84, Math.min(1.20, activeMeasurement.waist / (isFemale ? 68 : 82)))
+      : massScale;
     const shoulderScale = activeMeasurement?.shoulders
-      ? Math.max(0.85, Math.min(1.25, activeMeasurement.shoulders / (isFemale ? 102 : 120)))
-      : massScale * (isFemale ? 0.91 : 1.02);
+      ? Math.max(0.88, Math.min(1.18, activeMeasurement.shoulders / (isFemale ? 102 : 120)))
+      : massScale;
     const thighScale = activeMeasurement?.thigh
-      ? Math.max(0.84, Math.min(1.28, activeMeasurement.thigh / (isFemale ? 55 : 59)))
-      : massScale * (isFemale ? 1.04 : 1.0);
+      ? Math.max(0.88, Math.min(1.18, activeMeasurement.thigh / (isFemale ? 55 : 59)))
+      : massScale;
     const armScale = activeMeasurement?.biceps
-      ? Math.max(0.82, Math.min(1.32, activeMeasurement.biceps / (isFemale ? 29 : 37)))
-      : massScale * (isFemale ? 0.88 : 1.0);
+      ? Math.max(0.86, Math.min(1.20, activeMeasurement.biceps / (isFemale ? 29 : 37)))
+      : massScale;
     return { chestScale, waistScale, shoulderScale, thighScale, armScale, isFemale, gender: localGender };
   }, [localGender, bodyWeightKg, activeMeasurement]);
   const morphParamsRef = useRef(morphParams);
@@ -375,23 +362,23 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const hemi = new THREE.HemisphereLight(
       isLightStudio ? 0xffffff : 0xdbe6f6,
       isLightStudio ? 0xd4d4d0 : 0x0a0d14,
-      isLightStudio ? 1.18 : 0.62
+      isLightStudio ? 1.12 : 0.68
     );
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff9f2, isLightStudio ? 1.85 : 1.55);
+    const keyLight = new THREE.DirectionalLight(0xfff9f2, isLightStudio ? 1.48 : 1.32);
     keyLight.position.set(2.4, 3.9, 3.4);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x7ea2cc, isLightStudio ? 0.68 : 0.56);
+    const fillLight = new THREE.DirectionalLight(0x7ea2cc, isLightStudio ? 0.62 : 0.54);
     fillLight.position.set(-2.9, 1.4, 2.2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(themeRimColor, isLightStudio ? 0.65 : 1.35);
+    const rimLight = new THREE.DirectionalLight(themeRimColor, isLightStudio ? 0.55 : 1.42);
     rimLight.position.set(-1.9, 2.5, -3.3);
     scene.add(rimLight);
 
-    const backFill = new THREE.DirectionalLight(0x9cb4d4, isLightStudio ? 0.7 : 0.68);
+    const backFill = new THREE.DirectionalLight(0x9cb4d4, isLightStudio ? 0.64 : 0.72);
     backFill.position.set(2.3, 1.3, -3.0);
     scene.add(backFill);
 
@@ -421,6 +408,11 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       uMode: { value: 0 },
       uWinter: { value: winterModeRef.current ? 1 : 0 },
       uReducedMotion: { value: reducedMotionRef.current ? 1 : 0 },
+      uIsLight: { value: isLightStudio ? 1 : 0 },
+      uGenderFemale: { value: morphParamsRef.current.isFemale ? 1 : 0 },
+      uShowApparel: { value: 1 },
+      uModelHeight: { value: 1.988 },
+      uSwapAlpha: { value: 1 },
     };
     snowPoints.visible = shaderUniforms.uWinter.value > 0.01;
     scene.add(snowPoints);
@@ -490,52 +482,44 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     floorDisc.position.y = -1.0;
     athleteGroup.add(floorDisc);
 
-    let bodyGeo: THREE.BufferGeometry | null = null;
+    // Grounded pivot anchored at floor level so swap-scale & Digital Twin keep feet glued to pedestal
+    const bodyPivot = new THREE.Group();
+    bodyPivot.position.y = SCULPTURE_FLOOR_Y;
+    athleteGroup.add(bodyPivot);
+
+    interface CachedGenderEntry {
+      gender: AthleteGender;
+      geo: THREE.BufferGeometry;
+      mesh: THREE.SkinnedMesh;
+      poseRig: AthletePoseRig;
+      muscles: Uint8Array;
+      ao: Float32Array;
+      colorAttr: THREE.BufferAttribute;
+      glowAttr: THREE.BufferAttribute;
+      focusAttr: THREE.BufferAttribute;
+      height: number;
+    }
+
+    const modelCache: Partial<Record<AthleteGender, CachedGenderEntry>> = {};
+    const pendingLoads: Partial<Record<AthleteGender, boolean>> = {};
+    let activeGender: AthleteGender | null = null;
     let bodyMat: THREE.MeshStandardMaterial | null = null;
-    let baseTrimmedPos: Float32Array | null = null;
-    let posAttr: THREE.BufferAttribute | null = null;
-    let normAttr: THREE.BufferAttribute | null = null;
-    let handMat: THREE.MeshStandardMaterial | null = null;
     const wireBodyMat = new THREE.MeshBasicMaterial({
       vertexColors: true,
       wireframe: true,
       transparent: true,
       opacity: 0.78,
     });
-    const wireHandMat = new THREE.MeshBasicMaterial({
-      color: isLightStudio ? 0x64748b : 0x94a3b8,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.68,
-    });
-    let leftHandGroup: THREE.Group | null = null;
-    let rightHandGroup: THREE.Group | null = null;
-    let leftHandMesh: THREE.Mesh | null = null;
-    let rightHandMesh: THREE.Mesh | null = null;
-    let femalePonytailGroup: THREE.Group | null = null;
-    const ponytailMats: THREE.MeshStandardMaterial[] = [];
-    let femaleApparelMesh: THREE.SkinnedMesh | null = null;
-    let femaleApparelGeo: THREE.BufferGeometry | null = null;
-    let femaleApparelMat: THREE.MeshStandardMaterial | null = null;
-    let femaleApparelMap: Int32Array | null = null;
 
-    // Preallocated morph buffers for smooth ~260ms male <-> female & Digital Twin transitions
-    let morphFromPos: Float32Array | null = null;
-    let morphToPos: Float32Array | null = null;
-    let morphFromNorm: Float32Array | null = null;
-    let morphToNorm: Float32Array | null = null;
-    let morphScratchGeo: THREE.BufferGeometry | null = null;
-    let morphInitialized = false;
-    let morphProgress = 1;
-    const MORPH_DURATION_SEC = 0.26;
-    let currentHandScale = morphParamsRef.current.isFemale ? 0.90 : 1.0;
-    let morphFromHandScale = currentHandScale;
-    let morphToHandScale = currentHandScale;
-    let currentFemaleBlend = morphParamsRef.current.isFemale ? 1 : 0;
-    let morphFromFemaleBlend = currentFemaleBlend;
-    let morphToFemaleBlend = currentFemaleBlend;
+    // Smooth ~200ms fade/scale swap state between male and female GLB meshes (zero-GC in rAF)
+    const SWAP_DURATION_SEC = 0.20;
+    let swapTargetGender: AthleteGender = morphParamsRef.current.gender;
+    let swapProgress = 1;
+    let swappedAtMidpoint = true;
+    let swapScale = 1;
+    let curTwinScaleX = 1;
+    let curTwinScaleZ = 1;
     let appliedRenderMode: string | null = null;
-    let lastHeatmapFemaleBlend = -1;
 
     // X-Ray / Biomechanics internal joint stress indicators (shoulders, lower back, knees)
     const jointNodesGroup = new THREE.Group();
@@ -545,11 +529,11 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const xrayMidColor = new THREE.Color(0xf59e0b);
     const xrayHighColor = new THREE.Color(0xf43f5e);
     const jointSpecs: Array<{ pos: [number, number, number]; muscles: MuscleGroupId[] }> = [
-      { pos: [-0.22, 0.56, -0.01], muscles: ['front_delts', 'side_delts', 'chest'] },
-      { pos: [0.22, 0.56, -0.01], muscles: ['front_delts', 'side_delts', 'chest'] },
-      { pos: [0, 0.12, -0.05], muscles: ['lower_back', 'glutes', 'core'] },
-      { pos: [-0.14, -0.47, 0.02], muscles: ['quads', 'hamstrings', 'calves'] },
-      { pos: [0.14, -0.47, 0.02], muscles: ['quads', 'hamstrings', 'calves'] },
+      { pos: [-0.21, 0.53, -0.04], muscles: ['front_delts', 'side_delts', 'chest'] },
+      { pos: [0.21, 0.53, -0.04], muscles: ['front_delts', 'side_delts', 'chest'] },
+      { pos: [0, 0.16, -0.06], muscles: ['lower_back', 'glutes', 'core'] },
+      { pos: [-0.14, -0.43, -0.03], muscles: ['quads', 'hamstrings', 'calves'] },
+      { pos: [0.14, -0.43, -0.03], muscles: ['quads', 'hamstrings', 'calves'] },
     ];
     const jointSphereGeo = new THREE.SphereGeometry(0.036, 14, 12);
     const jointMeshes = jointSpecs.map((js) => {
@@ -565,144 +549,72 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       return { mesh: m, mat, muscles: js.muscles };
     });
 
-    const syncFemaleApparelGeometry = () => {
-      if (!femaleApparelGeo || !femaleApparelMap || !posAttr || !normAttr) return;
-      const bPosArr = posAttr.array as Float32Array;
-      const bNormArr = normAttr.array as Float32Array;
-      const aPosAttr = femaleApparelGeo.getAttribute('position') as THREE.BufferAttribute;
-      const aNormAttr = femaleApparelGeo.getAttribute('normal') as THREE.BufferAttribute;
-      const aPosArr = aPosAttr.array as Float32Array;
-      const aNormArr = aNormAttr.array as Float32Array;
-      const offset = 0.008;
-      const len = femaleApparelMap.length;
-      for (let i = 0; i < len; i++) {
-        const src3 = femaleApparelMap[i] * 3;
-        const dst3 = i * 3;
-        const nx = bNormArr[src3];
-        const ny = bNormArr[src3 + 1];
-        const nz = bNormArr[src3 + 2];
-        aPosArr[dst3] = bPosArr[src3] + nx * offset;
-        aPosArr[dst3 + 1] = bPosArr[src3 + 1] + ny * offset;
-        aPosArr[dst3 + 2] = bPosArr[src3 + 2] + nz * offset;
-        aNormArr[dst3] = nx;
-        aNormArr[dst3 + 1] = ny;
-        aNormArr[dst3 + 2] = nz;
-      }
-      aPosAttr.needsUpdate = true;
-      aNormAttr.needsUpdate = true;
-    };
-
-    const syncFemaleOverlayVisibility = (femaleBlend: number, mode: string) => {
-      const wantWire = mode === 'wireframe';
-      const wantXray = mode === 'xray';
-
-      if (femaleApparelMesh && femaleApparelMat) {
-        const showApparel = femaleBlend > 0.01 && !wantWire && !wantXray;
-        femaleApparelMesh.visible = showApparel;
-        if (showApparel) {
-          const wantTransparent = femaleBlend < 0.999;
-          if (femaleApparelMat.transparent !== wantTransparent) {
-            femaleApparelMat.transparent = wantTransparent;
-            femaleApparelMat.depthWrite = !wantTransparent;
-            femaleApparelMat.needsUpdate = true;
-          }
-          femaleApparelMat.opacity = femaleBlend;
-        }
-      }
-
-      if (femalePonytailGroup) {
-        const showHair = femaleBlend > 0.01;
-        femalePonytailGroup.visible = showHair;
-        if (showHair) {
-          const hairOpacity = wantXray ? 0.24 * femaleBlend : femaleBlend;
-          const wantTransparent = wantXray || femaleBlend < 0.999;
-          for (let i = 0; i < ponytailMats.length; i++) {
-            const hm = ponytailMats[i];
-            let matDirty = false;
-            if (hm.wireframe !== wantWire) {
-              hm.wireframe = wantWire;
-              matDirty = true;
-            }
-            if (hm.transparent !== wantTransparent) {
-              hm.transparent = wantTransparent;
-              hm.depthWrite = !wantTransparent;
-              matDirty = true;
-            }
-            hm.opacity = hairOpacity;
-            if (matDirty) hm.needsUpdate = true;
-          }
-        }
-      }
-    };
-
-    const beginDigitalTwinMorph = (instant: boolean) => {
-      if (!baseTrimmedPos || !posAttr || !normAttr || !morphFromPos || !morphToPos || !morphFromNorm || !morphToNorm || !morphScratchGeo) return;
-      const mp = morphParamsRef.current;
-      const livePos = posAttr.array as Float32Array;
-      const liveNorm = normAttr.array as Float32Array;
-
-      if (morphInitialized) {
-        morphFromPos.set(livePos);
-        morphFromNorm.set(liveNorm);
-      }
-
-      applyAnatomyMorph(baseTrimmedPos, morphToPos, {
-        gender: mp.gender,
-        chestScale: mp.chestScale,
-        waistScale: mp.waistScale,
-        shoulderScale: mp.shoulderScale,
-        thighScale: mp.thighScale,
-        armScale: mp.armScale,
+    const activateCachedGender = (gender: AthleteGender) => {
+      const entry = modelCache[gender];
+      if (!entry) return;
+      if (modelCache.male) modelCache.male.mesh.visible = gender === 'male';
+      if (modelCache.female) modelCache.female.mesh.visible = gender === 'female';
+      activeGender = gender;
+      bodyMesh = entry.mesh;
+      poseRig = entry.poseRig;
+      muscleData = entry.muscles;
+      aoData = entry.ao;
+      colorAttr = entry.colorAttr;
+      glowAttr = entry.glowAttr;
+      focusAttr = entry.focusAttr;
+      shaderUniforms.uGenderFemale.value = gender === 'female' ? 1 : 0;
+      shaderUniforms.uModelHeight.value = entry.height;
+      dirtyColorsRef.current = true;
+      applyRenderModeIfDirty(true);
+      applyAthletePoseSmooth(poseRig, poseIdRef.current, gender, 1.0, 0, {
+        reducedMotion: true,
       });
-      morphScratchGeo.computeVertexNormals();
+      updateVertexHeatmap(1 / 60, true);
+    };
 
-      morphFromHandScale = currentHandScale;
-      morphToHandScale = mp.isFemale ? 0.90 : 1.0;
-      morphFromFemaleBlend = currentFemaleBlend;
-      morphToFemaleBlend = mp.isFemale ? 1 : 0;
-
-      if (!morphInitialized || instant) {
-        morphInitialized = true;
-        morphProgress = 1;
-        livePos.set(morphToPos);
-        liveNorm.set(morphToNorm);
-        posAttr.needsUpdate = true;
-        normAttr.needsUpdate = true;
-        currentHandScale = morphToHandScale;
-        currentFemaleBlend = morphToFemaleBlend;
-        if (leftHandGroup) leftHandGroup.scale.setScalar(currentHandScale);
-        if (rightHandGroup) rightHandGroup.scale.setScalar(currentHandScale);
-        if (currentFemaleBlend > 0.005) syncFemaleApparelGeometry();
-        syncFemaleOverlayVisibility(currentFemaleBlend, renderModeRef.current);
+    const requestGenderSwap = (nextGender: AthleteGender, instant: boolean) => {
+      swapTargetGender = nextGender;
+      if (!modelCache[nextGender]) {
+        ensureGenderModel(nextGender);
+        return;
+      }
+      if (!activeGender || activeGender === nextGender) {
+        if (!activeGender) activateCachedGender(nextGender);
+        swapProgress = 1;
+        swappedAtMidpoint = true;
+        swapScale = 1;
+        shaderUniforms.uSwapAlpha.value = 1;
+        needsRender = true;
+        return;
+      }
+      if (instant) {
+        activateCachedGender(nextGender);
+        swapProgress = 1;
+        swappedAtMidpoint = true;
+        swapScale = 1;
+        shaderUniforms.uSwapAlpha.value = 1;
+        needsRender = true;
       } else {
-        morphProgress = 0;
+        swapProgress = 0;
+        swappedAtMidpoint = false;
+        needsRender = true;
       }
     };
 
-    const stepDigitalTwinMorph = (dt: number, reduced: boolean): boolean => {
-      if (morphProgress >= 1 || !posAttr || !normAttr || !morphFromPos || !morphToPos || !morphFromNorm || !morphToNorm) {
-        return false;
+    const stepGenderSwap = (dt: number, reduced: boolean): boolean => {
+      if (swapProgress >= 1) return false;
+      swapProgress = reduced ? 1 : Math.min(1, swapProgress + dt / SWAP_DURATION_SEC);
+      if (swapProgress >= 0.5 && !swappedAtMidpoint) {
+        swappedAtMidpoint = true;
+        if (modelCache[swapTargetGender]) {
+          activateCachedGender(swapTargetGender);
+        }
       }
-      morphProgress = reduced ? 1 : Math.min(1, morphProgress + dt / MORPH_DURATION_SEC);
-      // Smooth cubic ease-out for silky organic morphing
-      const inv = 1 - morphProgress;
-      const eased = 1 - inv * inv * inv;
-      const livePos = posAttr.array as Float32Array;
-      const liveNorm = normAttr.array as Float32Array;
-      blendMorphedGeometry(morphFromPos, morphToPos, morphFromNorm, morphToNorm, livePos, liveNorm, eased);
-      posAttr.needsUpdate = true;
-      normAttr.needsUpdate = true;
-
-      currentHandScale = morphFromHandScale + (morphToHandScale - morphFromHandScale) * eased;
-      if (leftHandGroup) leftHandGroup.scale.setScalar(currentHandScale);
-      if (rightHandGroup) rightHandGroup.scale.setScalar(currentHandScale);
-
-      currentFemaleBlend = morphFromFemaleBlend + (morphToFemaleBlend - morphFromFemaleBlend) * eased;
-      if (currentFemaleBlend > 0.005 || morphToFemaleBlend > 0.005) {
-        syncFemaleApparelGeometry();
-      }
-      syncFemaleOverlayVisibility(currentFemaleBlend, renderModeRef.current);
-      return morphProgress < 1;
+      const local = swapProgress < 0.5 ? 1 - swapProgress * 2 : (swapProgress - 0.5) * 2;
+      const eased = local * local * (3 - 2 * local);
+      shaderUniforms.uSwapAlpha.value = swapProgress >= 1 ? 1 : eased;
+      swapScale = swapProgress >= 1 ? 1 : 0.955 + 0.045 * eased;
+      return swapProgress < 1;
     };
 
     const applyRenderModeIfDirty = (force = false) => {
@@ -712,11 +624,15 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       shaderUniforms.uMode.value = mode === 'titanium' ? 0 : mode === 'bioscan' ? 1 : mode === 'wireframe' ? 2 : 3;
       const wantWire = mode === 'wireframe';
       const wantXray = mode === 'xray';
+      shaderUniforms.uShowApparel.value = wantWire || wantXray ? 0 : 1;
 
-      if (bodyMat && bodyMesh) {
+      if (bodyMat) {
         const targetBodyMat = wantWire ? wireBodyMat : bodyMat;
-        if (bodyMesh.material !== targetBodyMat) {
-          bodyMesh.material = targetBodyMat;
+        if (modelCache.male && modelCache.male.mesh.material !== targetBodyMat) {
+          modelCache.male.mesh.material = targetBodyMat;
+        }
+        if (modelCache.female && modelCache.female.mesh.material !== targetBodyMat) {
+          modelCache.female.mesh.material = targetBodyMat;
         }
         if (bodyMat.transparent !== wantXray) {
           bodyMat.transparent = wantXray;
@@ -724,27 +640,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           bodyMat.depthWrite = !wantXray;
           bodyMat.needsUpdate = true;
         }
-        bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : mode === 'xray' ? 0.1 : 0.25;
-        bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : mode === 'xray' ? 0.15 : 0.35;
+        bodyMat.metalness = mode === 'titanium' ? 0.10 : mode === 'bioscan' ? 0.10 : 0.08;
+        bodyMat.roughness = mode === 'titanium' ? 0.66 : mode === 'bioscan' ? 0.68 : mode === 'xray' ? 0.35 : 0.66;
       }
 
-      if (handMat) {
-        const targetHandMat = wantWire ? wireHandMat : handMat;
-        if (leftHandMesh && leftHandMesh.material !== targetHandMat) {
-          leftHandMesh.material = targetHandMat;
-        }
-        if (rightHandMesh && rightHandMesh.material !== targetHandMat) {
-          rightHandMesh.material = targetHandMat;
-        }
-        if (handMat.transparent !== wantXray) {
-          handMat.transparent = wantXray;
-          handMat.opacity = wantXray ? 0.28 : 1.0;
-          handMat.depthWrite = !wantXray;
-          handMat.needsUpdate = true;
-        }
-      }
-
-      syncFemaleOverlayVisibility(currentFemaleBlend, mode);
       jointNodesGroup.visible = wantXray;
       needsRender = true;
     };
@@ -774,7 +673,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       const focAlpha = !heatmapInitialized || reduced ? 1 : dampAlpha(12, dt);
 
       let maxDelta = 0;
-      let changed = dirtyColorsRef.current || !heatmapInitialized || Math.abs(currentFemaleBlend - lastHeatmapFemaleBlend) > 1e-3;
+      let changed = dirtyColorsRef.current || !heatmapInitialized;
 
       for (let m = 0; m < 14; m++) {
         const raw = (loads[ALL_MUSCLE_IDS[m]] || 0) * 0.01;
@@ -807,14 +706,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
       heatmapInitialized = true;
       dirtyColorsRef.current = false;
-      lastHeatmapFemaleBlend = currentFemaleBlend;
 
       const colors = colorAttr.array as Float32Array;
       const glows = glowAttr.array as Float32Array;
       const focuses = focusAttr.array as Float32Array;
       const n = glows.length;
       const isRec = viewModeRef.current === 'recovery';
-      const maleShortsWeight = 1 - currentFemaleBlend;
 
       for (let i = 0; i < n; i++) {
         const off = i * 4;
@@ -871,20 +768,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           glows[i] = smoothHeat * (isRec ? 0.44 : 0.52);
           focuses[i] = 0;
         } else {
-          // Matte athletic apparel (male compression shorts fade smoothly during male <-> female morph)
-          let shortsMul = 1.0;
-          if (maleShortsWeight > 0.005 && baseTrimmedPos) {
-            const rawMaleMul = getApparelShadeMultiplier(
-              baseTrimmedPos[i * 3],
-              baseTrimmedPos[i * 3 + 1],
-              baseTrimmedPos[i * 3 + 2],
-              'male'
-            );
-            shortsMul = 1.0 + (rawMaleMul - 1.0) * maleShortsWeight;
-          }
-          colors[cOff] = bR * shortsMul;
-          colors[cOff + 1] = bG * shortsMul;
-          colors[cOff + 2] = bB * shortsMul;
+          // Male shorts are masked crisply per-pixel via MALE_SHORTS_FRAGMENT_GLSL (0 jagged vertices)
+          colors[cOff] = bR;
+          colors[cOff + 1] = bG;
+          colors[cOff + 2] = bB;
           glows[i] = 0;
           focuses[i] = 0;
         }
@@ -908,26 +795,21 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       renderer.toneMappingExposure = isLightStudio ? 1.12 : 1.02;
 
       themeRimColor.set(nextAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
+      shaderUniforms.uIsLight.value = isLightStudio ? 1 : 0;
       hemi.color.setHex(isLightStudio ? 0xffffff : 0xdbe6f6);
       hemi.groundColor.setHex(isLightStudio ? 0xd4d4d0 : 0x0a0d14);
-      hemi.intensity = isLightStudio ? 1.18 : 0.62;
-      keyLight.intensity = isLightStudio ? 1.85 : 1.55;
-      fillLight.intensity = isLightStudio ? 0.68 : 0.56;
+      hemi.intensity = isLightStudio ? 1.12 : 0.68;
+      keyLight.intensity = isLightStudio ? 1.48 : 1.32;
+      fillLight.intensity = isLightStudio ? 0.62 : 0.54;
       rimLight.color.copy(themeRimColor);
-      rimLight.intensity = isLightStudio ? 0.65 : 1.35;
-      backFill.intensity = isLightStudio ? 0.7 : 0.68;
+      rimLight.intensity = isLightStudio ? 0.55 : 1.42;
+      backFill.intensity = isLightStudio ? 0.64 : 0.72;
 
       ringMat.color.copy(themeRimColor);
       outerRingMat.color.setHex(isLightStudio ? 0x111214 : 0xffffff);
       ftShadowMat.opacity = isLightStudio ? 0.52 : 1.0;
       discMat.color.setHex(isLightStudio ? 0xd8dce3 : 0x07090d);
       discMat.opacity = isLightStudio ? 0.35 : 0.5;
-      wireHandMat.color.setHex(isLightStudio ? 0x64748b : 0x94a3b8);
-      if (handMat) handMat.color.setHex(isLightStudio ? 0xd4d8e0 : 0x7b8596);
-      if (femaleApparelMat) {
-        femaleApparelMat.color.setHex(isLightStudio ? 0x2f3545 : 0x262b38);
-        femaleApparelMat.envMapIntensity = isLightStudio ? 0.65 : 0.78;
-      }
 
       const oldEnvRT = envRT;
       envRT = createDarkStudioEnvironment(renderer, isLightStudio, nextAccent);
@@ -947,201 +829,189 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       attributeFilter: ['data-theme', 'style'],
     });
 
-    loadAthleteSculpture()
-      .then((sc) => {
-        if (cancelled) return;
-        muscleData = sc.muscles;
-        aoData = sc.ao;
+    const ensureBodyMaterial = (): THREE.MeshStandardMaterial => {
+      if (bodyMat) return bodyMat;
+      bodyMat = isMobileViewport
+        ? new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            dithering: true,
+            bumpMap: getMicroReliefBumpMap(),
+            bumpScale: 0.009,
+            roughness: 0.66,
+            metalness: 0.10,
+            envMapIntensity: 0.56,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            vertexColors: true,
+            dithering: true,
+            bumpMap: getMicroReliefBumpMap(),
+            bumpScale: 0.009,
+            roughness: 0.66,
+            metalness: 0.10,
+            clearcoat: 0.05,
+            clearcoatRoughness: 0.62,
+            envMapIntensity: 0.56,
+          });
 
-        bodyGeo = new THREE.BufferGeometry();
-        const trimmed = trimPrimitiveHands(sc.positions, sc.indices);
-        baseTrimmedPos = new Float32Array(trimmed.positions);
-        const livePos = new Float32Array(trimmed.positions);
-        const liveNorm = new Float32Array(sc.normals);
-        posAttr = new THREE.BufferAttribute(livePos, 3);
-        normAttr = new THREE.BufferAttribute(liveNorm, 3);
-        bodyGeo.setAttribute('position', posAttr);
-        bodyGeo.setAttribute('normal', normAttr);
-        bodyGeo.setIndex(new THREE.BufferAttribute(trimmed.indices, 1));
+      // Custom Matte Sculpture / Apparel / Bioscan / Swap-Fade Shader Patch (0 extra draw calls)
+      bodyMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = shaderUniforms.uTime;
+        shader.uniforms.uMode = shaderUniforms.uMode;
+        shader.uniforms.uWinter = shaderUniforms.uWinter;
+        shader.uniforms.uReducedMotion = shaderUniforms.uReducedMotion;
+        shader.uniforms.uIsLight = shaderUniforms.uIsLight;
+        shader.uniforms.uGenderFemale = shaderUniforms.uGenderFemale;
+        shader.uniforms.uShowApparel = shaderUniforms.uShowApparel;
+        shader.uniforms.uModelHeight = shaderUniforms.uModelHeight;
+        shader.uniforms.uSwapAlpha = shaderUniforms.uSwapAlpha;
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nattribute float aGlow;\nattribute float aFocus;\nattribute vec3 aBasePos;\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalNy;\nvarying vec3 vBasePos;\nuniform float uTime;\nuniform float uReducedMotion;\nuniform float uModelHeight;'
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vGlow = aGlow;
+            vFocus = aFocus;
+            vBasePos = aBasePos;
+            vLocalNy = position.y / max(uModelHeight, 0.001);
+            float chestMask = smoothstep(0.60, 0.71, vLocalNy) * (1.0 - smoothstep(0.79, 0.86, vLocalNy));
+            float breath = (1.0 - uReducedMotion) * sin(uTime * 1.85) * 0.0055 * chestMask;
+            transformed.xz *= (1.0 + breath);`
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalNy;\nvarying vec3 vBasePos;\nuniform float uTime;\nuniform float uMode;\nuniform float uWinter;\nuniform float uReducedMotion;\nuniform float uIsLight;\nuniform float uGenderFemale;\nuniform float uShowApparel;\nuniform float uModelHeight;\nuniform float uSwapAlpha;\n${GLB_APPAREL_COMMON_GLSL}`
+          )
+          .replace(
+            '#include <clipping_planes_fragment>',
+            `#include <clipping_planes_fragment>\nif (uSwapAlpha < 0.999 && icBayer4x4(gl_FragCoord.xy) > uSwapAlpha) discard;`
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>\n${GLB_APPAREL_COLOR_GLSL}`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>\nif (uShowApparel > 0.5 && icApparel.x > 0.001) roughnessFactor = mix(roughnessFactor, 0.88, icApparel.x);`
+          )
+          .replace(
+            '#include <metalnessmap_fragment>',
+            `#include <metalnessmap_fragment>\nif (uShowApparel > 0.5 && icApparel.x > 0.001) metalnessFactor = mix(metalnessFactor, 0.03, icApparel.x);`
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+            vec3 nDir = normalize(vNormal);
+            vec3 vDir = normalize(vViewPosition);
+            float fresnelBase = 1.0 - clamp(abs(dot(nDir, vDir)), 0.0, 1.0);
+            float fresnel = fresnelBase * fresnelBase * fresnelBase;
+            float focusPulseWave = uReducedMotion > 0.5 ? 0.5 : (0.5 + 0.5 * sin(uTime * 4.0));
+            float effectiveGlow = mix(vGlow, vFocus * (0.42 + focusPulseWave * 0.34), step(0.01, vFocus));
+            // Soft matte contour rim-light in dark themes only (0 base emissive in luma-light)
+            if (uMode > 2.5) {
+              totalEmissiveRadiance += vec3(0.42, 0.86, 1.0) * fresnel * 0.78;
+            } else {
+              vec3 baseRim = mix(vec3(0.84, 0.90, 1.0), vec3(0.54, 0.86, 1.0), uWinter * (1.0 - smoothstep(0.05, 0.45, effectiveGlow)));
+              totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.28 : (0.16 + uWinter * 0.10)) * (1.0 - uIsLight);
+            }
+            // 3-tier subsurface muscle heatmap: ice-silver (low) -> amber (mid) -> coral-crimson (peak)
+            vec3 lowHeat = vec3(0.66, 0.80, 0.96);
+            vec3 midHeat = vec3(0.98, 0.62, 0.22);
+            vec3 peakHeat = vec3(0.96, 0.24, 0.46);
+            vec3 heatCol = mix(lowHeat, midHeat, smoothstep(0.08, 0.44, effectiveGlow));
+            heatCol = mix(heatCol, peakHeat, smoothstep(0.45, 0.86, effectiveGlow));
+            float pulse = uReducedMotion > 0.5 ? 1.0 : (0.92 + 0.08 * sin(uTime * 3.1));
+            float reliefMask = 0.50 + 0.50 * fresnel;
+            float heatGain = mix(uMode > 0.5 ? 0.90 : 0.66, 0.0, uIsLight);
+            totalEmissiveRadiance += heatCol * effectiveGlow * reliefMask * pulse * heatGain;
+            // Bioscan animated laser sweep
+            if (uMode > 0.5 && uMode < 1.5) {
+              float scanNy = uReducedMotion > 0.5 ? 0.62 : (0.50 + 0.44 * sin(uTime * 1.35));
+              float dScan = (vLocalNy - scanNy) * 28.0;
+              float band = exp(-dScan * dScan);
+              totalEmissiveRadiance += vec3(0.96, 0.36, 0.58) * band * mix(0.55, 0.25, uIsLight);
+            }
+            ${GLB_APPAREL_EMISSIVE_GLSL}`
+          );
+      };
+      return bodyMat;
+    };
 
-        morphFromPos = new Float32Array(baseTrimmedPos.length);
-        morphToPos = new Float32Array(baseTrimmedPos.length);
-        morphFromNorm = new Float32Array(sc.normals.length);
-        morphToNorm = new Float32Array(sc.normals.length);
-        morphScratchGeo = new THREE.BufferGeometry();
-        morphScratchGeo.setAttribute('position', new THREE.BufferAttribute(morphToPos, 3));
-        morphScratchGeo.setAttribute('normal', new THREE.BufferAttribute(morphToNorm, 3));
-        morphScratchGeo.setIndex(new THREE.BufferAttribute(trimmed.indices, 1));
+    const buildCachedGenderEntry = (model: DecodedAthleticModel): CachedGenderEntry => {
+      const geo = new THREE.BufferGeometry();
+      const posCopy = new Float32Array(model.positions);
+      const normCopy = new Float32Array(model.normals);
+      const basePosCopy = new Float32Array(model.positions);
+      geo.setAttribute('position', new THREE.BufferAttribute(posCopy, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(normCopy, 3));
+      geo.setAttribute('aBasePos', new THREE.BufferAttribute(basePosCopy, 3));
+      geo.setIndex(new THREE.BufferAttribute(model.indices, 1));
 
-        const colors = new Float32Array(sc.numVerts * 3);
-        const glows = new Float32Array(sc.numVerts);
-        const focuses = new Float32Array(sc.numVerts);
-        colorAttr = new THREE.BufferAttribute(colors, 3);
-        glowAttr = new THREE.BufferAttribute(glows, 1);
-        focusAttr = new THREE.BufferAttribute(focuses, 1);
-        bodyGeo.setAttribute('color', colorAttr);
-        bodyGeo.setAttribute('aGlow', glowAttr);
-        bodyGeo.setAttribute('aFocus', focusAttr);
+      const colors = new Float32Array(model.numVerts * 3);
+      const glows = new Float32Array(model.numVerts);
+      const focuses = new Float32Array(model.numVerts);
+      const cAttr = new THREE.BufferAttribute(colors, 3);
+      const gAttr = new THREE.BufferAttribute(glows, 1);
+      const fAttr = new THREE.BufferAttribute(focuses, 1);
+      geo.setAttribute('color', cAttr);
+      geo.setAttribute('aGlow', gAttr);
+      geo.setAttribute('aFocus', fAttr);
 
-        bodyMat = isMobileViewport
-          ? new THREE.MeshStandardMaterial({
-              vertexColors: true,
-              bumpMap: getMicroReliefBumpMap(),
-              bumpScale: 0.011,
-              roughness: 0.68,
-              metalness: 0.14,
-            })
-          : new THREE.MeshPhysicalMaterial({
-              vertexColors: true,
-              bumpMap: getMicroReliefBumpMap(),
-              bumpScale: 0.011,
-              roughness: 0.68,
-              metalness: 0.14,
-              clearcoat: 0.08,
-              clearcoatRoughness: 0.55,
-            });
+      const rig = attachGlbAthleteSkinWeights(geo, basePosCopy, model.gender, model.height);
+      const mat = renderModeRef.current === 'wireframe' ? wireBodyMat : ensureBodyMaterial();
+      const mesh = new THREE.SkinnedMesh(geo, mat);
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.add(rig.pelvis);
+      mesh.bind(rig.skeleton);
+      bodyPivot.add(mesh);
 
-        // Custom Titanium / Bioscan / Wireframe Studio Shader Patch (GPU focus pulse, zero CPU vertex loop)
-        bodyMat.onBeforeCompile = (shader) => {
-          shader.uniforms.uTime = shaderUniforms.uTime;
-          shader.uniforms.uMode = shaderUniforms.uMode;
-          shader.uniforms.uWinter = shaderUniforms.uWinter;
-          shader.uniforms.uReducedMotion = shaderUniforms.uReducedMotion;
-          shader.vertexShader = shader.vertexShader
-            .replace(
-              '#include <common>',
-              '#include <common>\nattribute float aGlow;\nattribute float aFocus;\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uReducedMotion;'
-            )
-            .replace(
-              '#include <begin_vertex>',
-              `#include <begin_vertex>
-              vGlow = aGlow;
-              vFocus = aFocus;
-              vLocalY = position.y;
-              float chestMask = smoothstep(0.18, 0.44, position.y) * (1.0 - smoothstep(0.56, 0.78, position.y));
-              float breath = (1.0 - uReducedMotion) * sin(uTime * 1.85) * 0.0058 * chestMask;
-              transformed.xz *= (1.0 + breath);`
-            );
-          shader.fragmentShader = shader.fragmentShader
-            .replace(
-              '#include <common>',
-              '#include <common>\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uMode;\nuniform float uWinter;\nuniform float uReducedMotion;'
-            )
-            .replace(
-              '#include <emissivemap_fragment>',
-              `#include <emissivemap_fragment>
-              vec3 nDir = normalize(vNormal);
-              vec3 vDir = normalize(vViewPosition);
-              float fresnel = pow(1.0 - clamp(abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
-              float focusPulseWave = uReducedMotion > 0.5 ? 0.5 : (0.5 + 0.5 * sin(uTime * 4.0));
-              float effectiveGlow = mix(vGlow, vFocus * (0.42 + focusPulseWave * 0.34), step(0.01, vFocus));
-              // Sculpted titanium studio rim contour (crisp icy-cyan hologram edge in X-Ray mode)
-              if (uMode > 2.5) {
-                totalEmissiveRadiance += vec3(0.42, 0.86, 1.0) * fresnel * 0.78;
-              } else {
-                vec3 baseRim = mix(vec3(0.84, 0.90, 1.0), vec3(0.54, 0.86, 1.0), uWinter * (1.0 - smoothstep(0.05, 0.45, effectiveGlow)));
-                totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.32 : (0.18 + uWinter * 0.10));
-              }
-              // 3-tier subsurface muscle heatmap: ice-silver (low) -> amber (mid) -> coral-crimson (peak)
-              vec3 lowHeat = vec3(0.66, 0.80, 0.96);
-              vec3 midHeat = vec3(0.98, 0.62, 0.22);
-              vec3 peakHeat = vec3(0.96, 0.24, 0.46);
-              vec3 heatCol = mix(lowHeat, midHeat, smoothstep(0.08, 0.44, effectiveGlow));
-              heatCol = mix(heatCol, peakHeat, smoothstep(0.45, 0.86, effectiveGlow));
-              float pulse = uReducedMotion > 0.5 ? 1.0 : (0.92 + 0.08 * sin(uTime * 3.1));
-              float reliefMask = 0.46 + 0.54 * fresnel;
-              totalEmissiveRadiance += heatCol * effectiveGlow * reliefMask * pulse * (uMode > 0.5 ? 0.92 : 0.64);
-              // Bioscan animated laser sweep
-              if (uMode > 0.5 && uMode < 1.5) {
-                float scanY = uReducedMotion > 0.5 ? 0.22 : sin(uTime * 1.35) * 0.88;
-                float band = exp(-pow((vLocalY - scanY) * 14.0, 2.0));
-                totalEmissiveRadiance += vec3(0.96, 0.36, 0.58) * band * 0.55;
-              }`
-            );
-        };
+      return {
+        gender: model.gender,
+        geo,
+        mesh,
+        poseRig: rig,
+        muscles: model.muscles,
+        ao: model.ao,
+        colorAttr: cAttr,
+        glowAttr: gAttr,
+        focusAttr: fAttr,
+        height: model.height,
+      };
+    };
 
-        poseRig = attachAthleteSkinWeights(bodyGeo, baseTrimmedPos);
-        bodyMesh = new THREE.SkinnedMesh(bodyGeo, bodyMat);
-        bodyMesh.frustumCulled = false;
-        bodyMesh.add(poseRig.pelvis);
-        bodyMesh.bind(poseRig.skeleton);
-        athleteGroup.add(bodyMesh);
-
-        // Attach sculpted 5-finger human hands (single merged BufferGeometry each) to forearm bones
-        handMat = isMobileViewport
-          ? new THREE.MeshStandardMaterial({
-              color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
-              roughness: 0.64,
-              metalness: 0.14,
-              bumpMap: getMicroReliefBumpMap(),
-              bumpScale: 0.008,
-            })
-          : new THREE.MeshPhysicalMaterial({
-              color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
-              roughness: 0.64,
-              metalness: 0.14,
-              clearcoat: 0.08,
-              clearcoatRoughness: 0.55,
-              bumpMap: getMicroReliefBumpMap(),
-              bumpScale: 0.008,
-            });
-        const downAxis = new THREE.Vector3(0, -1, 0);
-        leftHandGroup = createAnatomicalHand('left', 'relaxed', handMat);
-        leftHandGroup.position.set(WRIST_POS_LEFT.x + 0.355, WRIST_POS_LEFT.y - 0.29, WRIST_POS_LEFT.z + 0.014);
-        leftHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_LEFT.clone().normalize());
-        leftHandMesh = (leftHandGroup.children[0] as THREE.Mesh) || null;
-        if (leftHandMesh) leftHandMesh.castShadow = false;
-
-        rightHandGroup = createAnatomicalHand('right', 'relaxed', handMat);
-        rightHandGroup.position.set(WRIST_POS_RIGHT.x - 0.355, WRIST_POS_RIGHT.y - 0.29, WRIST_POS_RIGHT.z + 0.014);
-        rightHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_RIGHT.clone().normalize());
-        rightHandMesh = (rightHandGroup.children[0] as THREE.Mesh) || null;
-        if (rightHandMesh) rightHandMesh.castShadow = false;
-
-        poseRig.lForeArm.add(leftHandGroup);
-        poseRig.rForeArm.add(rightHandGroup);
-
-        femalePonytailGroup = createFemalePonytail(handMat);
-        femalePonytailGroup.position.set(0, -0.14, 0);
-        ponytailMats.length = 0;
-        for (let i = 0; i < femalePonytailGroup.children.length; i++) {
-          const child = femalePonytailGroup.children[i] as THREE.Mesh;
-          if (child.isMesh) {
-            child.castShadow = false;
-            const mat = child.material as THREE.MeshStandardMaterial | undefined;
-            if (mat) ponytailMats.push(mat);
+    const ensureGenderModel = (gender: AthleteGender) => {
+      if (modelCache[gender] || pendingLoads[gender]) return;
+      pendingLoads[gender] = true;
+      loadAthleticModel(gender)
+        .then((model) => {
+          pendingLoads[gender] = false;
+          if (cancelled) return;
+          modelCache[gender] = buildCachedGenderEntry(model);
+          if (swapTargetGender === gender) {
+            if (!activeGender) {
+              activateCachedGender(gender);
+              dirtyMorphRef.current = false;
+              setStatus('ready');
+            } else if (activeGender !== gender) {
+              requestGenderSwap(gender, reducedMotionRef.current);
+            }
+            needsRender = true;
+            startAnim();
           }
-        }
-        poseRig.torso.add(femalePonytailGroup);
-
-        if (bodyGeo && baseTrimmedPos) {
-          const builtApp = buildApparelOverlayGeometry(bodyGeo, baseTrimmedPos, 'female', 0.008);
-          femaleApparelGeo = builtApp.geo;
-          femaleApparelMap = builtApp.sourceVertexMap;
-          femaleApparelMat = createPremiumApparelMaterial(isLightStudio);
-          femaleApparelMesh = new THREE.SkinnedMesh(femaleApparelGeo, femaleApparelMat);
-          femaleApparelMesh.castShadow = false;
-          femaleApparelMesh.receiveShadow = false;
-          femaleApparelMesh.frustumCulled = false;
-          femaleApparelMesh.bind(poseRig.skeleton, bodyMesh.bindMatrix);
-          athleteGroup.add(femaleApparelMesh);
-        }
-
-        // Apply initial morph, pose, render mode & heatmap instantaneously on first load
-        beginDigitalTwinMorph(true);
-        dirtyMorphRef.current = false;
-        applyRenderModeIfDirty(true);
-        applyAthletePoseSmooth(poseRig, poseIdRef.current, morphParamsRef.current.gender, 1.0, 0, {
-          reducedMotion: true,
+        })
+        .catch(() => {
+          pendingLoads[gender] = false;
+          if (!cancelled && !activeGender) {
+            setStatus('model-error');
+          }
         });
-        updateVertexHeatmap(1 / 60, true);
-        needsRender = true;
-        startAnim();
-        setStatus('ready');
-      })
-      .catch(() => {
-        if (!cancelled) setStatus('model-error');
-      });
+    };
+
+    ensureGenderModel(morphParamsRef.current.gender);
 
     // ================= POINTER ORBIT + DIRECT SKIN RAYCAST =================
     const raycaster = new THREE.Raycaster();
@@ -1329,13 +1199,27 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         sp.needsUpdate = true;
       }
 
-      // Smooth ~260ms male <-> female & Digital Twin morph
-      if (dirtyMorphRef.current && baseTrimmedPos) {
-        beginDigitalTwinMorph(reduced);
+      // Smooth ~200ms M<->F fade/scale swap + zero-GC Digital Twin scale damping
+      if (dirtyMorphRef.current) {
+        requestGenderSwap(morphParamsRef.current.gender, reduced);
         dirtyMorphRef.current = false;
         needsRender = true;
       }
-      const isMorphing = stepDigitalTwinMorph(dt, reduced);
+      const isSwapping = stepGenderSwap(dt, reduced);
+      const mpNow = morphParamsRef.current;
+      const targetTwinX = Math.max(0.90, Math.min(1.14, 0.5 * (mpNow.shoulderScale + mpNow.thighScale)));
+      const targetTwinZ = Math.max(0.90, Math.min(1.14, 0.5 * (mpNow.chestScale + mpNow.waistScale)));
+      if (reduced) {
+        curTwinScaleX = targetTwinX;
+        curTwinScaleZ = targetTwinZ;
+      } else {
+        curTwinScaleX = THREE.MathUtils.damp(curTwinScaleX, targetTwinX, 9.0, dt);
+        curTwinScaleZ = THREE.MathUtils.damp(curTwinScaleZ, targetTwinZ, 9.0, dt);
+      }
+      const isTwinScaling =
+        Math.abs(targetTwinX - curTwinScaleX) > 1e-3 ||
+        Math.abs(targetTwinZ - curTwinScaleZ) > 1e-3;
+      bodyPivot.scale.set(swapScale * curTwinScaleX, swapScale, swapScale * curTwinScaleZ);
 
       // Dirty-flagged renderMode switching (zero per-frame arrays or .traverse)
       applyRenderModeIfDirty();
@@ -1397,8 +1281,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         ? 0
         : THREE.MathUtils.damp(currentScrollTiltRef.current, targetScrollTilt, 6.0, dt);
 
-      if (poseRig) {
-        applyAthletePoseSmooth(poseRig, poseIdRef.current, morphParamsRef.current.gender, 0.12, elapsedSec, {
+      if (poseRig && activeGender) {
+        applyAthletePoseSmooth(poseRig, poseIdRef.current, activeGender, 0.12, elapsedSec, {
           dt,
           lambda: 8.5,
           reducedMotion: reduced,
@@ -1440,7 +1324,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         needsRender ||
         isDraggingRef.current ||
         (autoSpinRef.current && !reduced) ||
-        isMorphing ||
+        isSwapping ||
+        isTwinScaling ||
         isHeatmapRamping ||
         isAngleMoving ||
         isCameraMoving ||
@@ -1494,15 +1379,16 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       domEl.removeEventListener('pointerup', onPointerUp);
       domEl.removeEventListener('pointercancel', onPointerUp);
       disposeObject3DResources(scene);
-      bodyGeo?.dispose();
+      if (modelCache.male) {
+        modelCache.male.geo.dispose();
+        modelCache.male.poseRig.skeleton.dispose();
+      }
+      if (modelCache.female) {
+        modelCache.female.geo.dispose();
+        modelCache.female.poseRig.skeleton.dispose();
+      }
       bodyMat?.dispose();
-      handMat?.dispose();
-      femaleApparelGeo?.dispose();
-      femaleApparelMat?.dispose();
-      morphScratchGeo?.dispose();
-      poseRig?.skeleton.dispose();
       wireBodyMat.dispose();
-      wireHandMat.dispose();
       jointSphereGeo.dispose();
       ftShadowTex.dispose();
       envRT.dispose();
@@ -1681,7 +1567,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => {
-                  resetSculptureCache();
+                  resetAthleticModelCache();
                   setStatus('loading');
                   setRetryTick((t) => t + 1);
                 }}

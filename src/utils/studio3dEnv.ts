@@ -32,19 +32,19 @@ export function createDarkStudioEnvironment(
     envScene.add(mesh);
   };
 
-  // Left vertical key softbox (warm studio white)
-  addPanel(2.4, 6.2, [-5.5, 2.2, 3.8], [0, 0.5, 0], 0xfff8f0, isLightTheme ? 2.4 : 2.1);
+  // Left vertical key softbox (wide warm studio diffuser — soft gradient, no latex hotspot)
+  addPanel(3.4, 6.8, [-5.6, 2.3, 3.8], [0, 0.5, 0], 0xfff8f0, isLightTheme ? 1.85 : 1.55);
   // Right vertical fill softbox (cool alpine silver)
-  addPanel(2.0, 5.8, [5.6, 1.8, 3.2], [0, 0.5, 0], 0xdbeafe, isLightTheme ? 1.8 : 1.35);
+  addPanel(3.0, 6.4, [5.6, 1.8, 3.2], [0, 0.5, 0], 0xdbeafe, isLightTheme ? 1.4 : 1.05);
   // Overhead sculpted top-strip light
-  addPanel(5.2, 1.4, [0, 6.4, 0.8], [0, 0, 0], 0xf8fafc, isLightTheme ? 2.0 : 1.5);
-  // Back-left theme-accent rim softbox
+  addPanel(5.8, 1.9, [0, 6.5, 0.8], [0, 0, 0], 0xf8fafc, isLightTheme ? 1.45 : 1.1);
+  // Back-left theme-accent rim softbox (sculpted matte silhouette contour)
   const rimCol = accentHex || (isLightTheme ? '#e54826' : '#ff6b9d');
-  addPanel(2.2, 5.2, [-3.6, 2.6, -5.2], [0, 0.4, 0], rimCol, isLightTheme ? 1.1 : 1.75);
+  addPanel(2.6, 5.6, [-3.6, 2.6, -5.2], [0, 0.4, 0], rimCol, isLightTheme ? 0.9 : 1.45);
   // Back-right subtle cool rim
-  addPanel(1.8, 4.6, [3.8, 2.0, -5.0], [0, 0.4, 0], 0x94a3b8, isLightTheme ? 1.1 : 0.95);
+  addPanel(2.4, 5.2, [3.8, 2.0, -5.0], [0, 0.4, 0], 0x94a3b8, isLightTheme ? 0.85 : 0.92);
 
-  const envRT = pmrem.fromScene(envScene, 0.045);
+  const envRT = pmrem.fromScene(envScene, 0.068);
 
   envScene.traverse((obj) => {
     const mesh = obj as THREE.Mesh;

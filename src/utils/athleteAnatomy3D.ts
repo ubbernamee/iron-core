@@ -17,9 +17,14 @@ function gauss(val: number, center: number, sigma: number): number {
   return Math.exp(-0.5 * d * d);
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 /**
  * Smoothly morphs base athlete-sculpture.bin vertices into natural male or feminine
- * athletic proportions without sharp edges, creases, or awkward knee/shoulder bumps.
+ * athletic proportions using strictly continuous Gaussian fields (zero hard seams/steps).
  */
 export function applyAnatomyMorph(
   basePos: Float32Array,
@@ -41,76 +46,110 @@ export function applyAnatomyMorph(
     const absX = Math.abs(x);
     const signX = x >= 0 ? 1 : -1;
 
+    // Only affect torso/pelvis core (leave arms cleanly untouched by waist/hip expansions)
+    const torsoCoreX = 1 - smoothstep(0.20, 0.275, absX);
+
     if (isFemale) {
       // 1. Delicate neck & refined upper silhouette
-      const neckMask = gauss(y, 0.71, 0.055) * gauss(absX, 0, 0.12);
-      x *= 1 - 0.085 * neckMask;
-      z *= 1 - 0.065 * neckMask;
+      const neckMask = gauss(y, 0.71, 0.058) * (1 - smoothstep(0.09, 0.16, absX));
+      x *= 1 - 0.08 * neckMask;
+      z *= 1 - 0.06 * neckMask;
 
-      // 2. Feminine broad, seamless shoulder slope & rounded deltoid transition (no knob/bump)
-      const shoulderBand = gauss(y, 0.53, 0.175);
-      x *= 1 - 0.145 * shoulderBand;
+      // 2. Balanced feminine shoulders & slightly sleeker arms (smooth radial taper around arm axis)
+      const shoulderBand = gauss(y, 0.54, 0.175);
+      x *= 1 - 0.155 * shoulderBand;
 
-      // Gentle, wide deltoid contour (avoids sharp local pinch/knob on the outer deltoid)
-      const deltBroad = gauss(y, 0.53, 0.125) * gauss(absX, 0.22, 0.115);
-      x -= signX * 0.015 * deltBroad;
-      z *= 1 - 0.13 * deltBroad;
+      const deltBroad = gauss(y, 0.53, 0.125) * gauss(absX, 0.22, 0.12);
+      x -= signX * 0.016 * deltBroad;
+      z *= 1 - 0.12 * deltBroad;
 
-      // Smoothly round the collar-to-shoulder slope
-      const outerShoulderRound = gauss(y, 0.585, 0.085) * gauss(absX, 0.19, 0.125);
-      y -= 0.022 * outerShoulderRound;
+      const outerShoulderRound = gauss(y, 0.585, 0.09) * gauss(absX, 0.19, 0.13);
+      y -= 0.020 * outerShoulderRound;
 
-      // Slender athletic arms (biceps/forearms) with smooth taper
-      const armSlender = (1 / (1 + Math.exp(-(absX - 0.205) * 22))) * gauss(y, 0.33, 0.26);
-      z *= 1 - 0.12 * armSlender;
+      // Slender athletic arms (scaled smoothly around the arm centerline so joints stay coaxial)
+      const armMask = smoothstep(0.21, 0.29, absX) * gauss(y, 0.31, 0.26);
+      if (armMask > 1e-4) {
+        const armCx = signX * (0.22 + (0.56 - Math.max(0.01, Math.min(0.56, y))) * 0.453);
+        x = armCx + (x - armCx) * (1 - 0.09 * armMask);
+        z *= 1 - 0.11 * armMask;
+      }
 
       // 3. Natural sculpted bust & chest fullness
       if (z > 0) {
-        const bustL = gauss(x, -0.068, 0.056) * gauss(y, 0.445, 0.062);
-        const bustR = gauss(x, 0.068, 0.056) * gauss(y, 0.445, 0.062);
-        const bustW = (bustL + bustR) * (1 / (1 + Math.exp(-(z - 0.02) * 30)));
-        z += 0.040 * bustW;
+        const bustL = gauss(x, -0.068, 0.058) * gauss(y, 0.445, 0.064);
+        const bustR = gauss(x, 0.068, 0.058) * gauss(y, 0.445, 0.064);
+        const bustW = (bustL + bustR) * smoothstep(0.0, 0.055, z);
+        z += 0.036 * bustW;
       }
 
-      // 4. Smooth natural athletic waist taper (wide sigma avoids unnatural pinch)
-      const waistMask = gauss(y, 0.19, 0.155) * gauss(absX, 0, 0.25);
-      x *= 1 - 0.075 * waistMask;
-      z *= 1 - 0.048 * waistMask;
+      // 4. Lift base mesh's extreme waist pinch (0.124 -> ~0.146) without inflating lower pelvis
+      const fWaistFill = gauss(y, 0.215, 0.088) * torsoCoreX;
+      const fObliqueBridge = gauss(y, 0.285, 0.085) * torsoCoreX;
+      x *= 1 + 0.19 * fWaistFill + 0.04 * fObliqueBridge;
+      z *= 1 + 0.04 * fWaistFill;
 
-      // 5. Smoothly rounded hips & sculpted glutes
-      const hipMask = gauss(y, -0.08, 0.16) * gauss(absX, 0, 0.28);
-      x *= 1 + 0.095 * hipMask;
+      // 5. Gently rounded athletic hips & glutes aligned to mesh's actual glute peak (y ~ -0.02)
+      const hipMask = gauss(y, -0.10, 0.155) * torsoCoreX;
+      x *= 1 + 0.025 * hipMask;
       if (z < 0) {
-        const gluteMask = gauss(y, -0.10, 0.125) * gauss(absX, 0.075, 0.13);
-        z *= 1 + 0.22 * gluteMask;
+        const gluteMask = gauss(y, -0.03, 0.135) * gauss(absX, 0.075, 0.14);
+        z *= 1 + 0.065 * gluteMask;
+        // Softly fill lower-back lumbar dip so torso flows organically into shorts waistband
+        const lumbarBridge = gauss(y, 0.18, 0.095) * gauss(absX, 0, 0.16);
+        z *= 1 + 0.05 * lumbarBridge;
       }
 
-      // 6. Smoothly tapered arms & slender calves (leaving knee joint y in [-0.53, -0.41] untouched!)
-      const lowerLegMask = gauss(y, -0.74, 0.13) * (1 / (1 + Math.exp(-(absX - 0.06) * 25)));
+      // 6. Very gentle wide calf taper (zero hard step along shin)
+      const lowerLegMask = gauss(y, -0.71, 0.17) * smoothstep(0.03, 0.10, absX);
       const legCenterX = signX * 0.14;
-      x = legCenterX + (x - legCenterX) * (1 - 0.06 * lowerLegMask);
-      z *= 1 - 0.05 * lowerLegMask;
+      x = legCenterX + (x - legCenterX) * (1 - 0.045 * lowerLegMask);
+      z *= 1 - 0.04 * lowerLegMask;
+    } else {
+      // Male athletic V-taper: fill out base mesh's extreme 0.124 hourglass waist pinch
+      // cleanly into a straight athletic waist (~0.164 -> iliac 0.188 -> hip 0.199, no love handles).
+      const waistFill = gauss(y, 0.215, 0.085) * torsoCoreX;
+      const obliqueFill = gauss(y, 0.295, 0.085) * torsoCoreX;
+      x *= 1 + 0.30 * waistFill + 0.08 * obliqueFill;
+      z *= 1 + 0.065 * waistFill + 0.025 * obliqueFill;
+
+      // Subtle trim on iliac flare & outer hips so silhouette stays crisp V-taper
+      const hipTrim = gauss(y, -0.06, 0.15) * torsoCoreX;
+      x *= 1 - 0.038 * hipTrim;
+
+      // Smoothly soften lower-back / upper-glute transition
+      if (z < 0) {
+        const backSmooth = gauss(y, 0.17, 0.09) * gauss(absX, 0, 0.16);
+        z *= 1 + 0.045 * backSmooth;
+      }
+
+      // Slightly fuller proportional forearms & wrists around the forearm axis
+      const foreMask = smoothstep(0.32, 0.40, absX) * gauss(y, 0.14, 0.14);
+      if (foreMask > 1e-4) {
+        const armCx = signX * (0.355 + (0.29 - Math.max(0.01, Math.min(0.29, y))) * 0.407);
+        const armCz = -0.014 + (0.29 - Math.max(0.01, Math.min(0.29, y))) * 0.175;
+        x = armCx + (x - armCx) * (1 + 0.055 * foreMask);
+        z = armCz + (z - armCz) * (1 + 0.055 * foreMask);
+      }
     }
 
-    // 7. Digital Twin body measurement adjustments (smooth Gaussian weights)
+    // 7. Continuous Digital Twin body measurement adjustments (zero hard if/else seams!)
     let sx = 1;
     let sz = 1;
-    if (y > 0.34 && y < 0.70 && absX < 0.36) {
-      const w = gauss(y, 0.50, 0.12);
-      sx = 1 + (shoulderScale - 1) * w * 0.65;
-      sz = 1 + (chestScale - 1) * w * 0.72;
-    } else if (y >= 0.02 && y <= 0.36 && absX < 0.25) {
-      const w = gauss(y, 0.19, 0.11);
-      sx = 1 + (waistScale - 1) * w * 0.65;
-      sz = 1 + (waistScale - 1) * w * 0.65;
-    } else if (y < -0.05 && y > -0.58) {
-      const w = gauss(y, -0.30, 0.18);
-      sx = 1 + (thighScale - 1) * w * 0.62;
-      sz = 1 + (thighScale - 1) * w * 0.68;
-    } else if (absX >= 0.28 && y > 0.02 && y < 0.56) {
-      const w = gauss(y, 0.28, 0.18);
-      sz = 1 + (armScale - 1) * w * 0.65;
-    }
+    const chestW = gauss(y, 0.50, 0.13) * (1 - smoothstep(0.25, 0.37, absX));
+    const waistW = gauss(y, 0.20, 0.12) * torsoCoreX;
+    const thighW = gauss(y, -0.30, 0.16) * smoothstep(-0.02, -0.10, y);
+    const armW = gauss(y, 0.28, 0.19) * smoothstep(0.24, 0.32, absX);
+
+    sx *= 1 + (shoulderScale - 1) * chestW * 0.62;
+    sz *= 1 + (chestScale - 1) * chestW * 0.68;
+
+    sx *= 1 + (waistScale - 1) * waistW * 0.62;
+    sz *= 1 + (waistScale - 1) * waistW * 0.62;
+
+    sx *= 1 + (thighScale - 1) * thighW * 0.58;
+    sz *= 1 + (thighScale - 1) * thighW * 0.64;
+
+    sz *= 1 + (armScale - 1) * armW * 0.60;
 
     outPos[i * 3] = x * sx;
     outPos[i * 3 + 1] = y;
@@ -291,24 +330,154 @@ export function buildApparelOverlayGeometry(
 }
 
 /**
+ * Shared GLSL fragment snippet for crisp per-pixel male compression shorts masking
+ * with smoothstep anti-aliased waistband & leg hems (0 extra draw calls).
+ * Expects varying `vBasePos`, uniform `uMaleShortsWeight`, and float `shortsHeatMask` (0 = cold, 1 = heated).
+ */
+export const MALE_SHORTS_FRAGMENT_GLSL = `
+  float sAx = abs(vBasePos.x);
+  float sAy = vBasePos.y;
+  float sAz = vBasePos.z;
+  float sTop = 0.052 - 0.008 * smoothstep(0.0, 0.16, sAx) * smoothstep(-0.03, 0.03, sAz);
+  float sBot = -0.228 + 0.015 * smoothstep(0.09, 0.21, sAx);
+  float sAaY = 0.0038;
+  float sAaX = 0.006;
+  float sInH = smoothstep(sBot - sAaY, sBot + sAaY, sAy) * (1.0 - smoothstep(sTop - sAaY, sTop + sAaY, sAy));
+  float sInW = 1.0 - smoothstep(0.242 - sAaX, 0.256 + sAaX, sAx);
+  float sMask = sInH * sInW * uMaleShortsWeight;
+  if (sMask > 0.001) {
+    float sBand = smoothstep(sTop - 0.030, sTop - 0.025, sAy) * (1.0 - smoothstep(sTop - 0.002, sTop + 0.002, sAy));
+    float sDTop = (sAy - (sTop - 0.028)) / 0.0032;
+    float sDBot = (sAy - (sBot + 0.010)) / 0.0032;
+    float sSeam = exp(-sDTop * sDTop) + exp(-sDBot * sDBot);
+    float sMul = mix(0.62, 0.46, sBand);
+    vec3 sColor = diffuseColor.rgb * sMul + vec3(0.024, 0.028, 0.038) * clamp(sSeam, 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, sColor, sMask);
+  }
+`;
+
+/**
+ * Per-pixel matte compression apparel & Bayer swap-fade helpers for normalized athletic GLBs.
+ * Evaluates strictly in normalized rest-pose coordinates (`vBasePos`, `uModelHeight`) so garments
+ * stay locked to the anatomy under rotation/posing and completely occlude muscle heatmap glow.
+ * GLSL ES 1.00 safe: zero `pow(x, 2.0)`, zero reversed `smoothstep(a, b, x)` where `a > b`.
+ */
+export const GLB_APPAREL_COMMON_GLSL = `
+  float icBayer4x4(vec2 p) {
+    vec2 cell = floor(mod(p, 4.0));
+    vec2 m2 = mod(cell, 2.0);
+    vec2 h2 = floor(cell * 0.5);
+    float b0 = mod(m2.x * 2.0 + m2.y * 3.0, 4.0) * 0.25;
+    float b1 = mod(h2.x * 2.0 + h2.y * 3.0, 4.0) * 0.0625;
+    return b0 + b1 + 0.03125;
+  }
+
+  vec3 icEvalGlbApparel(vec3 basePos, float modelH, float isFemale) {
+    float ax = abs(basePos.x);
+    float ny = basePos.y / max(modelH, 0.001);
+    float z = basePos.z;
+    float aaY = 0.0028;
+    float aaX = 0.0036;
+
+    if (isFemale < 0.5) {
+      // Male matte compression shorts (full opacity over glutes/upper quads, arms strictly excluded)
+      float frontS = smoothstep(-0.025, 0.025, z + 0.005);
+      float sTop = 0.568 - 0.006 * smoothstep(0.0, 0.16, ax) - 0.010 * frontS * (1.0 - smoothstep(0.0, 0.15, ax));
+      float sBot = 0.398 + 0.010 * smoothstep(0.09, 0.21, ax);
+      float inH = smoothstep(sBot - aaY, sBot + aaY, ny) * (1.0 - smoothstep(sTop - aaY, sTop + aaY, ny));
+      float inW = 1.0 - smoothstep(0.250, 0.268, ax);
+      float mask = inH * inW;
+      float band = smoothstep(sTop - 0.021, sTop - 0.017, ny) * (1.0 - smoothstep(sTop - 0.001, sTop + 0.002, ny));
+      float dWaist = (ny - (sTop - 0.019)) / 0.0022;
+      float dHem = (ny - (sBot + 0.007)) / 0.0022;
+      float seam = clamp(exp(-dWaist * dWaist) + exp(-dHem * dHem), 0.0, 1.0);
+      return vec3(mask, band, seam);
+    }
+
+    // 1. Female high-waisted matte biker shorts
+    float frontS = smoothstep(-0.025, 0.025, z + 0.022);
+    float fTop = 0.576 - 0.014 * frontS - 0.005 * frontS * (1.0 - smoothstep(0.0, 0.14, ax));
+    float fBot = 0.415 + 0.010 * smoothstep(0.08, 0.20, ax);
+    float fInH = smoothstep(fBot - aaY, fBot + aaY, ny) * (1.0 - smoothstep(fTop - aaY, fTop + aaY, ny));
+    float fInW = 1.0 - smoothstep(0.242, 0.260, ax);
+    float shortsMask = fInH * fInW;
+    float sBand = smoothstep(fTop - 0.020, fTop - 0.016, ny) * (1.0 - smoothstep(fTop - 0.001, fTop + 0.002, ny));
+    float dsWaist = (ny - (fTop - 0.018)) / 0.0020;
+    float dsHem = (ny - (fBot + 0.006)) / 0.0020;
+    float sSeam = clamp(exp(-dsWaist * dsWaist) + exp(-dsHem * dsHem), 0.0, 1.0);
+
+    // 2. Female sculpted athletic sports bra / crop top with racerback & continuous shoulder straps
+    float localZ = mix(0.022, -0.026, smoothstep(0.66, 0.81, ny));
+    float frontT = smoothstep(-0.022, 0.022, z - localZ);
+    float underbust = 0.664;
+    float bandOuter = 0.162 - 0.022 * smoothstep(0.665, 0.735, ny);
+    float frontOuter = mix(0.172, 0.108, smoothstep(0.735, 0.812, ny));
+    float backOuter = bandOuter - 0.070 * smoothstep(0.715, 0.770, ny);
+    float maxX = mix(backOuter, frontOuter, frontT);
+    float scoopArg = clamp((ny - 0.768) / 0.056, 0.0, 1.0);
+    float frontInner = 0.070 * sqrt(scoopArg);
+    float minX = frontInner * frontT;
+    float topCutoff = mix(0.776, 0.848, frontT);
+    float bodyInH = smoothstep(underbust - aaY, underbust + aaY, ny) * (1.0 - smoothstep(topCutoff, topCutoff + 0.006, ny));
+    float bodyInX = smoothstep(minX - aaX, minX + aaX, ax) * (1.0 - smoothstep(maxX - aaX, maxX + aaX, ax));
+    float bodyTop = bodyInH * bodyInX;
+    float strapH = smoothstep(0.720, 0.728, ny) * (1.0 - smoothstep(0.848, 0.856, ny));
+    float strapX = smoothstep(0.064, 0.070, ax) * (1.0 - smoothstep(0.104, 0.110, ax));
+    float topMask = max(bodyTop, strapH * strapX);
+    float tBand = smoothstep(underbust, underbust + 0.003, ny) * (1.0 - smoothstep(underbust + 0.015, underbust + 0.019, ny));
+    float dtBand = (ny - (underbust + 0.017)) / 0.0020;
+    float tSeam = exp(-dtBand * dtBand) * topMask;
+
+    float mask = max(shortsMask, topMask);
+    float band = max(sBand * shortsMask, tBand * topMask);
+    float seam = max(sSeam * shortsMask, tSeam);
+    return vec3(mask, band, seam);
+  }
+`;
+
+export const GLB_APPAREL_COLOR_GLSL = `
+  vec3 icApparel = vec3(0.0);
+  if (uShowApparel > 0.5) {
+    icApparel = icEvalGlbApparel(vBasePos, uModelHeight, uGenderFemale);
+    if (icApparel.x > 0.001) {
+      float ribWeave = 0.95 + 0.05 * sin((vBasePos.y / max(uModelHeight, 0.001)) * 520.0 + abs(vBasePos.x) * 70.0);
+      vec3 fabricBase = mix(vec3(0.036, 0.042, 0.056), vec3(0.058, 0.066, 0.086), uIsLight);
+      vec3 fabricCol = fabricBase * mix(ribWeave, 0.70, icApparel.y) + vec3(0.018, 0.021, 0.030) * icApparel.z;
+      diffuseColor.rgb = mix(diffuseColor.rgb, fabricCol, icApparel.x);
+    }
+  }
+`;
+
+export const GLB_APPAREL_EMISSIVE_GLSL = `
+  if (uShowApparel > 0.5 && icApparel.x > 0.001) {
+    // Full occlusion over heatmap emissive: matte compression fabric with gentle dark-theme sheen only
+    vec3 fabricSheen = vec3(0.09, 0.11, 0.16) * fresnel * 0.20 * (1.0 - uIsLight);
+    totalEmissiveRadiance = mix(totalEmissiveRadiance, fabricSheen, icApparel.x);
+  }
+`;
+
+/**
  * Luxury athletic fabric material with per-pixel analytical SDF clipping:
  * - Smooth curved U-neckline, anatomical armholes & racerback (never boxy/square)
  * - High-waisted biker shorts with contoured waistband & clean leg hems
- * - Subtle fabric sheen + darker elastic trim bands so 3D form & lighting read naturally
+ * - Matte compression fabric finish; sheen emissive disabled in `luma-light` (`uIsLight = 1`)
  */
 export function createPremiumApparelMaterial(isLightTheme: boolean): THREE.MeshStandardMaterial {
+  const uIsLight = { value: isLightTheme ? 1 : 0 };
   const mat = new THREE.MeshStandardMaterial({
-    color: isLightTheme ? 0x2f3545 : 0x262b38,
-    roughness: 0.66,
-    metalness: 0.06,
-    envMapIntensity: isLightTheme ? 0.65 : 0.78,
+    color: isLightTheme ? 0x323846 : 0x262b38,
+    roughness: 0.78,
+    metalness: 0.04,
+    envMapIntensity: isLightTheme ? 0.45 : 0.50,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
     side: THREE.FrontSide,
   });
+  mat.userData.uIsLight = uIsLight;
 
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uIsLight = uIsLight;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -322,7 +491,7 @@ export function createPremiumApparelMaterial(isLightTheme: boolean): THREE.MeshS
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vBasePos;'
+        '#include <common>\nvarying vec3 vBasePos;\nuniform float uIsLight;'
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -331,31 +500,26 @@ export function createPremiumApparelMaterial(isLightTheme: boolean): THREE.MeshS
         float ay = vBasePos.y;
         float az = vBasePos.z;
 
-        // 1. Ultra-short high-waisted athletic shorts ("короткие шорты")
-        float waistTop = 0.125 - 0.010 * smoothstep(0.0, 0.14, ax) * step(0.0, az);
-        // Very short cheeky/athletic cut: hugs just below glute crease in back, slightly higher on outer hip
-        float legBottom = -0.118 + 0.022 * smoothstep(0.07, 0.19, ax) + 0.012 * step(0.0, az);
+        // 1. High-waisted athletic shorts with smooth front/back blend (no z=0 seam notch)
+        float frontBlend = smoothstep(-0.025, 0.030, az);
+        float waistTop = 0.122 - 0.008 * smoothstep(0.0, 0.14, ax) * frontBlend;
+        float legBottom = -0.118 + 0.020 * smoothstep(0.07, 0.19, ax) + 0.010 * frontBlend;
         bool inShorts = (ay >= legBottom) && (ay <= waistTop) && (ax <= 0.285);
 
         // 2. Sculpted Athletic Sports Bra / Crop Top with continuous over-the-shoulder straps
         float underbust = 0.368;
-        // Smooth blend between front (0) and back (1) across z so there is NEVER a seam gap on the shoulders
-        float backBlend = smoothstep(0.025, -0.035, az);
+        float backBlend = 1.0 - smoothstep(-0.035, 0.025, az);
 
-        // Curved armhole sweeps smoothly from underarm (x=0.198) to unified shoulder strap outer edge (x=0.114)
         float armT = smoothstep(0.39, 0.62, ay);
         float frontOuterX = mix(0.198, 0.114, armT);
         float backOuterX = mix(0.195, 0.114, armT);
-        // Subtle racerback pinch mid-back (y ~ 0.52) that widens back to 0.114 at the shoulder crest
         float racerPinch = 0.028 * sin(clamp((ay - 0.43) / 0.20, 0.0, 1.0) * 3.14159);
         float maxSideX = mix(frontOuterX, backOuterX - racerPinch, backBlend);
 
-        // Unified inner neckline: U-scoop in front, slightly higher in back, meeting cleanly at x=0.076 on shoulder top
         float frontInnerX = 0.076 * pow(clamp((ay - 0.495) / 0.155, 0.0, 1.0), 0.55);
         float backInnerX = 0.076 * pow(clamp((ay - 0.555) / 0.105, 0.0, 1.0), 0.55);
         float minInnerX = mix(frontInnerX, backInnerX, backBlend);
 
-        // Continuous shoulder strap cap over the entire shoulder crest (up to y=0.74)
         bool inShoulderStrap = (ay >= 0.58) && (ay <= 0.74) && (ax >= 0.074) && (ax <= 0.116);
         bool inBodyTop = (ay >= underbust) && (ay <= 0.74) && (ax <= maxSideX) && (ax >= minInnerX);
         bool inTop = inBodyTop || inShoulderStrap;
@@ -369,22 +533,22 @@ export function createPremiumApparelMaterial(isLightTheme: boolean): THREE.MeshS
         `#include <color_fragment>
         // Subtle elastic waistband, underbust band & crisp stitched piping trim + micro ribbed weave
         float isBand = 0.0;
-        if (vBasePos.y >= 0.092 && vBasePos.y <= 0.128) isBand = 1.0;
+        if (vBasePos.y >= 0.092 && vBasePos.y <= 0.125) isBand = 1.0;
         if (vBasePos.y >= 0.368 && vBasePos.y <= 0.394) isBand = 1.0;
         float seamHighlight = 0.0;
-        if (abs(vBasePos.y - 0.092) < 0.004 || abs(vBasePos.y - 0.394) < 0.004) seamHighlight = 1.0;
+        if (abs(vBasePos.y - 0.092) < 0.0038 || abs(vBasePos.y - 0.394) < 0.0038) seamHighlight = 1.0;
         float rib = 0.96 + 0.04 * sin(vBasePos.x * 260.0);
-        diffuseColor.rgb *= mix(rib, 0.76, isBand);
-        diffuseColor.rgb += vec3(0.035, 0.04, 0.055) * seamHighlight;`
+        diffuseColor.rgb *= mix(rib, 0.78, isBand);
+        diffuseColor.rgb += vec3(0.03, 0.034, 0.046) * seamHighlight;`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        // Subtle athletic microfiber sheen so 3D form reads cleanly under studio light
+        // Subtle matte microfiber sheen (disabled in luma-light where emissiveIntensity must stay 0)
         vec3 fN = normalize(vNormal);
         vec3 fV = normalize(vViewPosition);
-        float fabricSheen = pow(1.0 - clamp(abs(dot(fN, fV)), 0.0, 1.0), 2.6);
-        totalEmissiveRadiance += vec3(0.16, 0.19, 0.26) * fabricSheen * 0.42;`
+        float fabricSheen = pow(1.0 - clamp(abs(dot(fN, fV)), 0.0, 1.0), 3.0);
+        totalEmissiveRadiance += vec3(0.14, 0.17, 0.24) * fabricSheen * 0.24 * (1.0 - uIsLight);`
       );
   };
 
@@ -461,24 +625,14 @@ function buildHairLockGeometry(
  */
 export function createFemalePonytail(material: THREE.Material): THREE.Group {
   const group = new THREE.Group();
-  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
 
-  // Soft satin-matte hair material (standard PBR on mobile avoids clearcoat dual-IBL cost)
-  const hairMat: THREE.Material = isMobileViewport
-    ? new THREE.MeshStandardMaterial({
-        color: new THREE.Color(0x2a303d),
-        roughness: 0.64,
-        metalness: 0.08,
-        side: THREE.DoubleSide,
-      })
-    : new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(0x2a303d),
-        roughness: 0.64,
-        metalness: 0.08,
-        clearcoat: 0.08,
-        clearcoatRoughness: 0.55,
-        side: THREE.DoubleSide,
-      });
+  // Soft matte hair material (zero glossy plastic glare on mobile or desktop)
+  const hairMat: THREE.Material = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0x2a303d),
+    roughness: 0.72,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
 
   const tieMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0x161922),
@@ -637,14 +791,13 @@ function smoothstepPose(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Attaches smooth 10-bone skinIndex/skinWeight attributes to athlete-sculpture.bin geometry
- * and creates the matching Three.js Skeleton for live posing in MuscleLoad3D.
+ * Computes C1-continuous 10-bone skinIndex/skinWeight buffers for athlete-sculpture.bin
+ * with zero branch seams across shoulders, armpits, biceps, hips, or knees.
  */
-export function attachAthleteSkinWeights(
-  geo: THREE.BufferGeometry,
-  basePositions: Float32Array
-): AthletePoseRig {
-  const numVerts = basePositions.length / 3;
+export function fillAthleteSkinWeights(
+  basePositions: Float32Array,
+  numVerts: number
+): { skinIndices: Uint16Array; skinWeights: Float32Array } {
   const skinIndices = new Uint16Array(numVerts * 4);
   const skinWeights = new Float32Array(numVerts * 4);
 
@@ -670,64 +823,83 @@ export function attachAthleteSkinWeights(
     const y = basePositions[i * 3 + 1];
     const absX = Math.abs(x);
     const isRight = x >= 0;
-    const armBoundaryX = y < 0.4 ? 0.215 + Math.max(0, 0.36 - y) * 0.14 : 0.205;
 
-    let b0 = BONE_PELVIS;
-    let b1 = BONE_TORSO;
-    let w0 = 1;
-    let w1 = 0;
+    const upperBone = isRight ? BONE_R_UPPER_ARM : BONE_L_UPPER_ARM;
+    const foreBone = isRight ? BONE_R_FOREARM : BONE_L_FOREARM;
+    const thighBone = isRight ? BONE_R_THIGH : BONE_L_THIGH;
+    const shinBone = isRight ? BONE_R_SHIN : BONE_L_SHIN;
 
-    if (y > -0.16 && absX > armBoundaryX) {
-      const proj = ((absX - shX) * armDx + (y - shY) * armDy) / armLenSq;
-      const upperBone = isRight ? BONE_R_UPPER_ARM : BONE_L_UPPER_ARM;
-      const foreBone = isRight ? BONE_R_FOREARM : BONE_L_FOREARM;
-
-      if (y > 0.34 && absX < 0.305) {
-        const xBlend = smoothstepPose(0.155, 0.295, absX);
-        const yBlend = smoothstepPose(0.61, 0.36, y);
-        const armBlend = Math.min(1, Math.max(0, xBlend * 0.72 + yBlend * 0.28));
-        b0 = BONE_TORSO;
-        b1 = upperBone;
-        w0 = 1 - armBlend;
-        w1 = armBlend;
-      } else {
-        const foreBlend = smoothstepPose(0.41, 0.59, proj);
-        b0 = upperBone;
-        b1 = foreBone;
-        w0 = 1 - foreBlend;
-        w1 = foreBlend;
-      }
-    } else if (y < 0.04) {
-      const thighBone = isRight ? BONE_R_THIGH : BONE_L_THIGH;
-      const shinBone = isRight ? BONE_R_SHIN : BONE_L_SHIN;
-
-      if (y > -0.1) {
-        const legBlend = smoothstepPose(0.03, -0.09, y);
-        b0 = BONE_PELVIS;
-        b1 = thighBone;
-        w0 = 1 - legBlend;
-        w1 = legBlend;
-      } else {
-        const shinBlend = smoothstepPose(-0.39, -0.53, y);
-        b0 = thighBone;
-        b1 = shinBone;
-        w0 = 1 - shinBlend;
-        w1 = shinBlend;
-      }
-    } else {
-      const torsoBlend = smoothstepPose(0.04, 0.2, y);
-      b0 = BONE_PELVIS;
-      b1 = BONE_TORSO;
-      w0 = 1 - torsoBlend;
-      w1 = torsoBlend;
-    }
+    // Smooth continuous lateral arm mask (wide across deltoid/pec, narrow gap at waist/pelvis)
+    const armEdge0 = 0.175 + smoothstepPose(0.45, 0.04, y) * 0.11;
+    const armEdge1 =
+      0.295 -
+      smoothstepPose(0.50, 0.34, y) * 0.04 +
+      smoothstepPose(0.30, 0.04, y) * 0.095;
+    const wArmX = smoothstepPose(armEdge0, armEdge1, absX);
+    const wArmY = smoothstepPose(-0.16, -0.04, y) * (1 - smoothstepPose(0.66, 0.76, y));
+    const wArmTotal = wArmX * wArmY;
 
     const off = i * 4;
-    skinIndices[off] = b0;
-    skinIndices[off + 1] = b1;
-    skinWeights[off] = w0;
-    skinWeights[off + 1] = w1;
+    if (y >= 0.08) {
+      // Upper body: smooth blend among pelvis, torso, upper arm, forearm (4 slots, zero jumps)
+      const wCore = 1 - wArmTotal;
+      const torsoBlend = smoothstepPose(0.08, 0.24, y);
+      const proj = ((absX - shX) * armDx + (y - shY) * armDy) / armLenSq;
+      const foreBlend = smoothstepPose(0.39, 0.61, proj);
+
+      skinIndices[off] = BONE_PELVIS;
+      skinIndices[off + 1] = BONE_TORSO;
+      skinIndices[off + 2] = upperBone;
+      skinIndices[off + 3] = foreBone;
+
+      skinWeights[off] = wCore * (1 - torsoBlend);
+      skinWeights[off + 1] = wCore * torsoBlend;
+      skinWeights[off + 2] = wArmTotal * (1 - foreBlend);
+      skinWeights[off + 3] = wArmTotal * foreBlend;
+    } else {
+      // Lower body: wide 26cm hip-to-thigh blend (0.08..-0.18) prevents doll-joint pinch in squat/hinge
+      const wCore = 1 - wArmTotal;
+      const legBlend = smoothstepPose(0.08, -0.18, y);
+      const shinBlend = smoothstepPose(-0.37, -0.55, y);
+
+      if (wArmTotal > 0.001) {
+        // Distant hand/wrist verts hanging beside upper thighs
+        const proj = ((absX - shX) * armDx + (y - shY) * armDy) / armLenSq;
+        const foreBlend = smoothstepPose(0.39, 0.61, proj);
+        skinIndices[off] = BONE_PELVIS;
+        skinIndices[off + 1] = thighBone;
+        skinIndices[off + 2] = upperBone;
+        skinIndices[off + 3] = foreBone;
+        skinWeights[off] = wCore * (1 - legBlend);
+        skinWeights[off + 1] = wCore * legBlend;
+        skinWeights[off + 2] = wArmTotal * (1 - foreBlend);
+        skinWeights[off + 3] = wArmTotal * foreBlend;
+      } else {
+        skinIndices[off] = BONE_PELVIS;
+        skinIndices[off + 1] = thighBone;
+        skinIndices[off + 2] = shinBone;
+        skinIndices[off + 3] = 0;
+        skinWeights[off] = 1 - legBlend;
+        skinWeights[off + 1] = legBlend * (1 - shinBlend);
+        skinWeights[off + 2] = legBlend * shinBlend;
+        skinWeights[off + 3] = 0;
+      }
+    }
   }
+
+  return { skinIndices, skinWeights };
+}
+
+/**
+ * Attaches smooth 10-bone skinIndex/skinWeight attributes to athlete-sculpture.bin geometry
+ * and creates the matching Three.js Skeleton for live posing in MuscleLoad3D.
+ */
+export function attachAthleteSkinWeights(
+  geo: THREE.BufferGeometry,
+  basePositions: Float32Array
+): AthletePoseRig {
+  const numVerts = basePositions.length / 3;
+  const { skinIndices, skinWeights } = fillAthleteSkinWeights(basePositions, numVerts);
 
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
@@ -769,6 +941,180 @@ export function attachAthleteSkinWeights(
 
   const rShin = new THREE.Bone();
   rShin.position.set(0.015, -0.43, 0.005);
+  rThigh.add(rShin);
+
+  const bones = [
+    pelvis,
+    torso,
+    lUpperArm,
+    lForeArm,
+    rUpperArm,
+    rForeArm,
+    lThigh,
+    lShin,
+    rThigh,
+    rShin,
+  ];
+  const skeleton = new THREE.Skeleton(bones);
+
+  return {
+    bones,
+    skeleton,
+    pelvis,
+    torso,
+    lUpperArm,
+    lForeArm,
+    rUpperArm,
+    rForeArm,
+    lThigh,
+    lShin,
+    rThigh,
+    rShin,
+  };
+}
+
+/**
+ * Attaches C1-continuous 10-bone skinIndex/skinWeight attributes calibrated specifically
+ * for normalized athletic GLBs (`minY = 0`, `maxY = height`, `facing = +Z`).
+ */
+export function attachGlbAthleteSkinWeights(
+  geo: THREE.BufferGeometry,
+  positions: Float32Array,
+  gender: AthleteGender,
+  height: number
+): AthletePoseRig {
+  const isFemale = gender === 'female';
+  const numVerts = positions.length / 3;
+  const skinIndices = new Uint16Array(numVerts * 4);
+  const skinWeights = new Float32Array(numVerts * 4);
+  const invH = 1 / height;
+
+  const shX = isFemale ? 0.192 : 0.233;
+  const shY = isFemale ? 1.528 : 1.527;
+  const shZ = isFemale ? -0.043 : -0.038;
+  const elX = isFemale ? 0.313 : 0.370;
+  const elY = isFemale ? 1.272 : 1.275;
+  const elZ = isFemale ? -0.053 : -0.067;
+  const wrX = isFemale ? 0.429 : 0.505;
+  const wrY = isFemale ? 1.040 : 1.041;
+  const armDx = wrX - shX;
+  const armDy = wrY - shY;
+  const armLenSq = armDx * armDx + armDy * armDy;
+
+  const pelvisY = 0.935;
+  const torsoY = 1.100;
+  const hipX = isFemale ? 0.095 : 0.109;
+  const kneeY = 0.566;
+  const kneeX = 0.141;
+  const kneeZ = isFemale ? -0.040 : -0.023;
+
+  for (let i = 0; i < numVerts; i++) {
+    const x = positions[i * 3];
+    const y = positions[i * 3 + 1];
+    const absX = x < 0 ? -x : x;
+    const ny = y * invH;
+    const isRight = x >= 0;
+
+    const upperBone = isRight ? 4 : 2;
+    const foreBone = isRight ? 5 : 3;
+    const thighBone = isRight ? 8 : 6;
+    const shinBone = isRight ? 9 : 7;
+
+    // Lateral arm mask hugging the true torso-to-arm gap of each GLB
+    const armEdge0 =
+      ny < 0.60
+        ? (isFemale ? 0.22 : 0.235)
+        : (isFemale ? 0.145 + (0.72 - ny) * 0.42 : 0.178 + (0.72 - ny) * 0.42);
+    const armEdge1 = armEdge0 + 0.085;
+    const wArmX = smoothstepPose(armEdge0, armEdge1, absX);
+    const wArmY = smoothstepPose(0.41, 0.48, ny) * (1 - smoothstepPose(0.80, 0.85, ny));
+    const wArmTotal = wArmX * wArmY;
+
+    const off = i * 4;
+    if (ny >= 0.49) {
+      const wCore = 1 - wArmTotal;
+      const torsoBlend = smoothstepPose(0.49, 0.58, ny);
+      const proj = ((absX - shX) * armDx + (y - shY) * armDy) / armLenSq;
+      const foreBlend = smoothstepPose(0.44, 0.60, proj);
+
+      skinIndices[off] = 0;
+      skinIndices[off + 1] = 1;
+      skinIndices[off + 2] = upperBone;
+      skinIndices[off + 3] = foreBone;
+
+      skinWeights[off] = wCore * (1 - torsoBlend);
+      skinWeights[off + 1] = wCore * torsoBlend;
+      skinWeights[off + 2] = wArmTotal * (1 - foreBlend);
+      skinWeights[off + 3] = wArmTotal * foreBlend;
+    } else {
+      const wCore = 1 - wArmTotal;
+      const legBlend = smoothstepPose(0.50, 0.39, ny);
+      const shinBlend = smoothstepPose(0.32, 0.24, ny);
+
+      if (wArmTotal > 0.001) {
+        const proj = ((absX - shX) * armDx + (y - shY) * armDy) / armLenSq;
+        const foreBlend = smoothstepPose(0.44, 0.60, proj);
+        skinIndices[off] = 0;
+        skinIndices[off + 1] = thighBone;
+        skinIndices[off + 2] = upperBone;
+        skinIndices[off + 3] = foreBone;
+        skinWeights[off] = wCore * (1 - legBlend);
+        skinWeights[off + 1] = wCore * legBlend;
+        skinWeights[off + 2] = wArmTotal * (1 - foreBlend);
+        skinWeights[off + 3] = wArmTotal * foreBlend;
+      } else {
+        skinIndices[off] = 0;
+        skinIndices[off + 1] = thighBone;
+        skinIndices[off + 2] = shinBone;
+        skinIndices[off + 3] = 0;
+        skinWeights[off] = 1 - legBlend;
+        skinWeights[off + 1] = legBlend * (1 - shinBlend);
+        skinWeights[off + 2] = legBlend * shinBlend;
+        skinWeights[off + 3] = 0;
+      }
+    }
+  }
+
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+
+  const pelvis = new THREE.Bone();
+  pelvis.position.set(0, pelvisY, 0);
+
+  const torso = new THREE.Bone();
+  torso.position.set(0, torsoY - pelvisY, 0);
+  pelvis.add(torso);
+
+  const lUpperArm = new THREE.Bone();
+  lUpperArm.position.set(-shX, shY - torsoY, shZ);
+  torso.add(lUpperArm);
+
+  const lForeArm = new THREE.Bone();
+  lForeArm.position.set(-(elX - shX), elY - shY, elZ - shZ);
+  lUpperArm.add(lForeArm);
+
+  const rUpperArm = new THREE.Bone();
+  rUpperArm.position.set(shX, shY - torsoY, shZ);
+  torso.add(rUpperArm);
+
+  const rForeArm = new THREE.Bone();
+  rForeArm.position.set(elX - shX, elY - shY, elZ - shZ);
+  rUpperArm.add(rForeArm);
+
+  const lThigh = new THREE.Bone();
+  lThigh.position.set(-hipX, 0, 0);
+  pelvis.add(lThigh);
+
+  const lShin = new THREE.Bone();
+  lShin.position.set(-(kneeX - hipX), kneeY - pelvisY, kneeZ);
+  lThigh.add(lShin);
+
+  const rThigh = new THREE.Bone();
+  rThigh.position.set(hipX, 0, 0);
+  pelvis.add(rThigh);
+
+  const rShin = new THREE.Bone();
+  rShin.position.set(kneeX - hipX, kneeY - pelvisY, kneeZ);
   rThigh.add(rShin);
 
   const bones = [
@@ -872,11 +1218,11 @@ export function applyAthletePoseSmooth(
     lerpEuler(rig.torso, -0.035 + breath * 0.008, -turnY * 0.85, -swayZ * 0.88, effectiveAlpha);
 
     // Arms hang naturally with slight external rotation so biceps/delts read cleanly without clipping torso
-    const armAdduct = isFemale ? 0.185 : 0.155;
-    lerpEuler(rig.lUpperArm, 0.06 + breath * 0.005, 0.08, armAdduct, effectiveAlpha);
-    lerpEuler(rig.rUpperArm, 0.06 + breath * 0.005, -0.08, -armAdduct, effectiveAlpha);
-    lerpEuler(rig.lForeArm, -0.28, -0.04, -0.03, effectiveAlpha);
-    lerpEuler(rig.rForeArm, -0.28, 0.04, 0.03, effectiveAlpha);
+    const armAdduct = isFemale ? 0.135 : 0.115;
+    lerpEuler(rig.lUpperArm, 0.05 + breath * 0.005, 0.06, armAdduct, effectiveAlpha);
+    lerpEuler(rig.rUpperArm, 0.05 + breath * 0.005, -0.06, -armAdduct, effectiveAlpha);
+    lerpEuler(rig.lForeArm, -0.24, -0.03, -0.025, effectiveAlpha);
+    lerpEuler(rig.rForeArm, -0.24, 0.03, 0.025, effectiveAlpha);
 
     // Legs: athletic shoulder-width stance, subtle knee softness
     lerpEuler(rig.lThigh, -0.042, 0.075, -0.052, effectiveAlpha);
