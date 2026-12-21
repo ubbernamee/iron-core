@@ -45,22 +45,39 @@ uniform vec2 uParallax;
 uniform vec2 uLightBias;
 uniform vec3 uAccent;
 
-vec2 coverUv(vec2 uv, float canvasAspect, float texAspect) {
-  vec2 centered = uv - 0.5;
-  float ratio = canvasAspect / texAspect;
-  if (ratio > 1.0) {
-    centered.y *= 1.0 / ratio;
-  } else {
-    centered.x *= ratio;
-  }
-  // Slight scale up so portrait sits comfortably inside viewport and leaves edge headroom for parallax
-  centered *= 0.90;
-  // Lift bust slightly upward so bottom calibration card leaves face/chest visible
-  centered.y += 0.06;
-  return centered + 0.5;
+// Adaptive contain/fit framing inside the free area between top header and bottom card
+vec2 fitBustUv(vec2 uv, float canvasAspect, float texAspect) {
+  bool isPortrait = canvasAspect < 0.72;
+  float topPad = isPortrait ? 0.105 : 0.115;
+  float bottomReserve = isPortrait ? 0.365 : 0.355;
+  float sidePad = isPortrait ? 0.05 : 0.12;
+
+  float freeH = max(0.25, 1.0 - topPad - bottomReserve);
+  float freeW = max(0.25, 1.0 - sidePad * 2.0);
+  float centerY = topPad + freeH * 0.50;
+
+  // Express box aspect relative to texture aspect so the whole bust fits with black margin
+  float boxW = freeW * canvasAspect;
+  float boxH = freeH;
+  float scale = min(boxW / texAspect, boxH);
+  float drawW = scale * texAspect / canvasAspect;
+  float drawH = scale;
+
+  vec2 rel = vec2(
+    (uv.x - 0.5) / max(0.001, drawW) + 0.5,
+    (uv.y - centerY) / max(0.001, drawH) + 0.5
+  );
+  return rel;
+}
+
+float inBoundsMask(vec2 uv) {
+  float xOk = smoothstep(0.0, 0.06, uv.x) * smoothstep(0.0, 0.06, 1.0 - uv.x);
+  float yOk = smoothstep(0.0, 0.05, uv.y) * smoothstep(0.0, 0.06, 1.0 - uv.y);
+  return xOk * yOk;
 }
 
 float sampleDepthMix(vec2 uv) {
+  if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return 0.0;
   vec2 clamped = clamp(uv, 0.002, 0.998);
   float dA = texture2D(uDepthA, clamped).r;
   float dB = texture2D(uDepthB, clamped).r;
@@ -68,22 +85,29 @@ float sampleDepthMix(vec2 uv) {
 }
 
 vec3 sampleColorMix(vec2 uv) {
+  if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return vec3(0.0);
   vec2 clamped = clamp(uv, 0.002, 0.998);
   vec3 cA = texture2D(uColorA, clamped).rgb;
   vec3 cB = texture2D(uColorB, clamped).rgb;
   return mix(cA, cB, uMix);
 }
 
-// 4-step iterative relief parallax to avoid stretching ear/shoulder silhouettes
+// Conservative 4-step relief parallax: non-negative displacement + soft edge damping
+// prevents sharp skull/ear depth drops from dragging background pixels or ghosting ears
 vec2 reliefParallax(vec2 baseUv, vec2 offset) {
+  float borderWeight = inBoundsMask(baseUv);
+  float baseDepth = sampleDepthMix(baseUv);
+  // Attenuate parallax where depth drops into black background around temple/ears
+  float silhouetteWeight = smoothstep(0.04, 0.24, baseDepth);
+  vec2 dampOffset = offset * borderWeight * silhouetteWeight;
+
   vec2 uv = baseUv;
-  float stepFactor = 0.25;
   for (int i = 0; i < 4; i++) {
     float d = sampleDepthMix(uv);
-    float disp = (d - 0.42);
-    uv = baseUv - offset * disp * stepFactor * float(i + 1);
+    float disp = max(d - 0.12, 0.0);
+    uv = baseUv - dampOffset * disp * 0.72;
   }
-  return clamp(uv, 0.002, 0.998);
+  return uv;
 }
 
 float hash21(vec2 p) {
@@ -96,81 +120,79 @@ float hash21(vec2 p) {
 void main() {
   // Flip Y because HTMLImageElement uploads with Y=0 at top
   vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
-  vec2 baseUv = coverUv(screenUv, uAspect, uTexAspect);
+  vec2 baseUv = fitBustUv(screenUv, uAspect, uTexAspect);
 
   // Subtle collapse/expand wave during M <-> F morph
-  vec2 centered = screenUv - 0.5;
+  vec2 centered = screenUv - vec2(0.5, 0.36);
   float distCenter = length(vec2(centered.x * uAspect, centered.y));
   float centeredLen = length(centered);
   vec2 morphDir = centeredLen > 0.0005 ? (centered / centeredLen) : vec2(0.0, 1.0);
-  float morphRipple = sin(uMorphWave * 3.14159265) * 0.032;
-  vec2 morphUv = baseUv + morphDir * morphRipple * (0.25 + distCenter);
+  float morphRipple = sin(uMorphWave * 3.14159265) * 0.022;
+  vec2 morphUv = baseUv + morphDir * morphRipple * (0.20 + distCenter * 0.5);
 
   vec2 parallaxUv = reliefParallax(morphUv, uParallax * (1.0 - uReduced));
+  float boundsFade = inBoundsMask(parallaxUv);
 
   float depth = sampleDepthMix(parallaxUv);
+  float subjectMask = smoothstep(0.02, 0.14, depth);
+
   // Finite difference depth gradient for relief normal & rim light
-  float eps = 0.006;
+  float eps = 0.0055;
   float dR = sampleDepthMix(parallaxUv + vec2(eps, 0.0));
   float dL = sampleDepthMix(parallaxUv - vec2(eps, 0.0));
   float dU = sampleDepthMix(parallaxUv + vec2(0.0, eps));
   float dD = sampleDepthMix(parallaxUv - vec2(0.0, eps));
-  vec3 normal = normalize(vec3((dL - dR) * 5.2, (dU - dD) * 5.2, 0.45));
+  vec3 normal = normalize(vec3((dL - dR) * 4.8, (dU - dD) * 4.8, 0.5));
 
-  // Volumetric depth-hugging scanner beam
-  float scanDist = abs((parallaxUv.y - uScanY) - (depth - 0.45) * 0.24);
-  float scanBand = (1.0 - smoothstep(0.0, 0.085, scanDist)) * (1.0 - uReduced * 0.85);
-  float scanCore = (1.0 - smoothstep(0.0, 0.014, scanDist)) * (1.0 - uReduced * 0.9);
+  // Volumetric depth-hugging scanner beam strictly on the sculpted surface
+  float scanDist = abs((parallaxUv.y - uScanY) - (depth - 0.45) * 0.22);
+  float scanBand = (1.0 - smoothstep(0.0, 0.08, scanDist)) * (1.0 - uReduced * 0.85) * subjectMask;
+  float scanCore = (1.0 - smoothstep(0.0, 0.013, scanDist)) * (1.0 - uReduced * 0.9) * subjectMask;
 
-  // Subtle chromatic aberration strictly inside the scan edge
-  float caShift = scanBand * 0.0045;
+  // Subtle chromatic aberration strictly inside the scan edge and inside texture bounds
+  float caShift = scanBand * 0.003;
   float rCh = sampleColorMix(parallaxUv + vec2(caShift, 0.0)).r;
   float gCh = sampleColorMix(parallaxUv).g;
   float bCh = sampleColorMix(parallaxUv - vec2(caShift, 0.0)).b;
   vec3 color = vec3(rCh, gCh, bCh);
 
   // Virtual directional lighting influenced by 1RM/goal input
-  vec3 lightDir = normalize(vec3(uLightBias.x * 0.9 + uParallax.x * 6.0, 0.35 + uLightBias.y * 0.6, 0.85));
+  vec3 lightDir = normalize(vec3(uLightBias.x * 0.9 + uParallax.x * 10.0, 0.35 + uLightBias.y * 0.6, 0.85));
   float diff = clamp(dot(normal, lightDir), 0.0, 1.0);
   float rimTerm = clamp(1.0 - normal.z, 0.0, 1.0);
-  float rim = rimTerm * rimTerm;
+  float rim = rimTerm * rimTerm * subjectMask;
 
   // Delicate forged-carbon micro sheen
   float carbonGrid = hash21(floor(gl_FragCoord.xy * 0.5)) * 0.06;
   vec3 iceRim = mix(vec3(0.81, 0.91, 1.0), uAccent, 0.28);
 
   // Base dark studio shading
-  vec3 lit = color * (0.62 + diff * 0.52);
-  lit += iceRim * rim * (0.28 + uPulse * 0.38);
-  lit += iceRim * scanBand * (0.24 + carbonGrid * 1.4) * (0.45 + depth * 0.75);
-  lit += vec3(0.89, 0.95, 1.0) * scanCore * 0.55;
+  vec3 lit = color * (0.64 + diff * 0.48);
+  lit += iceRim * rim * (0.26 + uPulse * 0.36);
+  lit += iceRim * scanBand * (0.22 + carbonGrid * 1.4) * (0.45 + depth * 0.72);
+  lit += vec3(0.89, 0.95, 1.0) * scanCore * 0.52;
 
   // Extra pulse halo on 1RM/goal input
-  float pulseRing = (1.0 - smoothstep(0.0, 0.14, abs(distCenter - (1.0 - uPulse) * 0.55))) * uPulse;
-  lit += iceRim * pulseRing * 0.42;
+  float pulseRing = (1.0 - smoothstep(0.0, 0.14, abs(distCenter - (1.0 - uPulse) * 0.52))) * uPulse;
+  lit += iceRim * pulseRing * 0.38 * subjectMask;
 
   // Appearance from luminous titanium core sphere & radial shockwave
   float revealRadius = uIntro * 1.15;
   float revealMask = 1.0 - smoothstep(revealRadius - 0.18, revealRadius + 0.08, distCenter);
   float shockRing = (1.0 - smoothstep(0.0, 0.075, abs(distCenter - revealRadius * 0.92))) * (1.0 - smoothstep(0.75, 1.0, uIntro));
-  float coreGlow = (1.0 - smoothstep(0.0, 0.16, distCenter)) * (1.0 - smoothstep(0.05, 0.65, uIntro));
+  float coreGlow = (1.0 - smoothstep(0.0, 0.15, distCenter)) * (1.0 - smoothstep(0.05, 0.65, uIntro));
 
   // Soft morph cross-flash
   float morphFlash = sin(uMorphWave * 3.14159265) * 0.18;
-  lit += iceRim * morphFlash * (0.35 + rim);
+  lit += iceRim * morphFlash * (0.35 + rim) * subjectMask;
 
-  // Radial vignette dissolving bust edges into pure #000000
-  vec2 vigUv = vec2((screenUv.x - 0.5) * (uAspect > 1.25 ? 1.55 : 1.18), (screenUv.y - 0.43) * 1.12);
+  // Radial vignette dissolving bust edges cleanly into pure #000000
+  vec2 vigUv = vec2((screenUv.x - 0.5) * (uAspect > 1.15 ? 1.50 : 1.18), (screenUv.y - 0.37) * 1.18);
   float vigDist = length(vigUv);
-  float vignette = 1.0 - smoothstep(0.36, 0.88, vigDist);
+  float vignette = 1.0 - smoothstep(0.38, 0.88, vigDist);
 
-  // Keep texture edges cleanly faded
-  float edgeX = smoothstep(0.0, 0.12, parallaxUv.x) * smoothstep(0.0, 0.12, 1.0 - parallaxUv.x);
-  float edgeY = smoothstep(0.0, 0.08, parallaxUv.y) * smoothstep(0.0, 0.14, 1.0 - parallaxUv.y);
-  float edgeFade = edgeX * edgeY;
-
-  vec3 finalColor = lit * revealMask * vignette * edgeFade;
-  finalColor += iceRim * (shockRing * 0.55 + coreGlow * 0.72) * (1.0 - uReduced * 0.65);
+  vec3 finalColor = lit * revealMask * vignette * boundsFade;
+  finalColor += iceRim * (shockRing * 0.55 + coreGlow * 0.70) * (1.0 - uReduced * 0.65);
 
   // Clamp subtle floor to pure black studio
   finalColor = clamp(finalColor, 0.0, 1.0);
@@ -470,8 +492,8 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
       if (reducedRef.current) return;
       const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
       const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-      pTargetX = Math.max(-1, Math.min(1, nx)) * 0.045;
-      pTargetY = Math.max(-1, Math.min(1, ny)) * 0.032;
+      pTargetX = Math.max(-1, Math.min(1, nx)) * 0.016;
+      pTargetY = Math.max(-1, Math.min(1, ny)) * 0.010;
     };
 
     const onPointerLeave = () => {
@@ -545,8 +567,8 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
           }
 
           // Gentle background breathing added to pointer parallax
-          const breathX = Math.sin(elapsed * 0.65) * 0.011;
-          const breathY = Math.cos(elapsed * 0.48) * 0.008;
+          const breathX = Math.sin(elapsed * 0.65) * 0.0045;
+          const breathY = Math.cos(elapsed * 0.48) * 0.003;
           const pLerp = 1 - Math.exp(-dt * 4.5);
           pCurrX += (pTargetX + breathX - pCurrX) * pLerp;
           pCurrY += (pTargetY + breathY - pCurrY) * pLerp;
@@ -657,7 +679,16 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
         </div>
       )}
 
-      {/* Subtle top/bottom vignette to blend seamlessly behind safe-area & compact bottom card */}
+      {/* Top vignette so header label & Skip button stay readable above crown */}
+      <div
+        className="absolute inset-x-0 top-0 h-[18%]"
+        style={{
+          background:
+            'linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.52) 55%, rgba(0,0,0,0) 100%)',
+        }}
+      />
+
+      {/* Subtle bottom vignette to blend seamlessly behind compact bottom card */}
       <div
         className="absolute inset-x-0 bottom-0 h-[44%]"
         style={{
