@@ -2179,33 +2179,39 @@ html[data-vt] .ic-tab-from-left {
 
 /* ================= ATHLETE RANK CARD (THEME-ADAPTIVE) ================= */
 .ic-rank-card {
-  background: linear-gradient(145deg, #1a1c22 0%, #0e0f13 52%, #171920 100%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
-  --ic-rank-radar-grid: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--ic-accent) 6%, var(--ic-card-solid)) 0%,
+    var(--ic-card-bg) 56%,
+    var(--ic-card-solid) 100%
+  );
+  border: 1px solid var(--ic-card-border);
+  border-top-color: var(--ic-rim-top);
+  box-shadow: var(--ic-card-shadow);
+  --ic-rank-radar-grid: var(--ic-divider);
 }
 
 .ic-rank-card-sheen {
   background: radial-gradient(
     circle at var(--ic-gx, 50%) var(--ic-gy, 50%),
-    rgba(var(--ic-accent-rgb), 0.22) 0%,
-    rgba(255, 255, 255, 0.05) 28%,
-    transparent 64%
+    var(--ic-accent-soft) 0%,
+    transparent 62%
   );
 }
 
 [data-theme="luma-light"] .ic-rank-card {
   background: var(--ic-card-bg);
   border: 1px solid var(--ic-card-border);
+  border-top-color: var(--ic-rim-top);
   box-shadow: var(--ic-card-shadow);
-  --ic-rank-radar-grid: rgba(17, 18, 20, 0.12);
+  --ic-rank-radar-grid: var(--ic-divider);
 }
 
 [data-theme="luma-light"] .ic-rank-card-sheen {
   background: radial-gradient(
     circle at var(--ic-gx, 50%) var(--ic-gy, 50%),
-    rgba(255, 255, 255, 0.85) 0%,
-    rgba(var(--ic-accent-rgb), 0.05) 36%,
+    rgba(255, 255, 255, 0.78) 0%,
+    var(--ic-accent-soft) 36%,
     transparent 68%
   );
 }
@@ -2320,6 +2326,9 @@ html.ic-winter-mode .liquid-nav-capsule {
 }
 
 /* 5. Snowflake pill button in header */
+html.ic-winter-mode .ic-rank-card {
+  border-top-color: rgba(224, 242, 254, 0.24);
+}
 html.ic-winter-mode .ic-winter-snowball-btn {
   background: linear-gradient(180deg, rgba(224, 242, 254, 0.16) 0%, rgba(186, 230, 253, 0.05) 100%);
   border: 1px solid rgba(224, 242, 254, 0.24);
@@ -2344,6 +2353,9 @@ html[data-theme="luma-light"].ic-winter-mode .ic-app-shell .slate-card::after {
     rgba(56, 189, 248, 0.28) 80%,
     transparent 100%
   );
+}
+html[data-theme="luma-light"].ic-winter-mode .ic-rank-card {
+  border-top-color: rgba(14, 165, 233, 0.28);
 }
 html[data-theme="luma-light"].ic-winter-mode .ic-winter-snowball-btn {
   background: linear-gradient(180deg, rgba(224, 242, 254, 0.85) 0%, rgba(186, 230, 253, 0.55) 100%);

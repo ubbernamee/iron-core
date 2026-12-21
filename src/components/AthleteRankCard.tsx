@@ -360,7 +360,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
         <div className="relative z-10 flex items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] font-mono text-[10px] font-bold text-[var(--ic-ink)] tracking-widest">
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] font-mono text-[10px] font-bold text-[var(--ic-ink)] tracking-widest">
                 {tier.name}
               </span>
               <span className="font-mono text-[10px] luma-muted">{tier.code} · TOP {100 - percentile}%</span>
@@ -375,7 +375,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
               <button
                 type="button"
                 onClick={() => void handleEnableGyro()}
-                className="px-3 py-1.5 rounded-full luma-surface-tile font-mono text-[11px] font-medium luma-muted hover:luma-title active:scale-95 transition-[transform,opacity]"
+                className="min-h-[36px] px-3 rounded-full luma-surface-pill font-mono text-[11px] font-medium luma-muted hover:luma-title active:scale-95 transition-[transform,opacity]"
                 title="Включить гироскоп iPhone"
               >
                 3D-блик
@@ -384,10 +384,10 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
             <button
               type="button"
               onClick={() => void handleExportCardPng()}
-              className="w-8 h-8 rounded-full ic-mono-btn flex items-center justify-center active:scale-95 transition-[transform,opacity]"
+              className="w-9 h-9 rounded-full luma-surface-pill flex items-center justify-center active:scale-95 transition-[transform,opacity]"
               title="Экспорт карты в PNG для Telegram"
             >
-              <ShareIcon className="w-3.5 h-3.5" />
+              <ShareIcon className="w-4 h-4" />
             </button>
           </div>
         </div>

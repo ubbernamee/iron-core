@@ -30,11 +30,14 @@ interface BarbellWebGL3DProps {
   soundEnabled?: boolean;
   compact?: boolean;
   embedded?: boolean;
+  embeddedMode?: 'gym';
   gender?: 'male' | 'female';
   winterMode?: boolean;
+  onWeightChange?: (nextKg: number) => void;
+  onBarbellWeightChange?: (nextBarKg: number) => void;
 }
 
-type LiftPhaseLabel = 'Опускание' | 'Пауза' | 'Взрыв' | 'Локаут';
+type LiftPhaseLabel = 'Опускание' | 'Пауза' | 'Подъём' | 'Локаут';
 
 // Real-life IPF / IWF olympic proportions (450mm diameter = 0.235u radius relative to 1.62u athlete)
 const PLATE_RADIUS_MAP: Record<number, number> = {
@@ -95,7 +98,7 @@ function evaluateFourPhaseRep(cycleTimeSec: number): {
     const easeOut = 1 - Math.pow(1 - u, 2.6);
     const rep = 1 - easeOut;
     const sticking = Math.exp(-Math.pow((u - 0.42) / 0.18, 2));
-    return { rep, effort: 0.75 + sticking * 0.25, stickingPoint: sticking, phaseLabel: 'Взрыв' };
+    return { rep, effort: 0.75 + sticking * 0.25, stickingPoint: sticking, phaseLabel: 'Подъём' };
   }
   // Lockout hold
   return { rep: 0, effort: 0.15, stickingPoint: 0, phaseLabel: 'Локаут' };
@@ -241,20 +244,22 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   soundEnabled = true,
   compact = false,
   embedded = false,
+  embeddedMode,
   gender = 'male',
   winterMode = false,
+  onWeightChange,
+  onBarbellWeightChange,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglReady, setWebglReady] = useState<boolean>(true);
   const [activeStation, setActiveStation] = useState<ExerciseId>(() => exerciseType || detectExerciseFromTitle(title));
   const [isPlaying, setIsPlaying] = useState<boolean>(() => !prefersReducedMotion());
-  const [playbackSpeed, setPlaybackSpeed] = useState<0.5 | 1 | 1.5>(1);
+  const [playbackSpeed] = useState<0.5 | 1 | 1.5>(1);
   const [assemblyTick, setAssemblyTick] = useState<number>(0);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
-  const [showBarPath, setShowBarPath] = useState<boolean>(true);
+  const [showBarPath] = useState<boolean>(false);
   const [cameraPreset, setCameraPreset] = useState<'macro' | 'quarter' | 'side' | 'front'>('quarter');
-  const [phaseLabel, setPhaseLabel] = useState<LiftPhaseLabel>('Опускание');
-  const [techniqueMode, setTechniqueMode] = useState<'reference' | 'fault'>('reference');
+  const [techniqueMode] = useState<'reference' | 'fault'>('reference');
   const [scrubPct, setScrubPct] = useState<number>(0);
   const [muscleReadout, setMuscleReadout] = useState<{ label: string; pct: number }[]>([]);
   const [localWeight, setLocalWeight] = useState<number>(targetWeight);
@@ -262,6 +267,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   const [localBarbell, setLocalBarbell] = useState<number>(resolvedBarbell);
   const localBarbellRef = useRef<number>(resolvedBarbell);
   localBarbellRef.current = localBarbell;
+  const onWeightChangeRef = useRef<BarbellWebGL3DProps['onWeightChange']>(onWeightChange);
+  onWeightChangeRef.current = onWeightChange;
   const [highlightedPlateIdx, setHighlightedPlateIdx] = useState<number | null>(null);
   const genderRef = useRef<'male' | 'female'>(gender);
   genderRef.current = gender;
@@ -311,7 +318,6 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   const showBarPathRef = useRef(showBarPath);
   const cameraPresetRef = useRef(cameraPreset);
   const highlightedPlateIdxRef = useRef<number | null>(highlightedPlateIdx);
-  const lastPhaseRef = useRef<LiftPhaseLabel>('Опускание');
   const techniqueModeRef = useRef<'reference' | 'fault'>(techniqueMode);
   const manualCycleRef = useRef<number | null>(null);
   const lastUiSyncRef = useRef<number>(0);
@@ -320,6 +326,15 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   const platesRef = useRef<PlateSpec[]>(plates);
   const syncStationVisibilityRef = useRef<((st: ExerciseId) => void) | null>(null);
   const rebuildPlatesRef = useRef<((nextPlates: PlateSpec[]) => void) | null>(null);
+
+  const commitWeight = (next: number) => {
+    if (next !== localWeightRef.current) {
+      localWeightRef.current = next;
+      setLocalWeight(next);
+      onWeightChangeRef.current?.(next);
+    }
+    setHighlightedPlateIdx(null);
+  };
 
   useEffect(() => {
     activeStationRef.current = activeStation;
@@ -718,7 +733,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
           if (typeof obj.userData?.plateWeight === 'number') {
             const pw = obj.userData.plateWeight as number;
             NativeiOSBridge.haptic('medium', hapticsRef.current);
-            setLocalWeight((w) => Math.max(localBarbellRef.current, Number((w - pw * 2).toFixed(2))));
+            const next = Math.max(localBarbellRef.current, Number((localWeightRef.current - pw * 2).toFixed(2)));
+            if (next !== localWeightRef.current) {
+              localWeightRef.current = next;
+              setLocalWeight(next);
+              onWeightChangeRef.current?.(next);
+            }
             return;
           }
           obj = obj.parent;
@@ -1649,11 +1669,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       const cycleChanged = Math.abs(cycleSec - lastCycleSec) > 1e-5;
       lastCycleSec = cycleSec;
 
-      const { rep, effort, stickingPoint, phaseLabel: curPhase } = evaluateFourPhaseRep(cycleSec);
-      if (curPhase !== lastPhaseRef.current) {
-        lastPhaseRef.current = curPhase;
-        setPhaseLabel(curPhase);
-      }
+      const { rep, effort, stickingPoint } = evaluateFourPhaseRep(cycleSec);
 
       // Staggered plate slide-on choreography driven by clamped dt accumulator (pause-safe)
       let platesSliding = false;
@@ -2423,8 +2439,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
             type="button"
             onClick={() => {
               NativeiOSBridge.haptic('light', hapticsEnabled);
-              setLocalWeight((w) => Math.max(localBarbell, Number((w - 2.5).toFixed(1))));
-              setHighlightedPlateIdx(null);
+              commitWeight(Math.max(localBarbellRef.current, Number((localWeightRef.current - 2.5).toFixed(2))));
             }}
             aria-label="Убавить 2.5 кг"
             className="ic-press-sm min-h-[44px] px-3.5 font-mono tabular text-xs font-semibold luma-title hover:bg-[var(--ic-pill-hover)] transition-colors"
@@ -2436,8 +2451,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
             type="button"
             onClick={() => {
               NativeiOSBridge.haptic('light', hapticsEnabled);
-              setLocalWeight((w) => Math.min(400, Number((w + 2.5).toFixed(1))));
-              setHighlightedPlateIdx(null);
+              commitWeight(Math.min(400, Number((localWeightRef.current + 2.5).toFixed(2))));
             }}
             aria-label="Добавить 2.5 кг"
             className="ic-press-sm min-h-[44px] px-3.5 font-mono tabular text-xs font-semibold luma-title hover:bg-[var(--ic-pill-hover)] transition-colors"
@@ -2448,37 +2462,39 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       </div>
 
       {/* Understated Monochrome Segmented Control (Жим / Присед / Становая / Мостик) */}
-      <div className="slate-well rounded-full p-1 border border-[var(--ic-well-border)] overflow-hidden">
-        <div className="relative grid grid-cols-4">
-          <div
-            style={{
-              width: `${100 / stationLabels.length}%`,
-              transform: `translate3d(${activeStationIdx * 100}%, 0, 0)`,
-            }}
-            className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
-          >
-            <div className="w-full h-full rounded-full ic-mono-pill-active" />
+      {embeddedMode !== 'gym' && (
+        <div className="slate-well rounded-full p-1 border border-[var(--ic-well-border)] overflow-hidden">
+          <div className="relative grid grid-cols-4">
+            <div
+              style={{
+                width: `${100 / stationLabels.length}%`,
+                transform: `translate3d(${activeStationIdx * 100}%, 0, 0)`,
+              }}
+              className="magnetic-pill absolute inset-y-0 left-0 px-0.5 pointer-events-none"
+            >
+              <div className="w-full h-full rounded-full ic-mono-pill-active" />
+            </div>
+            {stationLabels.map((st) => {
+              const isAct = activeStation === st.id;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('medium', hapticsEnabled);
+                    setActiveStation(st.id);
+                  }}
+                  className={`relative z-10 py-1.5 px-1 rounded-full text-[11px] sm:text-xs font-semibold truncate transition-colors ${
+                    isAct ? 'text-[var(--ic-ink)]' : 'text-[var(--ic-ink-muted)] hover:text-[var(--ic-ink)]'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              );
+            })}
           </div>
-          {stationLabels.map((st) => {
-            const isAct = activeStation === st.id;
-            return (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => {
-                  NativeiOSBridge.haptic('medium', hapticsEnabled);
-                  setActiveStation(st.id);
-                }}
-                className={`relative z-10 py-1.5 px-1 rounded-full text-[11px] sm:text-xs font-semibold truncate transition-colors ${
-                  isAct ? 'luma-title' : 'luma-muted hover:opacity-100'
-                }`}
-              >
-                {st.label}
-              </button>
-            );
-          })}
         </div>
-      </div>
+      )}
 
       {/* Uncluttered Gallery 3D Viewport */}
       <div
@@ -2503,7 +2519,6 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         <div className="absolute top-3 left-3 flex items-center gap-0.5 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-0.5 shadow-md">
           {(
             [
-              { id: 'macro', label: 'Макро' },
               { id: 'quarter', label: '3D' },
               { id: 'side', label: 'Сбоку' },
             ] as const
@@ -2527,23 +2542,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
           ))}
         </div>
 
-        {/* Top-Right Subtle Phase Indicator (No heavy border clutter) */}
-        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] font-mono tabular text-[10px] font-medium luma-title flex items-center gap-1.5 pointer-events-none shadow-md">
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              techniqueMode === 'fault' ? 'bg-[var(--ic-status-danger-ink)]' : 'bg-[var(--ic-accent)]'
-            }`}
-          />
-          <span>{phaseLabel}</span>
-          {localWeight >= 140 && (
-            <span className="text-[9px] ic-signal-text font-semibold">· WHIP</span>
-          )}
-        </div>
-
-        {/* Bottom-Center Single Floating Apple-Style Control Dock (no backdrop-filter over WebGL) */}
+        {/* Bottom-Center Control Dock (no backdrop-filter over WebGL) */}
         <div
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-0.5 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full px-1 py-1 max-w-[96%]"
-          style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 22px rgba(0,0,0,0.28)' }}
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-[var(--ic-nav-bg)] border border-[var(--ic-nav-border)] rounded-full p-1"
+          style={{ boxShadow: 'var(--ic-nav-shadow)' }}
         >
           <button
             type="button"
@@ -2555,54 +2557,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                 return !p;
               });
             }}
-            aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
-            className="ic-press-sm w-7 h-7 rounded-full bg-[var(--ic-nav-active-bg)] border border-[var(--ic-nav-border)] hover:opacity-90 luma-title text-[9px] flex items-center justify-center shrink-0"
-            style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2)' }}
+            aria-label={isPlaying ? 'Пауза' : 'Старт'}
+            className="ic-press-sm inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full bg-[var(--ic-pill-bg)] border border-[var(--ic-pill-border)] text-[var(--ic-ink)] text-[11px] font-semibold transition-colors shrink-0"
           >
-            {isPlaying ? <PauseIcon className="w-3 h-3" /> : <PlayIcon className="w-3 h-3 ml-0.5 fill-current" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              setPlaybackSpeed((s) => (s === 1 ? 0.5 : s === 0.5 ? 1.5 : 1));
-            }}
-            className={`ic-press-sm px-2 py-1 min-h-[28px] rounded-full font-mono tabular text-[10px] font-medium transition-colors shrink-0 ${
-              playbackSpeed !== 1 ? 'ic-signal-text font-semibold' : 'text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)]'
-            }`}
-          >
-            {playbackSpeed}×
-          </button>
-
-          <span className="w-[1px] h-3.5 bg-current opacity-15 mx-0.5 shrink-0" />
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              setShowBarPath((v) => !v);
-            }}
-            aria-pressed={showBarPath}
-            style={
-              showBarPath
-                ? { boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.26)' }
-                : undefined
-            }
-            className={`ic-press-sm inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[28px] rounded-full text-[10.5px] border transition-colors shrink-0 ${
-              showBarPath
-                ? 'luma-title bg-[var(--ic-accent-soft)] border-[var(--ic-nav-border)] font-semibold'
-                : 'border-transparent text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)] font-medium'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 transition-opacity ${
-                showBarPath ? 'bg-[var(--ic-accent)] opacity-100' : 'bg-current opacity-25'
-              }`}
-            />
-            <span>Путь</span>
+            {isPlaying ? <PauseIcon className="w-3 h-3 shrink-0" /> : <PlayIcon className="w-3 h-3 shrink-0 fill-current" />}
+            <span>{isPlaying ? 'Пауза' : 'Старт'}</span>
           </button>
 
           <button
@@ -2613,48 +2572,13 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               setShowHeatmap((v) => !v);
             }}
             aria-pressed={showHeatmap}
-            style={
+            className={`ic-press-sm inline-flex items-center px-3 min-h-[36px] rounded-full text-[11px] border transition-colors shrink-0 ${
               showHeatmap
-                ? { boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.26)' }
-                : undefined
-            }
-            className={`ic-press-sm inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[28px] rounded-full text-[10.5px] border transition-colors shrink-0 ${
-              showHeatmap
-                ? 'luma-title bg-[var(--ic-accent-soft)] border-[var(--ic-nav-border)] font-semibold'
+                ? 'bg-[var(--ic-accent-soft)] border-[var(--ic-accent-border)] text-[var(--ic-ink)] font-semibold'
                 : 'border-transparent text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)] font-medium'
             }`}
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 transition-opacity ${
-                showHeatmap ? 'bg-[var(--ic-accent)] opacity-100' : 'bg-current opacity-25'
-              }`}
-            />
             <span>Мышцы</span>
-          </button>
-
-          <span className="w-[1px] h-3.5 bg-current opacity-15 mx-0.5 shrink-0" />
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              NativeiOSBridge.haptic('medium', hapticsEnabled);
-              setTechniqueMode((m) => (m === 'reference' ? 'fault' : 'reference'));
-            }}
-            aria-pressed={techniqueMode === 'fault'}
-            style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.24)' }}
-            className={`ic-press-sm inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[28px] rounded-full text-[10.5px] font-semibold border transition-colors shrink-0 ${
-              techniqueMode === 'fault'
-                ? 'bg-[var(--ic-status-danger-bg)] border-[var(--ic-status-danger-border)] text-[var(--ic-status-danger-ink)]'
-                : 'bg-[var(--ic-nav-active-bg)] border-[var(--ic-nav-border)] luma-title'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                techniqueMode === 'fault' ? 'bg-[var(--ic-status-danger-ink)]' : 'bg-[var(--ic-accent)]'
-              }`}
-            />
-            <span>{techniqueMode === 'fault' ? 'Ошибка' : 'Эталон'}</span>
           </button>
         </div>
       </div>
@@ -2714,18 +2638,6 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
             </div>
           );
         })()}
-
-        {techniqueMode === 'fault' && (
-          <div className="px-3 py-2 rounded-xl bg-[var(--ic-status-danger-bg)] border border-[var(--ic-status-danger-border)] text-[11px] text-[var(--ic-status-danger-ink)] leading-snug">
-            {activeStation === 'bench'
-              ? 'Ошибка: развод локтей на 90°, уход грифа к шее и отрыв таза — перегрузка плечевых суставов.'
-              : activeStation === 'squat'
-                ? 'Ошибка: завал коленей внутрь (вальгус) и сильный наклон корпуса — перегрузка коленных связок.'
-                : activeStation === 'hip_thrust'
-                  ? 'Ошибка: переразгибание поясницы в верхней точке и слишком далёкая постановка стоп — нагрузка уходит с ягодиц в поясницу.'
-                  : 'Ошибка: округление поясницы и уход грифа от голеней — избыточная нагрузка на поясничный отдел.'}
-          </div>
-        )}
       </div>
 
       {/* Refined Brushed-Steel Sleeve Diagram & Barbell Weight Selector */}
@@ -2748,14 +2660,20 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                 type="button"
                 onClick={() => {
                   NativeiOSBridge.haptic('light', hapticsEnabled);
+                  localBarbellRef.current = bw;
                   setLocalBarbell(bw);
-                  setLocalWeight((w) => Math.max(bw, w));
-                  setHighlightedPlateIdx(null);
+                  onBarbellWeightChange?.(bw);
+                  const nextWeight = Math.max(bw, localWeightRef.current);
+                  if (nextWeight !== localWeightRef.current) {
+                    commitWeight(nextWeight);
+                  } else {
+                    setHighlightedPlateIdx(null);
+                  }
                 }}
-                className={`px-2 py-1 min-h-[28px] rounded-full font-mono tabular text-[10px] font-semibold transition-colors ${
+                className={`px-2.5 min-h-[36px] rounded-full font-mono tabular text-[11px] font-semibold border transition-colors ${
                   localBarbell === bw
-                    ? 'ic-mono-pill-active luma-title'
-                    : 'luma-muted hover:opacity-100'
+                    ? 'bg-[var(--ic-accent-soft)] border-[var(--ic-accent-border)] text-[var(--ic-ink)]'
+                    : 'border-transparent text-[var(--ic-ink-muted)] hover:text-[var(--ic-ink)]'
                 }`}
               >
                 {bw} кг
@@ -2786,10 +2704,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                     type="button"
                     onClick={() => {
                       NativeiOSBridge.haptic('medium', hapticsEnabled);
-                      setLocalWeight((w) =>
-                        Math.max(localBarbell, Number((w - p.weight * 2).toFixed(2)))
+                      commitWeight(
+                        Math.max(localBarbellRef.current, Number((localWeightRef.current - p.weight * 2).toFixed(2)))
                       );
-                      setHighlightedPlateIdx(null);
                     }}
                     aria-label={`Снять блин ${p.label} кг (−${p.weight * 2} кг с грифа)`}
                     title={`Нажми, чтобы снять блин ${p.label} кг (−${p.weight * 2} кг)`}
@@ -2832,11 +2749,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                 disabled={disabled}
                 onClick={() => {
                   NativeiOSBridge.haptic('light', hapticsEnabled);
-                  setLocalWeight((w) => Math.min(400, Number((w + pairKg).toFixed(2))));
-                  setHighlightedPlateIdx(null);
+                  commitWeight(Math.min(400, Number((localWeightRef.current + pairKg).toFixed(2))));
                 }}
                 aria-label={`Добавить пару блинов по ${plate} кг (+${pairKg} кг)`}
-                className="ic-press-sm min-h-[44px] rounded-xl bg-[var(--ic-accent-soft)] border border-[var(--ic-well-border)] hover:border-[var(--ic-accent-border)] font-mono tabular text-[11px] font-semibold luma-title flex flex-col items-center justify-center leading-none gap-0.5 transition-colors disabled:opacity-35 disabled:pointer-events-none"
+                className="ic-press-sm min-h-[44px] rounded-xl bg-[var(--ic-accent-soft)] border border-[var(--ic-pill-border)] hover:border-[var(--ic-accent-border)] font-mono tabular text-[11px] font-semibold text-[var(--ic-ink)] flex flex-col items-center justify-center leading-none gap-0.5 transition-colors disabled:opacity-35 disabled:pointer-events-none"
               >
                 <span>+{plate}</span>
               </button>
