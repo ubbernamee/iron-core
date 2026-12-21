@@ -898,7 +898,7 @@ totalEmissiveRadiance += mix(skinEm, fabricSheen, mxApparel.x);`
     if (rawDist < 1e-5) return;
 
     const minDist = Math.abs(L1 - L2) + 0.015;
-    const maxDist = L1 + L2 - 0.004;
+    const maxDist = L1 + L2 - 0.0005;
     const d = Math.max(minDist, Math.min(maxDist, rawDist));
 
     _vDir.copy(_vD).divideScalar(rawDist);
@@ -1118,8 +1118,8 @@ totalEmissiveRadiance += mix(skinEm, fabricSheen, mxApparel.x);`
     let faultPosB: THREE.Vector3 | null = null;
 
     if (station === 'bench') {
-      // Pad top = 0.51, base top = 0.065; back rests flush on pad
-      const backDepth = (isFemale ? 0.125 : 0.135) * MODEL_SCALE;
+      // Pad top = 0.51, base top = 0.065; back rests flush on pad without sinking into leather
+      const backDepth = (isFemale ? 0.150 : 0.170) * MODEL_SCALE;
       const hipLiftFault = isFault ? rep * 0.08 : 0;
       const hipsY = 0.51 + backDepth + hipLiftFault;
       const hipsZ = 0.30;
@@ -1133,8 +1133,9 @@ totalEmissiveRadiance += mix(skinEm, fabricSheen, mxApparel.x);`
       const gripDx = Math.max(0.02, gripX - shoulderHalfWidthScaled);
       const reachScaled = maxArmReach * MODEL_SCALE;
       const maxVertReach = Math.sqrt(Math.max(0.04, reachScaled * reachScaled - gripDx * gripDx));
-      const lockoutY = shY + maxVertReach * 0.90;
-      const bottomY = shY + (isFemale ? 0.185 : 0.195) * MODEL_SCALE;
+      const lockoutY = shY + maxVertReach * 0.92;
+      // Calibrated against GLB chest peak + shaft radius (0.022m) => ~1.9cm crisp surface clearance at rep=1
+      const bottomY = shY + (isFemale ? 0.268 : 0.275) * MODEL_SCALE;
       outBarY = lockoutY - rep * (lockoutY - bottomY);
       outBarZ = shZ + (isFault ? 0.02 - rep * 0.06 : 0.04 + rep * 0.09);
 
@@ -1193,20 +1194,21 @@ totalEmissiveRadiance += mix(skinEm, fabricSheen, mxApparel.x);`
       outBarY = hipsY + hipFrontDepth + 0.042;
       outBarZ = hipsZ + 0.025;
 
-      const hipGripX = isFemale ? 0.24 : 0.26;
-      const fY = -0.45;
-      const fZ = 0.89;
-      // Extra palm clearance so hands rest cleanly ON the padded sleeve
-      const padPalmIn = PALM_IN + 0.024 / MODEL_SCALE;
-      aimWrist(tmpTargetL, 'left', hipGripX, outBarY, outBarZ, fY, fZ, PALM_ALONG * 0.85, padPalmIn);
-      aimWrist(tmpTargetR, 'right', -hipGripX, outBarY, outBarZ, fY, fZ, PALM_ALONG * 0.85, padPalmIn);
-      tmpPoleL.set(0.80, 0.24, -0.55).normalize();
-      tmpPoleR.set(-0.80, 0.24, -0.55).normalize();
+      // Wide bare-shaft grip cleanly outside foam pad (|x|<=0.21) and thighs (|x|<=0.22)
+      const hipGripX = isFemale ? 0.30 : 0.34;
+      // Neutral overhand grip matching forearm elevation (no limp 90-deg wrist droop)
+      const fY = 0.26 - rep * 0.18;
+      const fZ = Math.sqrt(Math.max(0.01, 1 - fY * fY));
+      aimWrist(tmpTargetL, 'left', hipGripX, outBarY, outBarZ, fY, fZ, PALM_ALONG * 0.80, PALM_IN);
+      aimWrist(tmpTargetR, 'right', -hipGripX, outBarY, outBarZ, fY, fZ, PALM_ALONG * 0.80, PALM_IN);
+      // Elbows tucked naturally down-and-back toward bench/sides instead of flaring up
+      tmpPoleL.set(0.58, -0.78, -0.24).normalize();
+      tmpPoleR.set(-0.58, -0.78, -0.24).normalize();
 
       solveTwoBoneIKRig(sLArm, sLFore, lArmPos, lShQuat, lUpperSeg.dir, lForeSeg.dir, lUpperSeg.len, lForeSeg.len, tmpTargetL, tmpPoleL, lForeQuatOut);
       solveTwoBoneIKRig(sRArm, sRFore, rArmPos, rShQuat, rUpperSeg.dir, rForeSeg.dir, rUpperSeg.len, rForeSeg.len, tmpTargetR, tmpPoleR, rForeQuatOut);
-      alignHandAndCurl('left', sLHand, lForeQuatOut, lHandSetup, fY, fZ, 0.56, 0.40);
-      alignHandAndCurl('right', sRHand, rForeQuatOut, rHandSetup, fY, fZ, 0.56, 0.40);
+      alignHandAndCurl('left', sLHand, lForeQuatOut, lHandSetup, fY, fZ, 1.04, 0.82);
+      alignHandAndCurl('right', sRHand, rForeQuatOut, rHandSetup, fY, fZ, 1.04, 0.82);
 
       // Feet planted on rubber mat (y = 0.02); knees point UP toward ceiling (+Y)
       const footZ = isFault ? 0.74 : scapZ + torsoLen + 0.40;
@@ -1281,38 +1283,72 @@ totalEmissiveRadiance += mix(skinEm, fabricSheen, mxApparel.x);`
     } else {
       // Deadlift on oak platform (top = 0.072)
       const PLATFORM_TOP = 0.072;
-      const standHipsWorld = PLATFORM_TOP + standHipsYUnscaled * MODEL_SCALE * 0.985;
-      const hipsY = standHipsWorld - rep * 0.27 * MODEL_SCALE;
-      const hipsZ = -0.02 - rep * 0.28 * MODEL_SCALE;
-      const hipsPitch = rep * (isFault ? 0.56 : 0.84);
-      const spinePitch = isFault ? 0.04 + rep * 0.36 : 0.04 + rep * 0.06;
-      const neckPitch = -0.52 * (hipsPitch + spinePitch);
-      applyHipsAndSpine(hipsY, hipsZ, hipsPitch, spinePitch, neckPitch, 0.03);
-
-      // Compute lockout height from real straight arm reach so wrists NEVER detach
-      const lockShY =
-        PLATFORM_TOP +
-        standHipsYUnscaled * MODEL_SCALE * 0.985 +
-        (hipsToSpine2Len + (sLArm.restRigPos.y - sSpine2.restRigPos.y)) * MODEL_SCALE;
-      const reachScaled = maxArmReach * MODEL_SCALE;
-      const lockoutBarY = lockShY - reachScaled * 0.95 - PALM_ALONG * MODEL_SCALE;
-      const bottomBarY = Math.max(PLATFORM_TOP + 0.235, floorBarY);
-      outBarY = lockoutBarY - rep * (lockoutBarY - bottomBarY);
-
-      const curShZ = (lArmPos.z + rArmPos.z) * 0.5 * MODEL_SCALE;
-      // Guarantee bar passes cleanly in front of shins & knees (zero leg clipping)
-      outBarZ = Math.max(0.145 + (isFault ? 0.055 + rep * 0.05 : 0.02 + rep * 0.02), curShZ * 0.55 + 0.11);
-
+      const r = rep <= 0 ? 0 : rep >= 1 ? 1 : rep;
+      const dlFootX = isFemale ? 0.13 : 0.15;
       const dlGripX = isFemale ? 0.21 : 0.25;
       const fY = -0.99;
       const fZ = 0.14;
+      const wrOffY = -fY * PALM_ALONG + fZ * PALM_IN;
+      const wrOffZ = -fZ * PALM_ALONG - fY * PALM_IN;
+
+      // Exact straight-leg lockout hip height (knee flexion ~4 deg, zero half-squat)
+      const lockLegSpan = Math.min(lThighSeg.len + lShinSeg.len, rThighSeg.len + rShinSeg.len) * 0.9994;
+      const dlDxLock = dlFootX / MODEL_SCALE - sLUpLeg.offsetFromParentRig.x;
+      const dlDzLock = -(sLUpLeg.restRigPos.z - sHips.restRigPos.z);
+      const lockUpLegDy = Math.sqrt(Math.max(0.01, lockLegSpan * lockLegSpan - dlDxLock * dlDxLock - dlDzLock * dlDzLock));
+      const lockHipsY =
+        PLATFORM_TOP + (avgAnkleHeight + lockUpLegDy - (sLUpLeg.restRigPos.y - sHips.restRigPos.y)) * MODEL_SCALE;
+
+      // Cancel Mixamo's slight backward bind thoracic lean so torso stands truly upright at lockout
+      const lockSpP = isFemale ? 0.06 : 0.08;
+      const armDyRest = sLArm.restRigPos.y - sHips.restRigPos.y;
+      const armDzRest = sLArm.restRigPos.z - sHips.restRigPos.z;
+      const lockShY = lockHipsY + (armDyRest * Math.cos(lockSpP) - armDzRest * Math.sin(lockSpP)) * MODEL_SCALE;
+      const lockShZ = (armDyRest * Math.sin(lockSpP) + armDzRest * Math.cos(lockSpP)) * MODEL_SCALE;
+
+      // Exact 3D Pythagorean arm reach at lockout (accounts for retractShoulders) so dropExcess === 0
+      const lockBarZ = (isFemale ? 0.134 : 0.168) + (isFault ? 0.045 : 0);
+      const lockArmSpan = maxArmReach * 0.988;
+      const lockWrDx = dlGripX / MODEL_SCALE - sLArm.restRigPos.x;
+      const lockWrDz = lockBarZ / MODEL_SCALE + wrOffZ - lockShZ / MODEL_SCALE;
+      const lockVert = Math.sqrt(Math.max(0.04, lockArmSpan * lockArmSpan - lockWrDx * lockWrDx - lockWrDz * lockWrDz));
+      const lockoutBarY = lockShY - (lockVert + wrOffY) * MODEL_SCALE;
+
+      const bottomBarY = Math.max(PLATFORM_TOP + 0.235, floorBarY);
+      const botBarZ = (isFemale ? 0.195 : 0.220) + (isFault ? 0.055 : 0);
+      const botHipsPitch = isFault ? 0.72 : isFemale ? 1.08 : 1.06;
+      const botSpPitch = isFault ? 0.36 : 0.06;
+      const botTotP = botHipsPitch + botSpPitch;
+      const botShOffY = (armDyRest * Math.cos(botTotP) - armDzRest * Math.sin(botTotP)) * MODEL_SCALE;
+      const botShOffZ = (armDyRest * Math.sin(botTotP) + armDzRest * Math.cos(botTotP)) * MODEL_SCALE;
+      const botHipsZ = isFemale ? -0.28 : -0.30;
+      const botWrY = bottomBarY + wrOffY * MODEL_SCALE;
+      const botWrZ = botBarZ + wrOffZ * MODEL_SCALE;
+      const botDx = lockWrDx * MODEL_SCALE;
+      const botDz = botHipsZ + botShOffZ - botWrZ;
+      const armSpanScaled = lockArmSpan * MODEL_SCALE;
+      const botArmVert = Math.sqrt(Math.max(0.04, armSpanScaled * armSpanScaled - botDx * botDx - botDz * botDz));
+      const botHipsY = botWrY + botArmVert - botShOffY;
+
+      // Hip-hinge eccentric curve: hips shoot back early so shins clear barbell smoothly past knees
+      const hipsY = lockHipsY + (botHipsY - lockHipsY) * Math.pow(r, 1.15);
+      const hipsZ = botHipsZ * Math.pow(r, 0.55);
+      const hipsPitch = Math.pow(r, 0.80) * botHipsPitch;
+      const spinePitch = lockSpP + r * (botSpPitch - lockSpP);
+      const neckPitch = -0.52 * (hipsPitch + spinePitch);
+      applyHipsAndSpine(hipsY, hipsZ, hipsPitch, spinePitch, neckPitch, 0.03);
+
+      outBarY = lockoutBarY - r * (lockoutBarY - bottomBarY);
+      const kneeBump = Math.sin(r * Math.PI) * (isFemale ? 0.040 : 0.030);
+      outBarZ = lockBarZ + r * (botBarZ - lockBarZ) + kneeBump;
+
       aimWrist(tmpTargetL, 'left', dlGripX, outBarY, outBarZ, fY, fZ, PALM_ALONG, PALM_IN);
       aimWrist(tmpTargetR, 'right', -dlGripX, outBarY, outBarZ, fY, fZ, PALM_ALONG, PALM_IN);
 
-      // Guard bottom reach: if hips are slightly too high for arms, lower bar/clamp smoothly toward wrist reach
+      // Guard mid-rep reach smoothly without affecting straight-leg lockout (dropExcess === 0 at r=0)
       const shToTargetDist = tmpTargetL.distanceTo(lArmPos);
-      if (shToTargetDist > maxArmReach - 0.012) {
-        const dropExcess = (shToTargetDist - (maxArmReach - 0.012)) * MODEL_SCALE;
+      if (shToTargetDist > maxArmReach - 0.003) {
+        const dropExcess = (shToTargetDist - (maxArmReach - 0.003)) * MODEL_SCALE;
         applyHipsAndSpine(hipsY - dropExcess, hipsZ, hipsPitch, spinePitch, neckPitch, 0.03);
       }
 
@@ -1323,10 +1359,9 @@ totalEmissiveRadiance += mix(skinEm, fabricSheen, mxApparel.x);`
       alignHandAndCurl('left', sLHand, lForeQuatOut, lHandSetup, fY, fZ, 1.08, 0.85);
       alignHandAndCurl('right', sRHand, rForeQuatOut, rHandSetup, fY, fZ, 1.08, 0.85);
 
-      const footX = isFemale ? 0.13 : 0.15;
       const ankleY = (PLATFORM_TOP + avgAnkleHeight * MODEL_SCALE) / MODEL_SCALE;
-      tmpTargetL.set(footX / MODEL_SCALE, ankleY, 0.0 / MODEL_SCALE);
-      tmpTargetR.set(-footX / MODEL_SCALE, ankleY, 0.0 / MODEL_SCALE);
+      tmpTargetL.set(dlFootX / MODEL_SCALE, ankleY, 0.0 / MODEL_SCALE);
+      tmpTargetR.set(-dlFootX / MODEL_SCALE, ankleY, 0.0 / MODEL_SCALE);
       tmpPoleL.set(0.14, 0.12, 0.98).normalize();
       tmpPoleR.set(-0.14, 0.12, 0.98).normalize();
       solveTwoBoneIKRig(sLUpLeg, sLLeg, lUpLegPos, hipsQuat, lThighSeg.dir, lShinSeg.dir, lThighSeg.len, lShinSeg.len, tmpTargetL, tmpPoleL, lShinQuatOut);
