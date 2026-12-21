@@ -396,6 +396,28 @@ export default function App() {
     };
   });
   const [isProfileSheetOpen, setIsProfileSheetOpen] = useState<boolean>(false);
+  const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState<boolean>(false);
+  const [showAvatarColorPicker, setShowAvatarColorPicker] = useState<boolean>(false);
+  const [syncCodeCopied, setSyncCodeCopied] = useState<boolean>(false);
+  const syncCodeCopiedTimerRef = useRef<number | null>(null);
+  const avatarMenuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    return () => {
+      if (syncCodeCopiedTimerRef.current !== null) {
+        window.clearTimeout(syncCodeCopiedTimerRef.current);
+      }
+    };
+  }, []);
+  useEffect(() => {
+    if (!isAvatarMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (avatarMenuRef.current && !avatarMenuRef.current.contains(e.target as Node)) {
+        setIsAvatarMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [isAvatarMenuOpen]);
   const [syncCode, setSyncCode] = useState<string>(() => {
     const saved = loadLocalJson<UserProfile | null>('ironcore_user_profile_v1', null);
     return normalizeRoomOrSyncCode(saved?.syncCode, 8, 64) || generateUniqueSyncCode();
@@ -4372,15 +4394,19 @@ export default function App() {
       <BottomSheet
         isOpen={isProfileSheetOpen}
         onClose={() => {
+          setIsAvatarMenuOpen(false);
+          setShowAvatarColorPicker(false);
           setUserProfile((p) => ({ ...p, onboarded: true }));
           setIsProfileSheetOpen(false);
         }}
         title={userProfile.onboarded ? 'Профиль' : 'Добро пожаловать в IRON CORE'}
-        subtitle={
-          cloudAccount && !cloudAccount.isAnonymous
-            ? 'Облачная синхронизация активна'
-            : 'Данные хранятся на устройстве'
-        }
+        subtitle={[
+          'Атлет',
+          nutritionLog.bodyweight > 0 ? `${nutritionLog.bodyweight} кг` : null,
+          dotsScore > 0 ? `DOTS ${Math.round(dotsScore)}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         hapticsEnabled={iosSettings.hapticsEnabled}
       >
         <div className="space-y-4 mt-2 text-xs">
@@ -4393,47 +4419,98 @@ export default function App() {
             className="hidden"
           />
 
-          {/* Unified Hero Profile Card: Interactive Avatar + Name */}
-          <div className="p-4 rounded-2xl slate-well border border-[var(--ic-well-border)] flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                avatarFileInputRef.current?.click();
-              }}
-              className="relative w-[72px] h-[72px] rounded-[20px] shrink-0 active:scale-95 transition-transform group"
-              title="Загрузить своё фото"
-            >
-              {resolvedAvatarSrc ? (
-                <img
-                  src={resolvedAvatarSrc}
-                  alt={userProfile.name}
-                  className="w-full h-full rounded-[20px] object-cover border border-[var(--ic-card-border)] shadow-lg"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <div
-                  className={`w-full h-full rounded-[20px] font-mono text-2xl font-extrabold flex items-center justify-center shadow-lg border border-[var(--ic-card-border)] ${
-                    (AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).bg
-                  } ${(AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).text}`}
+          {/* Unified Hero Profile Card: Interactive Avatar + Name (+ conditional color swatches) */}
+          <div className="rounded-2xl slate-well divide-y divide-[var(--ic-divider)]">
+            <div className="p-4 flex items-center gap-4">
+              <div ref={avatarMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setIsAvatarMenuOpen((v) => !v);
+                  }}
+                  aria-expanded={isAvatarMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Действия с аватаром"
+                  className="relative w-[72px] h-[72px] rounded-[20px] shrink-0 active:scale-95 transition-transform group block"
                 >
-                  {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
-                </div>
-              )}
-              <span
-                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[var(--ic-card-solid)] border border-[var(--ic-card-active-border)] flex items-center justify-center text-[var(--ic-ink)] shadow-md"
-                aria-hidden="true"
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                  <circle cx="12" cy="13" r="4" />
-                </svg>
-              </span>
-            </button>
+                  {resolvedAvatarSrc ? (
+                    <img
+                      src={resolvedAvatarSrc}
+                      alt={userProfile.name}
+                      className="w-full h-full rounded-[20px] object-cover shadow-md"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div
+                      className={`w-full h-full rounded-[20px] font-mono text-2xl font-extrabold flex items-center justify-center shadow-md ${
+                        (AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).bg
+                      } ${(AVATAR_COLORS.find((c) => c.id === userProfile.avatarColor) || AVATAR_COLORS[0]).text}`}
+                    >
+                      {(userProfile.name.trim().charAt(0) || 'А').toUpperCase()}
+                    </div>
+                  )}
+                  <span
+                    className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[var(--ic-card-solid)] border border-[var(--ic-card-active-border)] flex items-center justify-center text-[var(--ic-ink)] shadow-md"
+                    aria-hidden="true"
+                  >
+                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                      <circle cx="12" cy="13" r="4" />
+                    </svg>
+                  </span>
+                </button>
 
-            <div className="flex-1 min-w-0 space-y-2">
-              <div>
-                <label className="text-[10px] uppercase tracking-[0.12em] luma-muted block mb-1">
+                {isAvatarMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute left-0 top-[calc(100%+8px)] z-40 w-48 rounded-2xl bg-[var(--ic-card-solid)] border border-[var(--ic-card-border)] shadow-xl py-1 overflow-hidden divide-y divide-[var(--ic-divider)]"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setIsAvatarMenuOpen(false);
+                        avatarFileInputRef.current?.click();
+                      }}
+                      className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-left text-[13px] font-medium luma-title hover:bg-[var(--ic-accent-soft)] transition-colors"
+                    >
+                      <span>{userProfile.avatarDataUrl ? 'Сменить фото' : 'Загрузить фото'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setIsAvatarMenuOpen(false);
+                        setShowAvatarColorPicker((v) => !v);
+                      }}
+                      className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-left text-[13px] font-medium luma-title hover:bg-[var(--ic-accent-soft)] transition-colors"
+                    >
+                      <span>Цвет аватара</span>
+                    </button>
+                    {userProfile.avatarDataUrl && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setIsAvatarMenuOpen(false);
+                          setUserProfile((p) => ({ ...p, avatarDataUrl: undefined }));
+                          showToast('Своё фото удалено', 1800);
+                        }}
+                        className="w-full min-h-[44px] px-3.5 flex items-center gap-2.5 text-left text-[13px] font-medium text-[var(--ic-status-danger-ink)] hover:bg-[var(--ic-status-danger-bg)] transition-colors"
+                      >
+                        <span>Удалить фото</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <label className="text-[10px] uppercase tracking-[0.12em] luma-muted block mb-1.5">
                   Имя или ник
                 </label>
                 <input
@@ -4441,201 +4518,258 @@ export default function App() {
                   value={userProfile.name}
                   onChange={(e) => setUserProfile((p) => ({ ...p, name: e.target.value }))}
                   placeholder="Например: Максим"
-                  className="w-full slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-sm font-bold luma-title focus:outline-none focus:border-[var(--ic-card-active-border)]"
+                  className="w-full min-h-[44px] rounded-xl bg-[var(--ic-card-bg)] px-3.5 py-2 text-[16px] font-bold luma-title focus:outline-none focus:ring-1 focus:ring-[var(--ic-accent-border)]"
                 />
               </div>
-              <div className="flex items-center gap-3 text-[11px]">
+            </div>
+
+            {(!userProfile.avatarDataUrl || showAvatarColorPicker) && (
+              <div className="px-4 py-3 flex items-center justify-between gap-2">
+                <span className="text-[11px] luma-muted">Цвет аватара</span>
+                <div className="flex items-center gap-2">
+                  {AVATAR_COLORS.map((col) => (
+                    <button
+                      key={col.id}
+                      type="button"
+                      aria-label={`Цвет аватара ${col.id}`}
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setUserProfile((p) => ({ ...p, avatarColor: col.id }));
+                      }}
+                      style={{ backgroundColor: col.hex }}
+                      className={`w-7 h-7 rounded-full transition-transform active:scale-90 ${
+                        userProfile.avatarColor === col.id
+                          ? 'ring-2 ring-[var(--ic-ink)] ring-offset-2 ring-offset-[var(--ic-well-bg)] scale-110'
+                          : 'opacity-70'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Grouped iOS Cloud Account + Personal Cloud Code */}
+          <div className="rounded-2xl slate-well divide-y divide-[var(--ic-divider)] overflow-hidden">
+            <div className="p-3.5 space-y-2.5">
+              {cloudAccount && !cloudAccount.isAnonymous ? (
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-1.5 mb-0.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-status-done-ink)]" />
+                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ic-status-done-ink)] font-semibold">
+                        {cloudAccount.provider === 'google'
+                          ? 'Google'
+                          : cloudAccount.provider === 'apple'
+                            ? 'Apple'
+                            : 'Облако'}
+                      </span>
+                    </div>
+                    <div className="text-[13px] font-semibold luma-title truncate">
+                      {cloudAccount.email || cloudAccount.fullName || 'Аккаунт подключён'}
+                    </div>
+                    <div className="text-[10px] luma-muted mt-0.5">
+                      {formatCloudSyncLabel(cloudSyncState, lastCloudSyncAt)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={manualSyncing || profileAuthLoading !== null}
+                      onClick={() => void handleManualAccountSync()}
+                      title="Синхронизировать сейчас"
+                      aria-label="Синхронизировать сейчас"
+                      className="ic-tactile min-w-[44px] min-h-[44px] px-2.5 rounded-xl bg-[var(--ic-card-bg)] text-[12px] font-medium luma-title flex items-center justify-center disabled:opacity-50"
+                    >
+                      {manualSyncing ? (
+                        <span className="font-mono">...</span>
+                      ) : (
+                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                          <path d="M3 3v5h5" />
+                          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                          <path d="M16 16h5v5" />
+                        </svg>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={profileAuthLoading !== null}
+                      onClick={async () => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setProfileAuthLoading('signout');
+                        setProfileAuthMsg(null);
+                        await signOutCloudAccount();
+                        setCloudAccount(null);
+                        setProfileAuthLoading(null);
+                        setProfileAuthMsg({ ok: true, text: 'Вы вышли из аккаунта. Локальные данные сохранены.' });
+                      }}
+                      className="ic-tactile min-h-[44px] px-3.5 rounded-xl bg-[var(--ic-card-bg)] text-[12px] font-medium luma-muted hover:text-[var(--ic-ink)] disabled:opacity-50"
+                    >
+                      {profileAuthLoading === 'signout' ? '...' : 'Выйти'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-ink-muted)] opacity-60" />
+                      <span className="font-semibold text-[13px] luma-title">Гостевой режим</span>
+                    </div>
+                    <div className="text-[11px] luma-muted mt-0.5">
+                      Войди, чтобы синхронизировать прогресс между устройствами
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      disabled={profileAuthLoading !== null}
+                      onClick={async () => {
+                        NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                        setProfileAuthMsg(null);
+                        setProfileAuthLoading('google');
+                        const res = await signInWithOAuthProvider('google');
+                        if (!res.ok) {
+                          setProfileAuthLoading(null);
+                          setProfileAuthMsg({ ok: false, text: res.message || 'Не удалось войти через Google' });
+                        }
+                      }}
+                      className="ic-tactile min-h-[44px] rounded-xl bg-white text-[#0b0c0f] font-semibold text-[13px] flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+                    >
+                      <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+                        <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+                      </svg>
+                      <span>{profileAuthLoading === 'google' ? 'Google...' : 'Google'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={profileAuthLoading !== null}
+                      onClick={async () => {
+                        if (!APPLE_AUTH_ENABLED) {
+                          NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                          setProfileAuthMsg({
+                            ok: true,
+                            text: 'Вход через Apple находится на подключении. Пока используй Google.',
+                          });
+                          return;
+                        }
+                        NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                        setProfileAuthMsg(null);
+                        setProfileAuthLoading('apple');
+                        const res = await signInWithOAuthProvider('apple');
+                        if (!res.ok) {
+                          setProfileAuthLoading(null);
+                          setProfileAuthMsg({ ok: false, text: res.message || 'Не удалось войти через Apple' });
+                        }
+                      }}
+                      className={`ic-tactile min-h-[44px] rounded-xl font-semibold text-[13px] flex items-center justify-center gap-1.5 disabled:opacity-60 ${
+                        APPLE_AUTH_ENABLED
+                          ? 'bg-[var(--ic-card-bg)] luma-title'
+                          : 'bg-[var(--ic-card-bg)] luma-muted opacity-85'
+                      }`}
+                    >
+                      <svg className="w-[15px] h-[15px] -mt-[1px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+                      </svg>
+                      <span>{profileAuthLoading === 'apple' ? 'Apple...' : 'Apple'}</span>
+                      {!APPLE_AUTH_ENABLED && (
+                        <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full bg-[var(--ic-well-bg)]">
+                          Скоро
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {profileAuthMsg && (
+                <div
+                  className={`px-3 py-2 rounded-xl text-[11px] leading-snug ${
+                    profileAuthMsg.ok
+                      ? 'bg-[var(--ic-status-done-bg)] text-[var(--ic-status-done-ink)]'
+                      : 'bg-[var(--ic-status-danger-bg)] text-[var(--ic-status-danger-ink)]'
+                  }`}
+                >
+                  {profileAuthMsg.text}
+                </div>
+              )}
+            </div>
+
+            {/* Personal Cloud Code Row */}
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] uppercase tracking-wider luma-muted">Личный код облака</div>
+                <div className="font-mono tabular text-[13px] font-bold ic-signal-text mt-0.5 truncate">{syncCode}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  if (navigator.clipboard) {
+                    void navigator.clipboard.writeText(syncCode).catch(() => {});
+                  }
+                  setSyncCodeCopied(true);
+                  if (syncCodeCopiedTimerRef.current !== null) {
+                    window.clearTimeout(syncCodeCopiedTimerRef.current);
+                  }
+                  syncCodeCopiedTimerRef.current = window.setTimeout(() => {
+                    setSyncCodeCopied(false);
+                    syncCodeCopiedTimerRef.current = null;
+                  }, 2000);
+                }}
+                className={`ic-tactile min-h-[44px] px-3.5 rounded-xl font-mono text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+                  syncCodeCopied
+                    ? 'bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] text-[var(--ic-ink)]'
+                    : 'bg-[var(--ic-card-bg)] luma-title'
+                }`}
+              >
+                {syncCodeCopied ? 'Скопировано' : 'Копировать'}
+              </button>
+            </div>
+          </div>
+
+          {/* Gender (with DOTS badge) & Bodyweight (with -0.5/+0.5 steppers) */}
+          <div className="rounded-2xl slate-well divide-y divide-[var(--ic-divider)] overflow-hidden">
+            <div className="p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] uppercase tracking-wider luma-muted">Пол</span>
+                {dotsScore > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] font-mono tabular text-[10px] font-semibold luma-title">
+                    DOTS {Math.round(dotsScore)}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    avatarFileInputRef.current?.click();
-                  }}
-                  className="font-medium text-[var(--ic-ink-soft)] hover:text-[var(--ic-ink)] transition-colors"
-                >
-                  {userProfile.avatarDataUrl ? 'Сменить фото' : 'Загрузить фото'}
-                </button>
-                {userProfile.avatarDataUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setUserProfile((p) => ({ ...p, avatarDataUrl: undefined }));
-                      showToast('Своё фото удалено', 1800);
-                    }}
-                    className="luma-muted hover:text-[var(--ic-status-danger-ink)] transition-colors"
-                  >
-                    Удалить
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Compact Cloud Account Bar (no duplicate avatar) */}
-          <div className="p-3.5 rounded-2xl slate-well border border-[var(--ic-well-border)] space-y-2.5">
-            {cloudAccount && !cloudAccount.isAnonymous ? (
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="inline-flex items-center gap-1.5 mb-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-status-done-ink)]" />
-                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ic-status-done-ink)] font-semibold">
-                      {cloudAccount.provider === 'google'
-                        ? 'Google · Облако активно'
-                        : cloudAccount.provider === 'apple'
-                          ? 'Apple · Облако активно'
-                          : 'Облако активно'}
-                    </span>
-                  </div>
-                  <div className="text-[13px] font-semibold luma-title truncate">
-                    {cloudAccount.email || cloudAccount.fullName || 'Аккаунт подключён'}
-                  </div>
-                  <div className="text-[10px] luma-muted mt-0.5">
-                    {formatCloudSyncLabel(cloudSyncState, lastCloudSyncAt)}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={manualSyncing || profileAuthLoading !== null}
-                    onClick={() => void handleManualAccountSync()}
-                    title="Синхронизировать сейчас"
-                    className="ic-tactile px-2.5 py-1.5 rounded-xl luma-surface-tile text-[11px] font-medium luma-title disabled:opacity-50"
-                  >
-                    {manualSyncing ? '…' : '↻'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={profileAuthLoading !== null}
-                    onClick={async () => {
-                      NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                      setProfileAuthLoading('signout');
-                      setProfileAuthMsg(null);
-                      await signOutCloudAccount();
-                      setCloudAccount(null);
-                      setProfileAuthLoading(null);
-                      setProfileAuthMsg({ ok: true, text: 'Вы вышли из аккаунта. Локальные данные сохранены.' });
-                    }}
-                    className="ic-tactile px-3 py-1.5 rounded-xl luma-surface-tile text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] disabled:opacity-50"
-                  >
-                    {profileAuthLoading === 'signout' ? '…' : 'Выйти'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--ic-ink-muted)] opacity-60" />
-                    <span className="font-semibold text-[13px] luma-title">Гостевой режим</span>
-                  </div>
-                  <div className="text-[11px] luma-muted mt-0.5">
-                    Войди, чтобы синхронизировать прогресс между устройствами
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    disabled={profileAuthLoading !== null}
-                    onClick={async () => {
-                      NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                      setProfileAuthMsg(null);
-                      setProfileAuthLoading('google');
-                      const res = await signInWithOAuthProvider('google');
-                      if (!res.ok) {
-                        setProfileAuthLoading(null);
-                        setProfileAuthMsg({ ok: false, text: res.message || 'Не удалось войти через Google' });
-                      }
-                    }}
-                    className="ic-tactile h-[42px] rounded-xl bg-white text-[#0b0c0f] border border-[var(--ic-card-border)] font-semibold text-[13px] flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
-                  >
-                    <svg className="w-[15px] h-[15px]" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
-                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
-                      <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
-                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
-                    </svg>
-                    <span>{profileAuthLoading === 'google' ? 'Google…' : 'Google'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={profileAuthLoading !== null}
-                    onClick={async () => {
-                      if (!APPLE_AUTH_ENABLED) {
-                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                        setProfileAuthMsg({
-                          ok: true,
-                          text: 'Вход через Apple находится на подключении. Пока используй Google.',
-                        });
-                        return;
-                      }
-                      NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                      setProfileAuthMsg(null);
-                      setProfileAuthLoading('apple');
-                      const res = await signInWithOAuthProvider('apple');
-                      if (!res.ok) {
-                        setProfileAuthLoading(null);
-                        setProfileAuthMsg({ ok: false, text: res.message || 'Не удалось войти через Apple' });
-                      }
-                    }}
-                    className={`ic-tactile h-[42px] rounded-xl font-semibold text-[13px] flex items-center justify-center gap-1.5 disabled:opacity-60 ${
-                      APPLE_AUTH_ENABLED
-                        ? 'luma-surface-tile luma-title border border-[var(--ic-card-border)]'
-                        : 'luma-surface-tile luma-muted border border-[var(--ic-well-border)] opacity-85'
-                    }`}
-                  >
-                    <svg className="w-[15px] h-[15px] -mt-[1px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                      <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
-                    </svg>
-                    <span>{profileAuthLoading === 'apple' ? 'Apple…' : 'Apple'}</span>
-                    {!APPLE_AUTH_ENABLED && (
-                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full bg-[var(--ic-well-bg)] border border-[var(--ic-well-border)]">
-                        Скоро
-                      </span>
-                    )}
-                  </button>
-                </div>
-              </>
-            )}
-
-            {profileAuthMsg && (
-              <div
-                className={`px-3 py-2 rounded-xl text-[11px] leading-snug border ${
-                  profileAuthMsg.ok
-                    ? 'bg-[var(--ic-status-done-bg)] border-[var(--ic-status-done-border)] text-[var(--ic-status-done-ink)]'
-                    : 'bg-[var(--ic-status-danger-bg)] border-[var(--ic-status-danger-border)] text-[var(--ic-status-danger-ink)]'
-                }`}
-              >
-                {profileAuthMsg.text}
-              </div>
-            )}
-          </div>
-
-          {/* Gender (for DOTS) & Bodyweight */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="p-3 rounded-2xl slate-well space-y-1.5">
-              <span className="text-[10px] uppercase tracking-wider luma-muted block">Пол (для DOTS)</span>
-              <div className="grid grid-cols-2 gap-1">
-                <button
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setUserProfile((p) => ({ ...p, gender: 'male' }));
                   }}
-                  className={`ic-tactile py-2 rounded-xl font-bold text-[11px] transition-colors ${
-                    userProfile.gender === 'male' ? 'luma-primary-btn' : 'luma-surface-tile luma-muted'
+                  className={`ic-tactile min-h-[44px] rounded-xl font-semibold text-[13px] transition-colors ${
+                    userProfile.gender === 'male'
+                      ? 'bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] text-[var(--ic-ink)]'
+                      : 'bg-[var(--ic-card-bg)] luma-muted'
                   }`}
                 >
                   Муж
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setUserProfile((p) => ({ ...p, gender: 'female' }));
                   }}
-                  className={`ic-tactile py-2 rounded-xl font-bold text-[11px] transition-colors ${
-                    userProfile.gender === 'female' ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'luma-surface-tile luma-muted'
+                  className={`ic-tactile min-h-[44px] rounded-xl font-semibold text-[13px] transition-colors ${
+                    userProfile.gender === 'female'
+                      ? 'bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] text-[var(--ic-ink)]'
+                      : 'bg-[var(--ic-card-bg)] luma-muted'
                   }`}
                 >
                   Жен
@@ -4643,81 +4777,81 @@ export default function App() {
               </div>
             </div>
 
-            <div className="p-3 rounded-2xl slate-well space-y-1.5">
-              <span className="text-[10px] uppercase tracking-wider luma-muted block">Вес тела (кг)</span>
-              <div className="flex items-baseline gap-1 slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-1.5">
-                <input
-                  type="number" inputMode="decimal"
-                  step="0.1"
-                  value={nutritionLog.bodyweight || ''}
-                  onChange={(e) =>
+            <div className="p-3.5 flex items-center justify-between gap-3">
+              <span className="text-[11px] uppercase tracking-wider luma-muted shrink-0">Вес тела</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Уменьшить вес на 0.5 кг"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                     setNutritionLog((prev) => ({
                       ...prev,
-                      bodyweight: parseFloat(e.target.value) || 0,
-                    }))
-                  }
-                  className="w-full bg-transparent font-mono tabular text-sm font-bold luma-title focus:outline-none"
-                />
-                <span className="font-mono text-[11px] luma-muted">кг</span>
+                      bodyweight: Math.max(0, Math.round(((prev.bodyweight || 0) - 0.5) * 10) / 10),
+                    }));
+                  }}
+                  className="ic-tactile min-w-[44px] min-h-[44px] rounded-xl bg-[var(--ic-card-bg)] font-mono text-[13px] font-bold luma-title flex items-center justify-center"
+                >
+                  -0.5
+                </button>
+                <div className="flex items-baseline justify-center gap-1 bg-[var(--ic-card-bg)] rounded-xl px-2.5 min-h-[44px] min-w-[82px]">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.5"
+                    aria-label="Вес тела в килограммах"
+                    value={nutritionLog.bodyweight || ''}
+                    onChange={(e) =>
+                      setNutritionLog((prev) => ({
+                        ...prev,
+                        bodyweight: parseFloat(e.target.value) || 0,
+                      }))
+                    }
+                    className="w-12 text-center bg-transparent font-mono tabular text-[16px] font-bold luma-title focus:outline-none py-2.5"
+                  />
+                  <span className="font-mono text-[11px] luma-muted">кг</span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Увеличить вес на 0.5 кг"
+                  onClick={() => {
+                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                    setNutritionLog((prev) => ({
+                      ...prev,
+                      bodyweight: Math.round(((prev.bodyweight || 0) + 0.5) * 10) / 10,
+                    }));
+                  }}
+                  className="ic-tactile min-w-[44px] min-h-[44px] rounded-xl bg-[var(--ic-card-bg)] font-mono text-[13px] font-bold luma-title flex items-center justify-center"
+                >
+                  +0.5
+                </button>
               </div>
             </div>
           </div>
 
-          {/* Avatar Color Picker */}
-          <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-2">
-            <span className="text-[11px] luma-muted">Цвет аватара:</span>
-            <div className="flex items-center gap-2">
-              {AVATAR_COLORS.map((col) => (
-                <button
-                  key={col.id}
-                  onClick={() => {
-                    NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                    setUserProfile((p) => ({ ...p, avatarColor: col.id }));
-                  }}
-                  style={{ backgroundColor: col.hex }}
-                  className={`w-7 h-7 rounded-full transition-transform active:scale-90 ${
-                    userProfile.avatarColor === col.id
-                      ? 'ring-2 ring-[var(--ic-ink)] ring-offset-2 ring-offset-[var(--ic-sheet-bg)] scale-110'
-                      : 'opacity-70'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Personal Cloud Code */}
-          <div className="p-3 rounded-2xl slate-well flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[10px] uppercase tracking-wider luma-muted">Твой личный код облака</div>
-              <div className="font-mono text-xs font-bold ic-signal-text mt-0.5">{syncCode}</div>
-            </div>
+          {/* Sticky Footer with smooth gradient */}
+          <div
+            className="sticky bottom-0 z-20 -mx-5 px-5 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] -mb-[max(1.75rem,calc(1.25rem+env(safe-area-inset-bottom)))] pointer-events-none"
+            style={{ background: 'linear-gradient(to top, var(--ic-sheet-bg) 68%, transparent)' }}
+          >
             <button
+              type="button"
               onClick={() => {
-                if (navigator.clipboard) {
-                  void navigator.clipboard.writeText(syncCode).catch(() => {});
-                  showToast(`Код ${syncCode} скопирован ✓`);
-                }
+                NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+                const cleanName = sanitizePlainText(userProfile.name, 32) || 'Атлет';
+                setUserProfile((p) =>
+                  sanitizeUserProfile({ ...p, name: cleanName, onboarded: true }, syncCode)
+                );
+                setIsAvatarMenuOpen(false);
+                setShowAvatarColorPicker(false);
+                setIsProfileSheetOpen(false);
+                showToast(`Профиль «${cleanName}» сохранён`);
               }}
-              className="px-3 py-1.5 rounded-xl luma-surface-tile luma-title font-mono text-[11px] font-bold active:scale-90"
+              className="pointer-events-auto ic-tactile w-full min-h-[48px] py-3.5 rounded-xl luma-primary-btn text-[14px] font-extrabold shadow-lg"
             >
-              Копировать
+              {userProfile.onboarded ? 'Сохранить профиль' : 'Начать тренировки'}
             </button>
           </div>
-
-          <button
-            onClick={() => {
-              NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-              const cleanName = sanitizePlainText(userProfile.name, 32) || 'Атлет';
-              setUserProfile((p) =>
-                sanitizeUserProfile({ ...p, name: cleanName, onboarded: true }, syncCode)
-              );
-              setIsProfileSheetOpen(false);
-              showToast(`Профиль «${cleanName}» сохранён ✓`);
-            }}
-            className="ic-tactile w-full py-3.5 rounded-xl luma-primary-btn text-xs font-extrabold"
-          >
-            {userProfile.onboarded ? 'Сохранить профиль ✓' : 'Начать тренировки ✓'}
-          </button>
         </div>
       </BottomSheet>
 
