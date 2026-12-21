@@ -60,11 +60,13 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = React.memo(({
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 onToggleProteinFinisher();
               }}
-              className={`ic-tactile px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                showProteinFinisher ? 'luma-primary-btn' : 'bg-[var(--ic-accent-soft)] ic-signal-text'
+              className={`ic-tactile min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${
+                showProteinFinisher
+                  ? 'luma-primary-btn border-transparent'
+                  : 'bg-[var(--ic-accent-soft)] border-[var(--ic-accent-border)] ic-signal-text'
               }`}
             >
-              Добить белок ({remainProt} г)
+              Добить белок <span className="font-mono tabular">({remainProt} г)</span>
             </button>
           )}
           <button
@@ -73,7 +75,7 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = React.memo(({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               onOpenBarcode();
             }}
-            className="ic-press-sm px-2.5 py-1 rounded-full luma-surface-tile text-[11px] font-medium luma-title"
+            className="ic-press-sm min-h-[34px] px-2.5 py-1.5 rounded-full luma-surface-tile text-[11px] font-medium luma-title"
           >
             Штрихкод
           </button>
@@ -99,7 +101,7 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = React.memo(({
                   photoInputRef.current?.click();
                 }}
                 aria-label="Записать блюдо по фото"
-                className="ic-press-sm px-2.5 py-1 rounded-full luma-surface-tile text-[11px] font-medium luma-title inline-flex items-center gap-1 disabled:opacity-50"
+                className="ic-press-sm min-h-[34px] px-2.5 py-1.5 rounded-full luma-surface-tile text-[11px] font-medium luma-title inline-flex items-center gap-1 disabled:opacity-50"
               >
                 <CameraIcon className="w-3.5 h-3.5" />
                 <span>{aiFoodLoading ? '…' : 'Фото'}</span>
@@ -112,7 +114,7 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = React.memo(({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               onOpenQuickAdd(activeSlot);
             }}
-            className="ic-press-sm px-2.5 py-1 rounded-full luma-primary-btn text-[11px] font-semibold inline-flex items-center gap-1"
+            className="ic-press-sm min-h-[34px] px-3 py-1.5 rounded-full luma-primary-btn text-[11px] font-semibold inline-flex items-center gap-1"
           >
             <PlusIcon className="w-3 h-3" />
             <span>Записать</span>
@@ -127,7 +129,7 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = React.memo(({
             type="button"
             onClick={cycleSlot}
             title="Нажми, чтобы переключить приём пищи"
-            className="ic-press-sm shrink-0 px-2.5 py-1.5 rounded-full slate-well border border-[var(--ic-card-border)] text-[10.5px] font-semibold ic-signal-text"
+            className="ic-press-sm min-h-[34px] shrink-0 px-2.5 py-1.5 rounded-full slate-well border border-[var(--ic-card-border)] text-[10.5px] font-semibold ic-signal-text"
           >
             {activeSlot}
           </button>
@@ -140,7 +142,7 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = React.memo(({
                 yesterdaySlotEntries.forEach((ye) => onLogMeal(ye, 1, activeSlot));
                 showToast(`Повторили вчерашний ${activeSlot.toLowerCase()}`, 1800);
               }}
-              className="ic-press-sm shrink-0 px-2.5 py-1.5 rounded-full luma-surface-pill text-[10.5px] font-semibold luma-title inline-flex items-center gap-1"
+              className="ic-press-sm min-h-[34px] shrink-0 px-2.5 py-1.5 rounded-full luma-surface-pill text-[10.5px] font-semibold luma-title inline-flex items-center gap-1"
             >
               <RotateCcwIcon className="w-3 h-3" />
               <span>Вчерашний</span>
@@ -155,7 +157,7 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = React.memo(({
                 NativeiOSBridge.haptic('medium', hapticsEnabled);
                 onLogMeal(fm, 1, activeSlot);
               }}
-              className="ic-press-sm shrink-0 px-2.5 py-1.5 rounded-full luma-surface-tile text-[10.5px] luma-title inline-flex items-center gap-1"
+              className="ic-press-sm min-h-[34px] shrink-0 px-2.5 py-1.5 rounded-full luma-surface-tile text-[10.5px] luma-title inline-flex items-center gap-1"
             >
               <PlusIcon className="w-2.5 h-2.5 luma-muted shrink-0" />
               <span className="max-w-[138px] truncate">{fm.name}</span>

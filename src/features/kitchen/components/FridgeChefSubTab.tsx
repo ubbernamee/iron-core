@@ -125,7 +125,7 @@ export const FridgeChefSubTab: React.FC<FridgeChefSubTabProps> = React.memo(({
             const generated = generateChefRecipe(selectedFridgeItems, remainKcal, remainProt);
             setChefRecipe(generated);
           }}
-          className="ic-press-sm luma-primary-btn w-full h-11 rounded-xl text-xs font-semibold flex items-center justify-center gap-2"
+          className="ic-press-sm mt-1 luma-primary-btn w-full h-11 rounded-xl text-xs font-semibold flex items-center justify-center gap-2"
         >
           <SparklesIcon className="w-4 h-4" />
           <span>Подобрать блюдо из выбранного</span>

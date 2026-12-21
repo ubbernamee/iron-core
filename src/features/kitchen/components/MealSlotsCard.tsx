@@ -101,7 +101,8 @@ export const MealSlotsCard: React.FC<MealSlotsCardProps> = React.memo(({
     <div className="space-y-2.5">
       {finisherSlot}
 
-      <div className="slate-card rounded-[20px] divide-y divide-[var(--ic-divider)] overflow-hidden">
+      <div className="slate-card rounded-[20px]">
+        <div className="rounded-[20px] overflow-hidden divide-y divide-[var(--ic-divider)]">
         {SLOTS.map((slot) => {
           const rows = groupedEntries[slot];
           const slotKcal = rows.reduce((s, r) => s + r.item.kcal, 0);
@@ -263,17 +264,17 @@ export const MealSlotsCard: React.FC<MealSlotsCardProps> = React.memo(({
                                 showToast(`Повторили: ${item.name}`, 1800);
                               }}
                               aria-label={`Повторить ${item.name}`}
-                              className="w-7 h-7 rounded-full hover:bg-[var(--ic-pill-hover)] luma-muted flex items-center justify-center"
+                              className="w-8 h-8 rounded-full hover:bg-[var(--ic-pill-hover)] luma-muted flex items-center justify-center"
                             >
-                              <PlusIcon className="w-3 h-3" />
+                              <PlusIcon className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => onRemoveEntry(origIdx)}
                               aria-label={`Удалить ${item.name}`}
-                              className="w-7 h-7 rounded-full hover:bg-[var(--ic-pill-hover)] luma-muted flex items-center justify-center"
+                              className="w-8 h-8 rounded-full hover:bg-[var(--ic-pill-hover)] luma-muted flex items-center justify-center"
                             >
-                              <TrashIcon className="w-3 h-3" />
+                              <TrashIcon className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
@@ -285,6 +286,7 @@ export const MealSlotsCard: React.FC<MealSlotsCardProps> = React.memo(({
             </div>
           );
         })}
+        </div>
       </div>
     </div>
   );

@@ -283,10 +283,10 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
                     type="button"
                     onClick={() => toggleFilter(flt.id)}
                     aria-pressed={active}
-                    className={`ic-press-sm shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium inline-flex items-center gap-1 transition-colors border ${
+                    className={`ic-press-sm min-h-[32px] shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
                       active
-                        ? 'bg-[var(--ic-accent-soft)] border-[var(--ic-accent-border)] ic-signal-text font-semibold'
-                        : 'luma-surface-tile border-transparent luma-muted'
+                        ? 'bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] ic-signal-text font-semibold'
+                        : 'luma-surface-tile luma-muted'
                     }`}
                   >
                     {flt.withVideoIcon && <PlayIcon className="w-2.5 h-2.5 fill-current" />}
@@ -318,8 +318,8 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
               <span className="font-mono tabular text-xs luma-muted">{visibleRecipes.length}</span>
             </div>
 
-            <div className="flex items-center gap-1">
-              <span className="text-[10.5px] luma-muted mr-0.5 hidden sm:inline">Добавлять в:</span>
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full">
+              <span className="text-[10.5px] luma-muted mr-0.5 hidden sm:inline shrink-0">Добавлять в:</span>
               {SLOTS.map((sl) => {
                 const active = targetSlot === sl;
                 return (
@@ -330,7 +330,7 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
                       NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
                       setTargetSlot(sl);
                     }}
-                    className={`ic-press-sm px-2 py-1 rounded-full text-[10.5px] font-medium transition-colors ${
+                    className={`ic-press-sm min-h-[30px] shrink-0 px-2.5 py-1 rounded-full text-[10.5px] font-medium transition-colors ${
                       active
                         ? 'bg-[var(--ic-accent-soft)] ic-signal-text font-semibold border border-[var(--ic-accent-border)]'
                         : 'luma-surface-tile luma-muted'

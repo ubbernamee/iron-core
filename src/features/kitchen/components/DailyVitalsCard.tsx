@@ -44,7 +44,8 @@ export const DailyVitalsCard: React.FC<DailyVitalsCardProps> = React.memo(({
   const doneSupplementsCount = DAILY_SUPPLEMENTS.filter((s) => Boolean(supplementsDone[s.id])).length;
 
   return (
-    <div className="slate-card rounded-[20px] divide-y divide-[var(--ic-divider)] overflow-hidden">
+    <div className="slate-card rounded-[20px]">
+      <div className="rounded-[20px] overflow-hidden divide-y divide-[var(--ic-divider)]">
       {/* Row 1: Bodyweight Stepper */}
       <div className="px-4 py-3.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
@@ -228,6 +229,7 @@ export const DailyVitalsCard: React.FC<DailyVitalsCardProps> = React.memo(({
             );
           })}
         </div>
+      </div>
       </div>
     </div>
   );

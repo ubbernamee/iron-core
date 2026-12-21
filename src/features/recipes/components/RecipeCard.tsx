@@ -122,7 +122,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
               onAddToShopping(meal);
             }}
             aria-label="Добавить ингредиенты в покупки"
-            className="ic-press-sm h-8 px-2.5 rounded-xl luma-surface-tile inline-flex items-center gap-1.5 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)]"
+            className="ic-press-sm min-h-[36px] h-9 px-2.5 rounded-xl luma-surface-tile inline-flex items-center gap-1.5 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] shrink-0"
           >
             <CartIcon className="w-3.5 h-3.5" />
             <span>В покупки</span>
@@ -134,10 +134,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
               e.stopPropagation();
               onQuickLog(meal, targetSlot);
             }}
-            className="ic-press-sm luma-primary-btn h-8 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1"
+            className="ic-press-sm luma-primary-btn min-h-[36px] h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 min-w-0"
           >
-            <PlusIcon className="w-3 h-3" />
-            <span>В {targetSlot.toLowerCase()}</span>
+            <PlusIcon className="w-3 h-3 shrink-0" />
+            <span className="truncate">В {targetSlot.toLowerCase()}</span>
           </button>
         </div>
       </div>

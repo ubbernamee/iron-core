@@ -160,6 +160,11 @@ export function sanitizeMealTemplate(raw: unknown): MealTemplate | null {
   const name = sanitizePlainText(obj.name, 80);
   if (!name) return null;
 
+  const prepMinutes =
+    typeof obj.prepMinutes === 'number' && Number.isFinite(obj.prepMinutes) && obj.prepMinutes > 0
+      ? Math.max(1, Math.min(240, Math.round(obj.prepMinutes)))
+      : undefined;
+
   return {
     id: sanitizePlainText(obj.id, 64) || `meal-${Date.now()}`,
     category: sanitizePlainText(obj.category, 32) || 'Обед',
@@ -172,7 +177,8 @@ export function sanitizeMealTemplate(raw: unknown): MealTemplate | null {
     video: sanitizeSafeMediaUrl(obj.video),
     ingredients: sanitizeMultilineText(obj.ingredients, 1500),
     steps: sanitizeMultilineText(obj.steps, 4000),
-    uid: typeof obj.uid === 'number' && Number.isFinite(obj.uid) ? Math.round(obj.uid) : undefined,
+    ...(prepMinutes !== undefined ? { prepMinutes } : {}),
+    uid: typeof obj.uid === 'number' && Number.isFinite(obj.uid) && obj.uid > 0 ? obj.uid : undefined,
   };
 }
 

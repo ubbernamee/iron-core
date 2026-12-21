@@ -171,15 +171,15 @@ export const NutritionHeroCard: React.FC<NutritionHeroCardProps> = React.memo(({
         <div className={`ic-accordion !mt-0 ${fuelExpanded ? 'is-open' : ''}`} aria-hidden={!fuelExpanded}>
           <div className="ic-accordion-inner">
             <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-              <div className="slate-well rounded-xl px-2.5 py-2 flex items-center justify-between gap-1">
-                <span className="luma-muted">До зала (1.5ч)</span>
-                <span className="font-mono tabular font-semibold luma-title">
+              <div className="slate-well rounded-xl px-2.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-1 min-w-0">
+                <span className="luma-muted truncate">До зала (1.5ч)</span>
+                <span className="font-mono tabular font-semibold luma-title whitespace-nowrap">
                   У {workoutFuel.preWorkoutCarbs}г · Б {workoutFuel.preWorkoutProtein}г
                 </span>
               </div>
-              <div className="slate-well rounded-xl px-2.5 py-2 flex items-center justify-between gap-1">
-                <span className="luma-muted">После зала</span>
-                <span className="font-mono tabular font-semibold luma-title">
+              <div className="slate-well rounded-xl px-2.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-1 min-w-0">
+                <span className="luma-muted truncate">После зала</span>
+                <span className="font-mono tabular font-semibold luma-title whitespace-nowrap">
                   Б {workoutFuel.postWorkoutProtein}г · У {workoutFuel.postWorkoutCarbs}г
                 </span>
               </div>
@@ -190,7 +190,7 @@ export const NutritionHeroCard: React.FC<NutritionHeroCardProps> = React.memo(({
 
       {/* Interactive 260-deg Arc Gauge (Tap toggles Remaining / Eaten) */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <div className="text-center">
+        <div className="text-center min-w-0">
           <div
             className={`font-mono tabular text-[17px] font-semibold ${
               heroMode === 'eaten' && overKcal > 0 ? 'text-[var(--ic-status-warn-ink)]' : 'luma-title'
@@ -286,12 +286,18 @@ export const NutritionHeroCard: React.FC<NutritionHeroCardProps> = React.memo(({
           </div>
         </button>
 
-        <div className="text-center">
+        <div className="text-center min-w-0">
           <div className="font-mono tabular text-[17px] font-semibold luma-title">
             {targetKcal}
           </div>
-          <div className="text-[11px] luma-muted mt-0.5">
-            {tonnageBonusKcal > 0 ? `+${tonnageBonusKcal} тоннаж` : 'Цель'}
+          <div className="text-[11px] luma-muted mt-0.5 truncate">
+            {tonnageBonusKcal > 0 ? (
+              <>
+                <span className="font-mono tabular">+{tonnageBonusKcal}</span> тоннаж
+              </>
+            ) : (
+              'Цель'
+            )}
           </div>
         </div>
       </div>

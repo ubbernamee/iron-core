@@ -165,7 +165,7 @@ export const QuickAddMealSheet: React.FC<QuickAddMealSheetProps> = React.memo(({
                   NativeiOSBridge.haptic('light', hapticsEnabled);
                   setSlot(sl);
                 }}
-                className={`ic-press-sm relative z-10 py-1.5 rounded-full text-[11px] text-center whitespace-nowrap transition-colors ${
+                className={`ic-press-sm relative z-10 min-w-0 px-1 py-1.5 rounded-full text-[11px] text-center truncate transition-colors ${
                   active ? 'text-[var(--ic-accent-fg)] font-semibold' : 'luma-muted font-medium hover:opacity-100'
                 }`}
               >
@@ -329,7 +329,7 @@ export const QuickAddMealSheet: React.FC<QuickAddMealSheetProps> = React.memo(({
                         });
                         onClose();
                       }}
-                      className="ic-press-sm px-2.5 py-1.5 rounded-xl slate-well text-[11px] font-semibold luma-title inline-flex items-center gap-1"
+                      className="ic-press-sm min-h-[34px] px-2.5 py-1.5 rounded-xl slate-well border border-[var(--ic-well-border)] text-[11px] font-semibold luma-title inline-flex items-center gap-1"
                     >
                       <PlusIcon className="w-3 h-3 ic-signal-text shrink-0" />
                       <span>{pr.name}</span>
@@ -474,7 +474,7 @@ export const QuickAddMealSheet: React.FC<QuickAddMealSheetProps> = React.memo(({
               type="button"
               disabled={!name.trim() || effectiveKcal <= 0}
               onClick={handleSubmitCustom}
-              className="ic-tactile w-full h-11 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+              className="ic-tactile mt-1 w-full h-11 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <CheckIcon className="w-3.5 h-3.5" />
               <span>Добавить в {slot.toLowerCase()}</span>
