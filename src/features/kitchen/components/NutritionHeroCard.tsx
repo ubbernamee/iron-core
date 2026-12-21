@@ -353,14 +353,22 @@ export const NutritionHeroCard: React.FC<NutritionHeroCardProps> = React.memo(({
               <div className="flex items-baseline justify-between gap-1">
                 <span className="text-[11px] luma-muted truncate">{m.label}</span>
               </div>
-              <div className="ic-telemetry-track w-full">
-                <div
-                  style={{
-                    transform: `scaleX(${Math.max(0, Math.min(1, m.pct / 100))})`,
-                    backgroundColor: isOver ? 'var(--ic-status-warn-ink)' : m.color,
-                  }}
-                  className="ic-bar-gpu w-full h-full rounded-full"
-                />
+              <div className="ic-bar-track ic-bar-track--sm w-full">
+                {(() => {
+                  const p = Math.max(0, Math.min(1, m.pct / 100));
+                  const stateCls = p <= 0 ? '' : p >= 1 ? 'is-full' : 'is-drift';
+                  return (
+                    <div
+                      style={
+                        {
+                          '--ic-p': `${p}`,
+                          '--ic-bar-color': isOver ? 'var(--ic-status-warn-ink)' : m.color,
+                        } as React.CSSProperties
+                      }
+                      className={`ic-bar-fill ${stateCls}`}
+                    />
+                  );
+                })()}
               </div>
               <div className="font-mono tabular text-[10.5px] sm:text-[11px] font-medium whitespace-nowrap">
                 {heroMode === 'remaining' ? (

@@ -177,19 +177,42 @@ export const DailyVitalsCard: React.FC<DailyVitalsCardProps> = React.memo(({
           </div>
         </div>
 
-        <div className="ic-telemetry-track w-full">
-          <div
-            style={{
-              transform: `scaleX(${Math.max(0, Math.min(1, waterPct / 100))})`,
-              backgroundColor: waterPct >= 100 ? 'var(--ic-accent)' : 'var(--ic-ink)',
-            }}
-            className="ic-bar-gpu relative w-full h-full rounded-full overflow-hidden"
-          >
-            {waterPulseKey > 0 && (
-              <span key={waterPulseKey} className="ic-water-shimmer pointer-events-none absolute inset-0" />
-            )}
-          </div>
-        </div>
+        {(() => {
+          const p = Math.max(0, Math.min(1, waterPct / 100));
+          const stateCls = p <= 0 ? '' : p >= 1 ? 'is-full' : 'is-drift';
+          // Subtle non-breaking marks strictly at real round liter steps (up to 3)
+          const stepMl = waterTargetMl <= 1800 ? 500 : 1000;
+          const marks: number[] = [];
+          if (waterTargetMl > stepMl) {
+            for (let ml = stepMl; ml < waterTargetMl - 100; ml += stepMl) {
+              marks.push((ml / waterTargetMl) * 100);
+              if (marks.length >= 3) break;
+            }
+          }
+          return (
+            <div className="ic-bar-track w-full">
+              {marks.map((pctPos) => (
+                <span
+                  key={pctPos}
+                  aria-hidden="true"
+                  className="ic-bar-mark"
+                  style={{ left: `${pctPos.toFixed(2)}%` }}
+                />
+              ))}
+              <div
+                style={
+                  {
+                    '--ic-p': `${p}`,
+                    '--ic-bar-color': waterPct >= 100 ? 'var(--ic-accent)' : 'var(--ic-ink)',
+                  } as React.CSSProperties
+                }
+                className={`ic-bar-fill ${stateCls}`}
+              >
+                {waterPulseKey > 0 && <span key={waterPulseKey} className="ic-bar-sheen" />}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Row 3: Compact Supplements Grid */}

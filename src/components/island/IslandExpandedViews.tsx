@@ -327,14 +327,16 @@ export const IslandRestView: React.FC<IslandRestViewProps> = ({
         </div>
       </div>
 
-      {/* Row 3: Live GPU progress bar */}
-      <div className="ic-telemetry-track w-full h-[3px] rounded-full overflow-hidden">
+      {/* Row 3: Continuous satin rest progress bar with flowing shadow sheen */}
+      <div className="ic-bar-track ic-bar-track--sm w-full">
         <div
-          style={{
-            transform: `scaleX(${Math.max(0.015, progressPct / 100)})`,
-            backgroundColor: isFinalThree ? 'var(--ic-status-warn-ink)' : 'var(--ic-accent)',
-          }}
-          className="ic-bar-gpu w-full h-full rounded-full"
+          style={
+            {
+              '--ic-p': `${Math.max(0, Math.min(1, progressPct / 100))}`,
+              '--ic-bar-color': isFinalThree ? 'var(--ic-status-warn-ink)' : 'var(--ic-accent)',
+            } as React.CSSProperties
+          }
+          className={`ic-bar-fill ic-bar-fill--timer ${timerSec > 0 ? 'is-timer' : ''}`}
         />
       </div>
     </div>

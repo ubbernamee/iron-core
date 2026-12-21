@@ -447,10 +447,15 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
             <div className={`${headerCollapsed ? 'pointer-events-auto' : 'pointer-events-none'} ic-compact-header-pill rounded-2xl px-3.5 py-2 flex items-center justify-between gap-3`}>
               <div className="min-w-0">
                 <div className="text-xs font-semibold luma-title truncate">{heroTitle}</div>
-                <div className="ic-telemetry-track w-24 mt-1">
+                <div className="ic-bar-track ic-bar-track--sm w-24 mt-1">
                   <div
-                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})` }}
-                    className="luma-progress-fill ic-bar-gpu w-full h-full rounded-full"
+                    style={
+                      {
+                        '--ic-p': `${Math.max(0, Math.min(1, progressPct / 100))}`,
+                        '--ic-bar-color': 'var(--ic-accent)',
+                      } as React.CSSProperties
+                    }
+                    className={`ic-bar-fill ${progressPct <= 0 ? '' : progressPct >= 100 ? 'is-full' : 'is-drift'}`}
                   />
                 </div>
               </div>
@@ -683,12 +688,19 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                   })()}
                 </div>
 
-                {/* Subtle progress bar with restrained 100% completion sheen */}
-                <div className={`ic-telemetry-track w-full mt-2.5 ${completionPulse ? 'ic-progress-complete' : ''}`}>
+                {/* Continuous smooth progress bar with shadow sheen */}
+                <div className="ic-bar-track w-full mt-2.5">
                   <div
-                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})` }}
-                    className="luma-progress-fill ic-bar-gpu w-full h-full rounded-full"
-                  />
+                    style={
+                      {
+                        '--ic-p': `${Math.max(0, Math.min(1, progressPct / 100))}`,
+                        '--ic-bar-color': 'var(--ic-accent)',
+                      } as React.CSSProperties
+                    }
+                    className={`ic-bar-fill ${progressPct <= 0 ? '' : progressPct >= 100 ? 'is-full' : 'is-drift'}`}
+                  >
+                    {completionPulse && <span className="ic-bar-sheen" />}
+                  </div>
                 </div>
               </div>
 

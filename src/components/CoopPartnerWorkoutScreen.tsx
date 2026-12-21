@@ -164,10 +164,15 @@ export const CoopPartnerWorkoutScreen: React.FC<CoopPartnerWorkoutScreenProps> =
         </div>
 
         {/* Progress Bar */}
-        <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+        <div className="ic-bar-track w-full">
           <div
-            className="h-full rounded-full bg-emerald-400 transition-[width] duration-300"
-            style={{ width: `${pct}%` }}
+            className={`ic-bar-fill ${pct <= 0 ? '' : pct >= 100 ? 'is-full' : 'is-drift'}`}
+            style={
+              {
+                '--ic-p': `${Math.max(0, Math.min(1, pct / 100))}`,
+                '--ic-bar-color': 'var(--ic-status-done-ink)',
+              } as React.CSSProperties
+            }
           />
         </div>
 
