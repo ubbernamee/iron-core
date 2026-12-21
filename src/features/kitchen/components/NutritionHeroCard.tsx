@@ -91,7 +91,7 @@ export const NutritionHeroCard: React.FC<NutritionHeroCardProps> = React.memo(({
   };
 
   return (
-    <div className="slate-card rounded-[20px] p-4 sm:p-5 space-y-4">
+    <div data-tour="kitchen-hero" className="slate-card rounded-[20px] p-4 sm:p-5 space-y-4">
       {/* Top Bar: Compact Fuel Pill + Day Type Switch + Repeat Yesterday */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 flex-wrap">

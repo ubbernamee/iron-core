@@ -138,6 +138,13 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                     <button
                       key={st.id}
                       type="button"
+                      data-tour={
+                        st.id === 'body3d'
+                          ? 'analytics-body3d-tab'
+                          : st.id === 'progress'
+                          ? 'analytics-progress-tab'
+                          : undefined
+                      }
                       onClick={() => {
                         if (st.id === calcSubTab) return;
                         NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
@@ -159,7 +166,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
 
             {calcSubTab === 'strength' ? (
               <div key="strength" className={`space-y-4 ${subTabAnimClass}`}>
-                <div className="slate-card rounded-[18px] p-5">
+                <div data-tour="analytics-strength-card" className="slate-card rounded-[18px] p-5">
                   <div className="flex items-baseline justify-between gap-2">
                     <h2 className="text-[15px] font-semibold tracking-[-0.02em] luma-title">База 1ПМ</h2>
                     <span className="text-[11px] luma-muted">Автопересчёт программ</span>

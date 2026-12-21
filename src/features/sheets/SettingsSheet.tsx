@@ -200,10 +200,39 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  resetOnboardingTour();
+                  setIsSettingsSheetOpen(false);
+                  openOnboardingTour(undefined, 'quick');
+                }}
+                className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-1.5 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
+              >
+                <span className="truncate luma-title font-semibold">Быстрый обзор</span>
+                <span className="shrink-0 font-mono text-[10px]">4</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  resetOnboardingTour();
+                  setIsSettingsSheetOpen(false);
+                  openOnboardingTour(undefined, 'full');
+                }}
+                className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-1.5 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
+              >
+                <span className="truncate luma-title font-semibold">Полный тур</span>
+                <span className="shrink-0 font-mono text-[10px]">9</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => {
                 NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                resetOnboardingTour();
                 setIsSettingsSheetOpen(false);
                 openOnboardingModal();
               }}
@@ -211,25 +240,9 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             >
               <span className="flex items-center gap-1.5 min-w-0 truncate">
                 <SettingsIcon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Анкета: веса, 1ПМ, КБЖУ</span>
+                <span className="truncate">Калибровка профиля + тур</span>
               </span>
               <span className="shrink-0 font-semibold luma-title">Открыть →</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                resetOnboardingTour();
-                setIsSettingsSheetOpen(false);
-                openOnboardingTour();
-              }}
-              className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-2 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
-            >
-              <span className="flex items-center gap-1.5 min-w-0 truncate">
-                <SettingsIcon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Пройти инструктаж заново</span>
-              </span>
-              <span className="shrink-0 font-semibold luma-title">Запустить →</span>
             </button>
           </div>
         </div>

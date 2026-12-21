@@ -41,6 +41,7 @@ export interface AppUI80State {
   isOnboardingOpen: boolean;
   isTourOpen: boolean;
   tourGender: 'male' | 'female';
+  tourMode: 'full' | 'quick';
   crdtSyncStatus: string;
 }
 
@@ -69,6 +70,7 @@ export const ui80Store = createExternalStore<AppUI80State>({
   isOnboardingOpen: false,
   isTourOpen: false,
   tourGender: 'male',
+  tourMode: 'full',
   crdtSyncStatus: 'Локальный журнал',
 });
 
@@ -84,12 +86,16 @@ export function openOnboardingModal(): void {
   ui80Store.setState((s) => ({ ...s, isOnboardingOpen: true, isTourOpen: false }));
 }
 
-export function openOnboardingTour(gender?: 'male' | 'female'): void {
+export function openOnboardingTour(
+  gender?: 'male' | 'female',
+  mode: 'full' | 'quick' = 'full'
+): void {
   ui80Store.setState((s) => ({
     ...s,
     isOnboardingOpen: false,
     isTourOpen: true,
     tourGender: gender ?? s.tourGender,
+    tourMode: mode,
   }));
 }
 

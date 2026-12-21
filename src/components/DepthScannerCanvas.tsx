@@ -47,21 +47,29 @@ uniform vec3 uAccent;
 
 vec2 coverUv(vec2 uv, float canvasAspect, float texAspect) {
   vec2 centered = uv - 0.5;
-  float ratio = canvasAspect / texAspect;
-  if (ratio > 1.0) {
-    centered.y *= 1.0 / ratio;
+  if (canvasAspect <= 0.85) {
+    // Portrait phones (iPhone 390x844): exact monumental cover framing unchanged
+    float ratio = canvasAspect / texAspect;
+    if (ratio > 1.0) {
+      centered.y *= 1.0 / ratio;
+    } else {
+      centered.x *= ratio;
+    }
+    centered *= 0.90;
+    centered.y += 0.06;
   } else {
-    centered.x *= ratio;
+    // Wide screens (desktop 1440x900 / 1920x1080): scale bust by window height (~1.05x)
+    // so forehead, eyes, nose, lips, and neck stay framed above the bottom card
+    centered.x *= canvasAspect / texAspect;
+    centered *= 0.95;
+    centered.y += 0.02;
   }
-  // Monumental fullscreen framing: shoulders wide to the edges, base fading beneath the bottom card
-  centered *= 0.90;
-  // Lift bust slightly upward so face stays clearly readable above the bottom calibration card
-  centered.y += 0.06;
   return centered + 0.5;
 }
 
 float inBoundsMask(vec2 uv) {
-  float xOk = smoothstep(0.0, 0.06, uv.x) * smoothstep(0.0, 0.06, 1.0 - uv.x);
+  float xEdge = uAspect > 0.85 ? 0.09 : 0.06;
+  float xOk = smoothstep(0.0, xEdge, uv.x) * smoothstep(0.0, xEdge, 1.0 - uv.x);
   float yOk = smoothstep(0.0, 0.05, uv.y) * smoothstep(0.0, 0.06, 1.0 - uv.y);
   return xOk * yOk;
 }
@@ -637,7 +645,7 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
 
   return (
     <div
-      className={`absolute inset-0 overflow-hidden bg-black pointer-events-none select-none ${className}`}
+      className={`absolute inset-0 z-0 overflow-hidden bg-black pointer-events-none select-none ${className}`}
       aria-hidden="true"
     >
       <div
@@ -671,16 +679,16 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
 
       {/* Top vignette so header label & Skip button stay readable over close-up framing */}
       <div
-        className="absolute inset-x-0 top-0 h-[22%]"
+        className="absolute inset-x-0 top-0 z-10 h-[24%] pointer-events-none"
         style={{
           background:
-            'linear-gradient(to bottom, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.48) 52%, rgba(0,0,0,0) 100%)',
+            'linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.58) 54%, rgba(0,0,0,0) 100%)',
         }}
       />
 
       {/* Subtle bottom vignette to blend seamlessly behind compact bottom card */}
       <div
-        className="absolute inset-x-0 bottom-0 h-[44%]"
+        className="absolute inset-x-0 bottom-0 z-10 h-[44%] pointer-events-none"
         style={{
           background:
             'linear-gradient(to top, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.72) 52%, rgba(0,0,0,0) 100%)',

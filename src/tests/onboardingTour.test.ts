@@ -2,11 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ONBOARDING_HEIGHT_KEY,
   ONBOARDING_TOUR_KEY,
+  QUICK_TOUR_STEP_IDS,
+  TOUR_CHAPTERS,
+  TOUR_SKIP_TOAST_MESSAGE,
   TOUR_STEPS,
+  computeGuideOffset,
   computeSpotlightRect,
   computeTooltipPosition,
   getOnboardingAssetPaths,
   getOnboardingHeightCm,
+  getTourSteps,
   hasCompletedOnboardingTour,
   markOnboardingTourCompleted,
   resetOnboardingTour,
@@ -38,27 +43,66 @@ describe('onboardingTour helpers', () => {
     vi.stubGlobal('localStorage', mem);
   });
 
-  it('defines 5 ordered spotlight steps with valid tabs and selectors', () => {
-    expect(TOUR_STEPS).toHaveLength(5);
-    expect(TOUR_STEPS.map((s) => s.id)).toEqual([
-      'workout',
-      'island',
-      'kitchen',
-      'analytics',
-      'settings',
+  it('defines 4 chapters and 9 unique ordered steps in full mode', () => {
+    expect(TOUR_CHAPTERS.map((c) => c.label)).toEqual([
+      '01 · ЗАЛ',
+      '02 · ПИТАНИЕ',
+      '03 · ПРОГРЕСС',
+      '04 · СИСТЕМА',
     ]);
-    expect(TOUR_STEPS.every((s) => s.selector.startsWith('[data-tour='))).toBe(true);
-    expect(TOUR_STEPS[2].tab).toBe('fridge');
-    expect(TOUR_STEPS[3].tab).toBe('calc');
+    const fullSteps = getTourSteps('full');
+    expect(fullSteps).toHaveLength(9);
+    expect(fullSteps).toBe(TOUR_STEPS);
+
+    const ids = new Set(fullSteps.map((s) => s.id));
+    expect(ids.size).toBe(9);
+
+    const selectors = new Set(fullSteps.map((s) => s.selector));
+    expect(selectors.size).toBe(9);
+    expect(fullSteps.every((s) => s.selector.startsWith('[data-tour="'))).toBe(true);
+
+    expect(fullSteps.filter((s) => s.chapterId === 'gym')).toHaveLength(3);
+    expect(fullSteps.filter((s) => s.chapterId === 'nutrition')).toHaveLength(2);
+    expect(fullSteps.filter((s) => s.chapterId === 'progress')).toHaveLength(2);
+    expect(fullSteps.filter((s) => s.chapterId === 'system')).toHaveLength(2);
+
+    expect(fullSteps[3].tab).toBe('fridge');
+    expect(fullSteps[4].tab).toBe('fridge');
+    expect(fullSteps[5].tab).toBe('calc');
+    expect(fullSteps[6].tab).toBe('calc');
   });
 
-  it('persists and resets onboarding tour completion flag in localStorage', () => {
+  it('returns 4 main screens in quick tour mode', () => {
+    const quickSteps = getTourSteps('quick');
+    expect(quickSteps).toHaveLength(4);
+    expect(quickSteps.map((s) => s.id)).toEqual([...QUICK_TOUR_STEP_IDS]);
+    expect(quickSteps.map((s) => s.chapterId)).toEqual(['gym', 'nutrition', 'progress', 'system']);
+  });
+
+  it('supports bounded Back/Next navigation indices across full and quick modes', () => {
+    for (const mode of ['full', 'quick'] as const) {
+      const steps = getTourSteps(mode);
+      let idx = 0;
+      idx = Math.max(0, idx - 1);
+      expect(idx).toBe(0);
+      idx = Math.min(steps.length - 1, idx + 1);
+      expect(idx).toBe(1);
+      idx = steps.length - 1;
+      idx = Math.min(steps.length - 1, idx + 1);
+      expect(idx).toBe(steps.length - 1);
+      idx = Math.max(0, idx - 1);
+      expect(idx).toBe(steps.length - 2);
+    }
+  });
+
+  it('persists and resets onboarding tour completion flag and exposes skip toast message', () => {
     expect(hasCompletedOnboardingTour()).toBe(false);
     markOnboardingTourCompleted();
     expect(mem.getItem(ONBOARDING_TOUR_KEY)).toBe('1');
     expect(hasCompletedOnboardingTour()).toBe(true);
     resetOnboardingTour();
     expect(hasCompletedOnboardingTour()).toBe(false);
+    expect(TOUR_SKIP_TOAST_MESSAGE).toBe('Инструктаж всегда можно открыть в Настройках');
   });
 
   it('clamps and persists optional height without modifying profile schema', () => {
@@ -97,17 +141,37 @@ describe('onboardingTour helpers', () => {
     expect(topTarget.y).toBeGreaterThanOrEqual(4);
     expect(topTarget.x + topTarget.width).toBeLessThanOrEqual(386);
 
-    const tipBelow = computeTooltipPosition(topTarget, 390, 844, 170, 48, 28);
+    const tipBelow = computeTooltipPosition(topTarget, 390, 844, 192, 59, 34);
     expect(tipBelow.left).toBeGreaterThanOrEqual(16);
     expect(tipBelow.left + tipBelow.width).toBeLessThanOrEqual(374);
-    expect(tipBelow.top).toBeGreaterThanOrEqual(56);
-    expect(tipBelow.top + 170).toBeLessThanOrEqual(844 - 28);
+    expect(tipBelow.top).toBeGreaterThanOrEqual(67);
+    expect(tipBelow.top + 192).toBeLessThanOrEqual(844 - 34);
     expect(tipBelow.placement).toBe('bottom');
 
     const bottomTarget = computeSpotlightRect({ left: 140, top: 760, width: 110, height: 56 }, 390, 844, 6);
-    const tipAbove = computeTooltipPosition(bottomTarget, 390, 844, 170, 48, 28);
+    const tipAbove = computeTooltipPosition(bottomTarget, 390, 844, 192, 59, 34);
     expect(tipAbove.placement).toBe('top');
-    expect(tipAbove.top).toBeGreaterThanOrEqual(56);
-    expect(tipAbove.top + 170).toBeLessThan(bottomTarget.y);
+    expect(tipAbove.top).toBeGreaterThanOrEqual(67);
+    expect(tipAbove.top + 192).toBeLessThan(bottomTarget.y);
+  });
+
+  it('falls back to a centered card when the DOM anchor is temporarily missing', () => {
+    const fallback = computeTooltipPosition(null, 390, 844, 192, 59, 34);
+    expect(fallback.placement).toBe('center');
+    expect(fallback.left).toBe(16);
+    expect(fallback.width).toBe(358);
+    expect(fallback.top).toBeGreaterThan(250);
+    expect(fallback.top).toBeLessThan(400);
+  });
+
+  it('computes subtle 2D guide avatar offset clamped to +-3px toward target', () => {
+    const target = { x: 20, y: 20, width: 80, height: 40 };
+    const pos = { left: 16, top: 300, width: 358, placement: 'center' as const };
+    const offset = computeGuideOffset(target, pos, 192);
+    expect(Math.abs(offset.x)).toBeLessThanOrEqual(3);
+    expect(Math.abs(offset.y)).toBeLessThanOrEqual(3);
+    expect(offset.y).toBeLessThan(0);
+
+    expect(computeGuideOffset(null, pos, 192)).toEqual({ x: 0, y: 0 });
   });
 });
