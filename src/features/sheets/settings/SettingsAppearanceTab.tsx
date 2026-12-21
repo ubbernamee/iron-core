@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckIcon } from '../../../components/Icons';
 import { NativeiOSBridge } from '../../../engine/iosBridge';
 import type { IOSSettings } from '../../../types';
-import { getOnboardingAssetPaths, type OnboardingGender } from '../../../utils/onboardingTour';
+import { getTransparentBustThumbUrl } from '../../../utils/bustThumbCutout';
+import { type OnboardingGender } from '../../../utils/onboardingTour';
 import { resolveWinterModeLevel } from '../../../utils/winterFx';
 import {
   ACCENT_PRESETS,
@@ -123,11 +124,30 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
   onOpenCalibration,
   onStartFullTour,
 }) => {
-  const [maleImgFailed, setMaleImgFailed] = useState(false);
-  const [femaleImgFailed, setFemaleImgFailed] = useState(false);
+  const [maleThumbUrl, setMaleThumbUrl] = useState<string | null>(null);
+  const [femaleThumbUrl, setFemaleThumbUrl] = useState<string | null>(null);
+  const [thumbFailed, setThumbFailed] = useState(false);
   const isLightTheme = visualTheme === 'luma-light';
-  const malePortrait = getOnboardingAssetPaths('male').colorUrl;
-  const femalePortrait = getOnboardingAssetPaths('female').colorUrl;
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([getTransparentBustThumbUrl('male'), getTransparentBustThumbUrl('female')])
+      .then(([mUrl, fUrl]) => {
+        if (!alive) return;
+        if (!mUrl && !fUrl) {
+          setThumbFailed(true);
+          return;
+        }
+        setMaleThumbUrl(mUrl);
+        setFemaleThumbUrl(fUrl);
+      })
+      .catch(() => {
+        if (alive) setThumbFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const defaultAccentForTheme = THEME_DEFAULT_ACCENT[visualTheme];
   const isCustomAccent = accentPreset !== defaultAccentForTheme;
 
@@ -318,33 +338,45 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
               }}
               aria-label="Калибровка профиля и 3D-сканер"
               title="Калибровка профиля"
-              className={`shrink-0 h-16 flex items-end justify-center -space-x-2 rounded-xl px-1.5 overflow-hidden hover:opacity-95 active:opacity-85 transition-opacity ${
-                isLightTheme ? 'bg-[#14171c]' : 'bg-transparent'
-              }`}
+              className="shrink-0 h-14 flex items-end justify-center -space-x-2 bg-transparent hover:opacity-95 active:opacity-85 transition-opacity"
             >
-              {!maleImgFailed && (
-                <img
-                  src={malePortrait}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                  onError={() => setMaleImgFailed(true)}
-                  className={`h-16 w-auto object-contain select-none pointer-events-none ${
-                    isLightTheme ? '' : 'mix-blend-screen'
-                  } ${activeGender === 'male' ? 'opacity-100' : 'opacity-35'}`}
-                />
-              )}
-              {!femaleImgFailed && (
-                <img
-                  src={femalePortrait}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                  onError={() => setFemaleImgFailed(true)}
-                  className={`h-16 w-auto object-contain select-none pointer-events-none ${
-                    isLightTheme ? '' : 'mix-blend-screen'
-                  } ${activeGender === 'female' ? 'opacity-100' : 'opacity-35'}`}
-                />
+              {thumbFailed || (!maleThumbUrl && !femaleThumbUrl) ? (
+                <svg
+                  width="56"
+                  height="52"
+                  viewBox="0 0 56 52"
+                  fill="none"
+                  className="text-[var(--ic-ink-muted)] opacity-50"
+                  aria-hidden="true"
+                >
+                  <circle cx="20" cy="18" r="8" fill="currentColor" opacity="0.45" />
+                  <path d="M6 48c1-10 7-16 14-16s13 6 14 16H6Z" fill="currentColor" opacity="0.45" />
+                  <circle cx="36" cy="17" r="7.5" fill="currentColor" />
+                  <path d="M23 48c1-9.5 6.5-15.5 13-15.5S48 38.5 49 48H23Z" fill="currentColor" />
+                </svg>
+              ) : (
+                <>
+                  {maleThumbUrl && (
+                    <img
+                      src={maleThumbUrl}
+                      alt=""
+                      draggable={false}
+                      className={`h-14 w-auto object-contain select-none pointer-events-none ${
+                        isLightTheme ? 'drop-shadow-[0_2px_4px_rgba(0,0,0,0.16)]' : ''
+                      } ${activeGender === 'male' ? 'opacity-100' : 'opacity-35'}`}
+                    />
+                  )}
+                  {femaleThumbUrl && (
+                    <img
+                      src={femaleThumbUrl}
+                      alt=""
+                      draggable={false}
+                      className={`h-14 w-auto object-contain select-none pointer-events-none ${
+                        isLightTheme ? 'drop-shadow-[0_2px_4px_rgba(0,0,0,0.16)]' : ''
+                      } ${activeGender === 'female' ? 'opacity-100' : 'opacity-35'}`}
+                    />
+                  )}
+                </>
               )}
             </button>
 
