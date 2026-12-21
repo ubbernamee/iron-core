@@ -57,6 +57,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 import './index.css';
 import './styles/ios-optimizations.css';
 import './styles/theme-tokens.css';
+import './components/landing-page.css';
 
 const LandingPage = lazy(() => import('./components/LandingPage').then((m) => ({ default: m.LandingPage })));
 const isLandingRoute = window.location.pathname === '/landing' || window.location.pathname === '/landing/';

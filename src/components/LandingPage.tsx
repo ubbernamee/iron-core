@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { SparklesIcon } from './Icons';
-import './landing-page.css';
 
 type ScreenProps = { label: string; children: React.ReactNode; className?: string };
 
@@ -57,6 +56,15 @@ function ProfileScreen() {
 }
 
 export function LandingPage() {
+  useEffect(() => {
+    if (document.getElementById('ic-landing-fonts')) return;
+    const link = document.createElement('link');
+    link.id = 'ic-landing-fonts';
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap';
+    document.head.appendChild(link);
+  }, []);
+
   return (
     <div className="landing-page">
       <a className="landing-skip" href="#main-content">Перейти к содержимому</a>
