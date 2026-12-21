@@ -6,7 +6,7 @@ import {
 } from '../engine/lvpEngine';
 import { computeAcwrReport } from '../engine/acwrEngine';
 import { computeGhostPacer } from '../engine/ghostPacer';
-import { buildCycleCsvString } from '../utils/cycleReportExport';
+import { buildCycleCsvString, escapeCsvCell, escapeHtml } from '../utils/cycleReportExport';
 import { WorkoutSessionRecord } from '../types';
 
 describe('IRON CORE 8.0 Flagship Engines', () => {
@@ -104,5 +104,22 @@ describe('IRON CORE 8.0 Flagship Engines', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('"Шейко, База"');
     expect(csv).toContain('nutrition,2026-12-10');
+  });
+
+  it('neutralizes CSV formula injection and escapes single quotes in HTML', () => {
+    expect(escapeCsvCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
+    expect(escapeCsvCell('+1+1')).toBe("'+1+1");
+    expect(escapeCsvCell('@cmd')).toBe("'@cmd");
+    expect(escapeCsvCell('  =1+1')).toBe("'  =1+1");
+    expect(escapeCsvCell('-cmd|calc')).toBe("'-cmd|calc");
+    expect(escapeCsvCell('\t=1+1')).toBe("'\t=1+1");
+    expect(escapeCsvCell('\r=1+1')).toBe("\"'\\r=1+1\"".replace('\\r', '\r'));
+    // Ordinary negative numbers stay numeric
+    expect(escapeCsvCell(-42.5)).toBe('-42.5');
+    expect(escapeCsvCell('-100')).toBe('-100');
+
+    expect(escapeHtml(`<script>'alert("x")'</script>`)).toBe(
+      '&lt;script&gt;&#39;alert(&quot;x&quot;)&#39;&lt;/script&gt;'
+    );
   });
 });
