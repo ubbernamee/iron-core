@@ -359,12 +359,19 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
         <div className="relative z-10 flex items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] font-mono text-[10px] font-bold ic-signal-text tracking-widest">
+              <span
+                style={{
+                  color: tier.accent,
+                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                  borderColor: 'rgba(255, 255, 255, 0.18)',
+                }}
+                className="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold tracking-widest"
+              >
                 {tier.name}
               </span>
-              <span className="font-mono text-[10px] luma-muted">{tier.code} · TOP {100 - percentile}%</span>
+              <span className="font-mono text-[10px] text-[#a1a1aa]">{tier.code} · TOP {100 - percentile}%</span>
             </div>
-            <div className="text-base font-bold luma-title tracking-tight mt-1">
+            <div className="text-base font-bold text-[#f4f4f5] tracking-tight mt-1">
               {athleteName || 'Атлет'}
             </div>
           </div>
@@ -373,7 +380,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
             {needsGyroPermission && !gyroActive && (
               <button
                 onClick={() => void handleEnableGyro()}
-                className="px-2.5 py-1.5 rounded-xl luma-surface-tile font-mono text-[10px] font-semibold luma-title active:scale-90 transition-transform"
+                className="px-2.5 py-1.5 rounded-xl bg-[#242730] border border-[#323642] font-mono text-[10px] font-semibold text-[#f4f4f5] active:scale-90 transition-transform"
                 title="Включить гироскоп iPhone"
               >
                 3D-блик
@@ -381,7 +388,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
             )}
             <button
               onClick={() => void handleExportCardPng()}
-              className="w-8 h-8 rounded-xl bg-[var(--ic-accent)] text-[var(--ic-accent-fg)] flex items-center justify-center active:scale-90 transition-transform"
+              className="w-8 h-8 rounded-xl bg-[#f4f4f5] text-[#0e0f13] flex items-center justify-center active:scale-90 transition-transform"
               title="Экспорт карты в PNG для Telegram"
             >
               <ShareIcon className="w-3.5 h-3.5" />
@@ -393,19 +400,22 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
         <div className="relative z-10 mt-3 grid grid-cols-12 items-center gap-2">
           <div className="col-span-6 space-y-2.5">
             <div>
-              <div className="text-[9px] font-mono uppercase tracking-widest luma-muted">DOTS Score</div>
-              <div className="font-mono tabular text-2xl font-bold ic-signal-text leading-none mt-0.5">
+              <div className="text-[9px] font-mono uppercase tracking-widest text-[#a1a1aa]">DOTS Score</div>
+              <div
+                style={{ color: tier.accent }}
+                className="font-mono tabular text-2xl font-bold leading-none mt-0.5"
+              >
                 {dotsScore.toFixed(1)}
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.06]">
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.08]">
               <div>
-                <div className="text-[9px] font-mono uppercase luma-muted">SBD</div>
-                <div className="font-mono tabular text-xs font-semibold luma-title mt-0.5">{sbdTotal} кг</div>
+                <div className="text-[9px] font-mono uppercase text-[#a1a1aa]">SBD</div>
+                <div className="font-mono tabular text-xs font-semibold text-[#f4f4f5] mt-0.5">{sbdTotal} кг</div>
               </div>
               <div>
-                <div className="text-[9px] font-mono uppercase luma-muted">Процентиль</div>
-                <div className="font-mono tabular text-xs font-semibold luma-title mt-0.5">{percentile}%</div>
+                <div className="text-[9px] font-mono uppercase text-[#a1a1aa]">Процентиль</div>
+                <div className="font-mono tabular text-xs font-semibold text-[#f4f4f5] mt-0.5">{percentile}%</div>
               </div>
             </div>
           </div>
@@ -424,15 +434,15 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
                     key={lvl}
                     points={ringPts}
                     fill="none"
-                    stroke="rgba(255,255,255,0.09)"
+                    stroke="rgba(255,255,255,0.12)"
                     strokeWidth="1"
                   />
                 );
               })}
               <polygon
                 points={polygonPoints}
-                fill="var(--ic-accent-soft)"
-                stroke="var(--ic-accent)"
+                fill="rgba(255,255,255,0.10)"
+                stroke={tier.accent}
                 strokeWidth="1.75"
                 strokeLinejoin="round"
               />

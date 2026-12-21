@@ -21,7 +21,10 @@ export const NativeiOSBridge = {
       }
       const lbl = document.getElementById('ios-haptic-label');
       if (lbl) lbl.click();
-      if (navigator.vibrate) navigator.vibrate(style === 'heavy' ? 18 : style === 'light' ? 6 : 11);
+      const nav = navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } };
+      if (nav.vibrate && (!nav.userActivation || nav.userActivation.hasBeenActive)) {
+        nav.vibrate(style === 'heavy' ? 18 : style === 'light' ? 6 : 11);
+      }
     } catch {}
   },
   async syncLiveActivity(payload: Record<string, unknown>): Promise<boolean> {
