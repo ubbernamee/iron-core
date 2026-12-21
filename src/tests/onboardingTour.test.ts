@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  EYE_STRIP_UV_TOP_DOWN,
+  GAZE_MAX_X,
+  GAZE_MAX_Y,
+  ONBOARDING_EYE_GEOMETRY,
   ONBOARDING_HEIGHT_KEY,
   ONBOARDING_TOUR_KEY,
   QUICK_TOUR_STEP_IDS,
   TOUR_CHAPTERS,
   TOUR_SKIP_TOAST_MESSAGE,
   TOUR_STEPS,
+  clampGazeVector,
   computeGuideOffset,
+  computeInitialEyeState,
   computeSpotlightRect,
   computeTooltipPosition,
   getOnboardingAssetPaths,
@@ -14,6 +20,7 @@ import {
   getTourSteps,
   hasCompletedOnboardingTour,
   markOnboardingTourCompleted,
+  nextBlinkIntervalSec,
   resetOnboardingTour,
   saveOnboardingHeightCm,
   shouldUseDepthFallback,
@@ -121,11 +128,58 @@ describe('onboardingTour helpers', () => {
     expect(getOnboardingAssetPaths('male')).toEqual({
       colorUrl: './onboarding/bust-male.webp',
       depthUrl: './onboarding/bust-male-depth.webp',
+      eyesUrl: './onboarding/bust-male-eyes.webp',
     });
     expect(getOnboardingAssetPaths('female')).toEqual({
       colorUrl: './onboarding/bust-female.webp',
       depthUrl: './onboarding/bust-female-depth.webp',
+      eyesUrl: './onboarding/bust-female-eyes.webp',
     });
+  });
+
+  it('defines exact living eye coordinates contained inside the top-down eye strip', () => {
+    const [x0, y0, x1, y1] = EYE_STRIP_UV_TOP_DOWN;
+    expect([x0, y0, x1, y1]).toEqual([0.29464, 0.29481, 0.6875, 0.41206]);
+
+    for (const gender of ['male', 'female'] as const) {
+      const pair = ONBOARDING_EYE_GEOMETRY[gender];
+      for (const eye of [pair.left, pair.right]) {
+        expect(eye.cx - eye.rx).toBeGreaterThanOrEqual(x0);
+        expect(eye.cx + eye.rx).toBeLessThanOrEqual(x1);
+        expect(eye.cy - eye.ry).toBeGreaterThanOrEqual(y0);
+        expect(eye.cy + eye.ry).toBeLessThanOrEqual(y1);
+      }
+    }
+  });
+
+  it('clamps gaze vector safely and guards reduced-motion initial eye state', () => {
+    expect(GAZE_MAX_X).toBe(0.003);
+    expect(GAZE_MAX_Y).toBe(0.0018);
+    expect(clampGazeVector(0.5, -0.5)).toEqual({ x: GAZE_MAX_X, y: -GAZE_MAX_Y });
+    expect(clampGazeVector(-0.5, 0.5)).toEqual({ x: -GAZE_MAX_X, y: GAZE_MAX_Y });
+    expect(clampGazeVector(Number.NaN, Number.POSITIVE_INFINITY)).toEqual({ x: 0, y: 0 });
+    expect(clampGazeVector(0.0015, -0.0009)).toEqual({ x: 0.0015, y: -0.0009 });
+
+    expect(computeInitialEyeState(false)).toEqual({
+      eyeOpen: 0,
+      gazeX: 0,
+      gazeY: 0,
+      allowBlink: true,
+      allowMicroMotion: true,
+    });
+    expect(computeInitialEyeState(true)).toEqual({
+      eyeOpen: 1,
+      gazeX: 0,
+      gazeY: 0,
+      allowBlink: false,
+      allowMicroMotion: false,
+    });
+
+    for (let seed = 1337; seed < 1350; seed++) {
+      const interval = nextBlinkIntervalSec(seed);
+      expect(interval).toBeGreaterThanOrEqual(5.0);
+      expect(interval).toBeLessThanOrEqual(8.0);
+    }
   });
 
   it('activates procedural fallback when WebGL is missing, lost, or assets are unavailable', () => {

@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  EYE_STRIP_UV_TOP_DOWN,
+  GAZE_MAX_X,
+  GAZE_MAX_Y,
+  ONBOARDING_EYE_GEOMETRY,
+  computeInitialEyeState,
   getOnboardingAssetPaths,
+  nextBlinkIntervalSec,
   shouldUseDepthFallback,
   type OnboardingGender,
 } from '../utils/onboardingTour';
@@ -25,7 +31,11 @@ void main() {
 
 // Pure WebGL 1.0 2.5D relief scanner shader (safe on iOS Metal/Adreno: no pow(neg), no inverted smoothstep)
 const FRAG_SRC = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 
 varying vec2 vUv;
 
@@ -33,9 +43,15 @@ uniform sampler2D uColorA;
 uniform sampler2D uDepthA;
 uniform sampler2D uColorB;
 uniform sampler2D uDepthB;
+uniform sampler2D uMaleEyes;
+uniform sampler2D uFemaleEyes;
+uniform float uMaleEyesReady;
+uniform float uFemaleEyesReady;
 uniform float uMix;
 uniform float uMorphWave;
 uniform float uIntro;
+uniform float uEyeOpen;
+uniform vec2 uGaze;
 uniform float uScanY;
 uniform float uPulse;
 uniform float uAspect;
@@ -115,6 +131,40 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
+// Living eye evaluation inside symmetric eye pair in TOP-DOWN UV
+// x = closed->open blend mask (1.0 cleanly across entire fissure & both lids when open)
+// y = flat-top rigid iris gaze weight (1.0 for r <= 0.48, smooth falloff 0.48..0.78 strictly inside eyeball)
+vec2 evalEyeLayer(vec2 uv, vec4 eye, float openVal) {
+  vec2 outerR = eye.zw * vec2(1.35, 1.55);
+  vec2 oRel = (uv - eye.xy) / max(outerR, vec2(0.001));
+  float oDistSq = dot(oRel, oRel);
+  if (oDistSq > 1.02) return vec2(0.0, 0.0);
+
+  float oDist = sqrt(max(oDistSq, 0.0));
+  // Pure 1.0 across entire eye opening & eyelashes; feather STRICTLY outside eyelids
+  float outerMask = 1.0 - smoothstep(0.76, 1.0, oDist);
+
+  vec2 rel = (uv - eye.xy) / max(eye.zw, vec2(0.001));
+  float eDist = sqrt(max(dot(rel, rel), 0.0));
+
+  // Vertical parabolic arch curtain opening from lash line (cy) with generous margin past both lids
+  float arch = max(0.0, 1.0 - min(1.0, rel.x * rel.x));
+  float openSpan = openVal * 1.65;
+  float openUpper = openSpan * (0.62 + 0.58 * arch);
+  float openLower = openSpan * (0.52 + 0.48 * arch);
+  float lidLimit = rel.y < 0.0 ? openUpper : openLower;
+  float yMask = 1.0 - smoothstep(max(0.0, lidLimit - 0.24), lidLimit + 0.10, abs(rel.y));
+  // Guarantee 100% open texture (0% closed-lid ghosting) once fully awake/open
+  float curtain = mix(yMask, 1.0, smoothstep(0.92, 1.0, openVal));
+  float openMask = outerMask * curtain * smoothstep(0.0, 0.06, openVal);
+
+  // Flat-top gaze core: rigid, undeformed iris/pupil translation up to r <= 0.48,
+  // smoothly clamped to 0.0 before reaching eyelids (0.48..0.78)
+  float gazeWeight = 1.0 - smoothstep(0.48, 0.78, eDist);
+
+  return vec2(openMask, gazeWeight);
+}
+
 void main() {
   // Flip Y because HTMLImageElement uploads with Y=0 at top
   vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
@@ -154,6 +204,48 @@ void main() {
   float bCh = sampleColorMix(parallaxUv - vec2(caShift, 0.0)).b;
   vec3 color = vec3(rCh, gCh, bCh);
 
+  // Living eyes overlay (locked to parallaxUv; zero seam fallback when textures missing)
+  vec2 eyeStripMin = vec2(${EYE_STRIP_UV_TOP_DOWN[0].toFixed(5)}, ${EYE_STRIP_UV_TOP_DOWN[1].toFixed(5)});
+  vec2 eyeStripMax = vec2(${EYE_STRIP_UV_TOP_DOWN[2].toFixed(5)}, ${EYE_STRIP_UV_TOP_DOWN[3].toFixed(5)});
+  vec2 eyeStripSize = eyeStripMax - eyeStripMin;
+  float eyesMaskAny = 0.0;
+  if (
+    uEyeOpen > 0.002 &&
+    parallaxUv.x >= eyeStripMin.x && parallaxUv.x <= eyeStripMax.x &&
+    parallaxUv.y >= eyeStripMin.y && parallaxUv.y <= eyeStripMax.y
+  ) {
+    vec4 maleL = vec4(${ONBOARDING_EYE_GEOMETRY.male.left.cx.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.male.left.cy.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.male.left.rx.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.male.left.ry.toFixed(5)});
+    vec4 maleR = vec4(${ONBOARDING_EYE_GEOMETRY.male.right.cx.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.male.right.cy.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.male.right.rx.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.male.right.ry.toFixed(5)});
+    vec4 femL = vec4(${ONBOARDING_EYE_GEOMETRY.female.left.cx.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.female.left.cy.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.female.left.rx.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.female.left.ry.toFixed(5)});
+    vec4 femR = vec4(${ONBOARDING_EYE_GEOMETRY.female.right.cx.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.female.right.cy.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.female.right.rx.toFixed(5)}, ${ONBOARDING_EYE_GEOMETRY.female.right.ry.toFixed(5)});
+
+    vec4 eyeL = mix(maleL, femL, uMix);
+    vec4 eyeR = mix(maleR, femR, uMix);
+    // Symmetrize radii so left and right eyes have identical generous opening masks
+    vec2 symR = max(eyeL.zw, eyeR.zw);
+    vec2 mL = evalEyeLayer(parallaxUv, vec4(eyeL.xy, symR), uEyeOpen);
+    vec2 mR = evalEyeLayer(parallaxUv, vec4(eyeR.xy, symR), uEyeOpen);
+
+    float openMask = clamp(max(mL.x, mR.x), 0.0, 1.0);
+    float innerBall = clamp(max(mL.y, mR.y), 0.0, 1.0);
+
+    // Weight male/female eye textures strictly by availability (safe if one fails)
+    float wM = (1.0 - uMix) * uMaleEyesReady;
+    float wF = uMix * uFemaleEyesReady;
+    float wSum = wM + wF;
+
+    if (openMask > 0.001 && wSum > 0.001) {
+      vec2 sampleUv = clamp(parallaxUv - uGaze * innerBall, eyeStripMin + 0.002, eyeStripMax - 0.002);
+      vec2 stripUv = (sampleUv - eyeStripMin) / eyeStripSize;
+      vec3 eMale = texture2D(uMaleEyes, stripUv).rgb;
+      vec3 eFem = texture2D(uFemaleEyes, stripUv).rgb;
+      vec3 eyeCol = (eMale * wM + eFem * wF) / wSum;
+      float blendAmt = openMask * clamp(wSum, 0.0, 1.0);
+      color = mix(color, eyeCol, blendAmt);
+      eyesMaskAny = blendAmt;
+    }
+  }
+
   // Virtual directional lighting influenced by 1RM/goal input
   vec3 lightDir = normalize(vec3(uLightBias.x * 0.9 + uParallax.x * 10.0, 0.35 + uLightBias.y * 0.6, 0.85));
   float diff = clamp(dot(normal, lightDir), 0.0, 1.0);
@@ -164,11 +256,14 @@ void main() {
   float carbonGrid = hash21(floor(gl_FragCoord.xy * 0.5)) * 0.06;
   vec3 iceRim = mix(vec3(0.81, 0.91, 1.0), uAccent, 0.28);
 
-  // Base dark studio shading
+  // Attenuate scanner beam slightly over open eyes so pupils stay crisp and never blow out
+  float eyeBeamDamp = 1.0 - eyesMaskAny * 0.54;
+
+  // Base dark studio shading (relies on razor-sharp baked corneal catchlights in eye textures)
   vec3 lit = color * (0.64 + diff * 0.48);
-  lit += iceRim * rim * (0.26 + uPulse * 0.36);
-  lit += iceRim * scanBand * (0.22 + carbonGrid * 1.4) * (0.45 + depth * 0.72);
-  lit += vec3(0.89, 0.95, 1.0) * scanCore * 0.52;
+  lit += iceRim * rim * (0.26 + uPulse * 0.36) * (1.0 - eyesMaskAny * 0.35);
+  lit += iceRim * scanBand * eyeBeamDamp * (0.22 + carbonGrid * 1.4) * (0.45 + depth * 0.72);
+  lit += vec3(0.89, 0.95, 1.0) * scanCore * eyeBeamDamp * 0.52;
 
   // Extra pulse halo on 1RM/goal input
   float pulseRing = (1.0 - smoothstep(0.0, 0.14, abs(distCenter - (1.0 - uPulse) * 0.52))) * uPulse;
@@ -239,6 +334,7 @@ function uploadTexture(gl: WebGLRenderingContext, img: HTMLImageElement, unit: n
   if (!tex) return null;
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -362,6 +458,7 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
       if (vert) gl.deleteShader(vert);
       if (frag) gl.deleteShader(frag);
       setWebglSupported(false);
+      canvas.remove();
       return;
     }
 
@@ -370,6 +467,7 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
       gl.deleteShader(vert);
       gl.deleteShader(frag);
       setWebglSupported(false);
+      canvas.remove();
       return;
     }
     gl.attachShader(program, vert);
@@ -380,6 +478,7 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
       gl.deleteShader(vert);
       gl.deleteShader(frag);
       setWebglSupported(false);
+      canvas.remove();
       return;
     }
 
@@ -401,9 +500,15 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
       uDepthA: gl.getUniformLocation(program, 'uDepthA'),
       uColorB: gl.getUniformLocation(program, 'uColorB'),
       uDepthB: gl.getUniformLocation(program, 'uDepthB'),
+      uMaleEyes: gl.getUniformLocation(program, 'uMaleEyes'),
+      uFemaleEyes: gl.getUniformLocation(program, 'uFemaleEyes'),
+      uMaleEyesReady: gl.getUniformLocation(program, 'uMaleEyesReady'),
+      uFemaleEyesReady: gl.getUniformLocation(program, 'uFemaleEyesReady'),
       uMix: gl.getUniformLocation(program, 'uMix'),
       uMorphWave: gl.getUniformLocation(program, 'uMorphWave'),
       uIntro: gl.getUniformLocation(program, 'uIntro'),
+      uEyeOpen: gl.getUniformLocation(program, 'uEyeOpen'),
+      uGaze: gl.getUniformLocation(program, 'uGaze'),
       uScanY: gl.getUniformLocation(program, 'uScanY'),
       uPulse: gl.getUniformLocation(program, 'uPulse'),
       uAspect: gl.getUniformLocation(program, 'uAspect'),
@@ -418,21 +523,29 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
     gl.uniform1i(uniforms.uDepthA, 1);
     gl.uniform1i(uniforms.uColorB, 2);
     gl.uniform1i(uniforms.uDepthB, 3);
+    gl.uniform1i(uniforms.uMaleEyes, 4);
+    gl.uniform1i(uniforms.uFemaleEyes, 5);
 
     const textures: WebGLTexture[] = [];
     const ph0 = createPlaceholderTexture(gl, 0, 12);
     const ph1 = createPlaceholderTexture(gl, 1, 128);
     const ph2 = createPlaceholderTexture(gl, 2, 12);
     const ph3 = createPlaceholderTexture(gl, 3, 128);
+    const ph4 = createPlaceholderTexture(gl, 4, 12);
+    const ph5 = createPlaceholderTexture(gl, 5, 12);
     if (ph0) textures.push(ph0);
     if (ph1) textures.push(ph1);
     if (ph2) textures.push(ph2);
     if (ph3) textures.push(ph3);
+    if (ph4) textures.push(ph4);
+    if (ph5) textures.push(ph5);
 
     let texAspect = 1.0;
     let alive = true;
     let isContextLost = false;
     let texturesLoaded = false;
+    let maleEyesReady = false;
+    let femaleEyesReady = false;
 
     const malePaths = getOnboardingAssetPaths('male');
     const femalePaths = getOnboardingAssetPaths('female');
@@ -463,6 +576,33 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
         if (alive) setAssetsReady(false);
       });
 
+    // Optional open-eye strip textures (graceful fallback: closed eyelids, 0 console errors)
+    loadImage(malePaths.eyesUrl)
+      .then((mEyes) => {
+        if (!alive || !gl || isContextLost) return;
+        const t4 = uploadTexture(gl, mEyes, 4);
+        if (t4) {
+          textures.push(t4);
+          maleEyesReady = true;
+        }
+      })
+      .catch(() => {
+        maleEyesReady = false;
+      });
+
+    loadImage(femalePaths.eyesUrl)
+      .then((fEyes) => {
+        if (!alive || !gl || isContextLost) return;
+        const t5 = uploadTexture(gl, fEyes, 5);
+        if (t5) {
+          textures.push(t5);
+          femaleEyesReady = true;
+        }
+      })
+      .catch(() => {
+        femaleEyesReady = false;
+      });
+
     // Resize handler with DPR <= 2
     let canvasAspect = 1.0;
     const resize = () => {
@@ -480,23 +620,73 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
     };
     resize();
 
-    // Pointer / touch parallax targets
+    // Pointer / touch parallax & gaze targets
+    const isCoarsePointer = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
     let pTargetX = 0;
     let pTargetY = 0;
     let pCurrX = 0;
     let pCurrY = 0;
 
+    let gTargetX = 0;
+    let gTargetY = 0;
+    let gCurrX = 0;
+    let gCurrY = 0;
+    let inputFocused = false;
+    let touchActive = false;
+    let microSeed = 42;
+    let microTimer = 2.4;
+    let microOffsetX = 0;
+    let microOffsetY = 0;
+
+    const updateTargetsFromClient = (clientX: number, clientY: number) => {
+      const nx = Math.max(-1, Math.min(1, (clientX / Math.max(1, window.innerWidth)) * 2 - 1));
+      const ny = Math.max(-1, Math.min(1, (clientY / Math.max(1, window.innerHeight)) * 2 - 1));
+      pTargetX = nx * 0.016;
+      pTargetY = ny * 0.010;
+      gTargetX = nx * GAZE_MAX_X;
+      gTargetY = ny * GAZE_MAX_Y;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (reducedRef.current) return;
+      if (e.pointerType === 'touch') {
+        touchActive = true;
+      }
+      updateTargetsFromClient(e.clientX, e.clientY);
+    };
+
     const onPointerMove = (e: PointerEvent) => {
       if (reducedRef.current) return;
-      const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-      pTargetX = Math.max(-1, Math.min(1, nx)) * 0.016;
-      pTargetY = Math.max(-1, Math.min(1, ny)) * 0.010;
+      updateTargetsFromClient(e.clientX, e.clientY);
+    };
+
+    const onPointerUp = () => {
+      if (isCoarsePointer || touchActive) {
+        touchActive = false;
+        pTargetX = 0;
+        pTargetY = 0;
+        gTargetX = 0;
+        gTargetY = 0;
+      }
     };
 
     const onPointerLeave = () => {
+      touchActive = false;
       pTargetX = 0;
       pTargetY = 0;
+      gTargetX = 0;
+      gTargetY = 0;
+    };
+
+    const onFocusIn = (e: FocusEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        inputFocused = true;
+      }
+    };
+
+    const onFocusOut = () => {
+      inputFocused = false;
     };
 
     const onContextLost = (e: Event) => {
@@ -512,16 +702,26 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
     };
 
     window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
     window.addEventListener('pointercancel', onPointerLeave, { passive: true });
     document.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    document.addEventListener('focusin', onFocusIn, { passive: true });
+    document.addEventListener('focusout', onFocusOut, { passive: true });
     canvas.addEventListener('webglcontextlost', onContextLost, false);
     canvas.addEventListener('webglcontextrestored', onContextRestored, false);
 
     let rafId = 0;
     let lastTs = performance.now();
     let elapsed = 0;
+    const initEye = computeInitialEyeState(reducedRef.current);
     let introProgress = reducedRef.current ? 1 : 0;
+    let wakeElapsed = 0;
+    let eyeWakeOpen = initEye.eyeOpen;
+    let blinkSeed = 1337;
+    let blinkCountdown = nextBlinkIntervalSec(blinkSeed);
+    let blinkPhase = -1; // -1 = idle, 0..0.23s = closing (0.09s) + opening (0.14s)
 
     const onVisibilityChange = () => {
       if (!document.hidden && alive && rafId === 0) {
@@ -545,6 +745,7 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
 
       if (gl && !isContextLost && texturesLoaded) {
         const reduced = reducedRef.current;
+        let eyeOpenVal = 1.0;
 
         if (reduced) {
           introProgress = 1;
@@ -553,6 +754,11 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
           pulseRef.current = 0;
           pCurrX = 0;
           pCurrY = 0;
+          gCurrX = 0;
+          gCurrY = 0;
+          eyeWakeOpen = 1;
+          eyeOpenVal = 1;
+          blinkPhase = -1;
         } else {
           introProgress = Math.min(1, introProgress + dt * 0.72);
           const mixLerp = 1 - Math.exp(-dt * 5.2);
@@ -564,12 +770,82 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
             pulseRef.current = Math.max(0, pulseRef.current - dt * 1.55);
           }
 
+          // Awakening eyelids: closed during sphere reveal, open ~0.62s later over ~0.45s (ease-out)
+          if (introProgress >= 0.9) {
+            wakeElapsed += dt;
+            const openT = Math.max(0, Math.min(1, (wakeElapsed - 0.62) / 0.45));
+            const inv = 1 - openT;
+            eyeWakeOpen = 1 - inv * inv * inv;
+          } else {
+            eyeWakeOpen = 0;
+          }
+
+          // Natural deterministic blinking every 5..8s (close 90ms, open 140ms)
+          let blinkFactor = 1.0;
+          if (eyeWakeOpen > 0.98) {
+            if (blinkPhase < 0) {
+              blinkCountdown -= dt;
+              if (blinkCountdown <= 0) {
+                blinkPhase = 0;
+                blinkSeed += 1;
+                blinkCountdown = nextBlinkIntervalSec(blinkSeed);
+              }
+            } else {
+              blinkPhase += dt;
+              if (blinkPhase < 0.09) {
+                blinkFactor = 1 - blinkPhase / 0.09;
+              } else if (blinkPhase < 0.23) {
+                blinkFactor = (blinkPhase - 0.09) / 0.14;
+              } else {
+                blinkPhase = -1;
+                blinkFactor = 1.0;
+              }
+            }
+          }
+
+          // Short eyelid dip at peak of M <-> F morph wave
+          const morphDip = morphWaveRef.current > 0
+            ? Math.max(0, 1 - Math.sin(morphWaveRef.current * Math.PI) * 1.15)
+            : 1.0;
+
+          eyeOpenVal = eyeWakeOpen * blinkFactor * morphDip;
+
           // Gentle background breathing added to pointer parallax
           const breathX = Math.sin(elapsed * 0.65) * 0.0045;
           const breathY = Math.cos(elapsed * 0.48) * 0.003;
           const pLerp = 1 - Math.exp(-dt * 4.5);
           pCurrX += (pTargetX + breathX - pCurrX) * pLerp;
           pCurrY += (pTargetY + breathY - pCurrY) * pLerp;
+
+          // Gaze tracking: faster spring than head parallax so eyes lead
+          let desiredGX = gTargetX;
+          let desiredGY = gTargetY;
+          if (isCoarsePointer && !touchActive) {
+            if (inputFocused) {
+              desiredGX = 0;
+              desiredGY = GAZE_MAX_Y * 0.72;
+            } else {
+              microTimer -= dt;
+              if (microTimer <= 0) {
+                microSeed += 1;
+                const rx = Math.sin(microSeed * 19.31) * 43758.5453;
+                const ry = Math.sin(microSeed * 41.73) * 29731.1219;
+                microOffsetX = ((rx - Math.floor(rx)) * 2 - 1) * 0.0014;
+                microOffsetY = ((ry - Math.floor(ry)) * 2 - 1) * 0.0008;
+                microTimer = 2.6 + (rx - Math.floor(rx)) * 1.8;
+              }
+              desiredGX = microOffsetX;
+              desiredGY = microOffsetY;
+            }
+          } else if (inputFocused) {
+            desiredGY = Math.max(desiredGY, GAZE_MAX_Y * 0.45);
+          }
+
+          desiredGX = Math.max(-GAZE_MAX_X, Math.min(GAZE_MAX_X, desiredGX));
+          desiredGY = Math.max(-GAZE_MAX_Y, Math.min(GAZE_MAX_Y, desiredGY));
+          const gLerp = 1 - Math.exp(-dt * 11.0);
+          gCurrX += (desiredGX - gCurrX) * gLerp;
+          gCurrY += (desiredGY - gCurrY) * gLerp;
         }
 
         const lLerp = 1 - Math.exp(-dt * 3.8);
@@ -580,9 +856,13 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
         const scanY = scanCycle - 0.2;
 
         gl.useProgram(program);
+        gl.uniform1f(uniforms.uMaleEyesReady, maleEyesReady ? 1 : 0);
+        gl.uniform1f(uniforms.uFemaleEyesReady, femaleEyesReady ? 1 : 0);
         gl.uniform1f(uniforms.uMix, mixCurrentRef.current);
         gl.uniform1f(uniforms.uMorphWave, morphWaveRef.current);
         gl.uniform1f(uniforms.uIntro, introProgress);
+        gl.uniform1f(uniforms.uEyeOpen, eyeOpenVal);
+        gl.uniform2f(uniforms.uGaze, gCurrX, gCurrY);
         gl.uniform1f(uniforms.uScanY, scanY);
         gl.uniform1f(uniforms.uPulse, pulseRef.current);
         gl.uniform1f(uniforms.uAspect, canvasAspect);
@@ -611,9 +891,13 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
         rafId = 0;
       }
       window.removeEventListener('resize', resize);
+      window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerLeave);
       document.removeEventListener('pointerleave', onPointerLeave);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
