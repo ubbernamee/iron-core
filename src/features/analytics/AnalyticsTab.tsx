@@ -21,6 +21,8 @@ import {
 } from '../../types';
 import type { UserProfile } from '../../utils/appHelpers';
 import { useCoopStore } from '../../stores/coopStore';
+import { resolveWinterModeLevel } from '../../utils/winterFx';
+import { WinterSeasonCard } from './components/WinterSeasonCard';
 
 const MuscleLoad3D = lazy(() =>
   import('../../components/MuscleLoad3D').then((m) => ({ default: m.MuscleLoad3D }))
@@ -331,45 +333,9 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       </div>
                     }
                   >
-                    {iosSettings.winterMode !== false && (() => {
-              const winterSessions = workoutSessions.filter((s) => {
-                const m = new Date(s.date).getMonth();
-                return m === 11 || m === 0 || m === 1;
-              });
-              const winterTonnageKg = winterSessions.reduce((sum, s) => sum + (s.tonnageKg || 0), 0);
-              const targetKg = 50000;
-              const pct = Math.min(100, Math.round((winterTonnageKg / targetKg) * 100));
-              const tons = (winterTonnageKg / 1000).toFixed(1);
-              return (
-                <div className="slate-card rounded-[20px] p-4 space-y-2.5 border border-[var(--ic-accent-border)] mb-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-mono text-[10px] uppercase tracking-[0.14em] ic-signal-text font-semibold">
-                        ЗИМНИЙ СЕЗОН · 2026
-                      </div>
-                      <div className="text-sm font-semibold luma-title mt-0.5">
-                        Цель на зиму: 50 тонн
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="font-mono tabular text-base font-bold luma-title">{tons} / 50 т</div>
-                      <div className="font-mono text-[10px] luma-muted">{winterSessions.length} трен. · {pct}%</div>
-                    </div>
-                  </div>
-                  <div className="ic-bar-track w-full">
-                    <div
-                      className={`ic-bar-fill ${pct <= 0 ? '' : pct >= 100 ? 'is-full' : 'is-drift'}`}
-                      style={
-                        {
-                          '--ic-p': `${Math.max(0, Math.min(1, pct / 100))}`,
-                          '--ic-bar-color': 'linear-gradient(90deg, #38bdf8 0%, #7dd3fc 58%, #e8a0c4 100%)',
-                        } as React.CSSProperties
-                      }
-                    />
-                  </div>
-                </div>
-              );
-            })()}
+                    {resolveWinterModeLevel(iosSettings) !== 'off' && (
+                      <WinterSeasonCard workoutSessions={workoutSessions} />
+                    )}
             {activeCoopPartner && (
               <div className="flex items-center justify-center mb-2">
                 <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full slate-well border border-[var(--ic-status-done-border)]">

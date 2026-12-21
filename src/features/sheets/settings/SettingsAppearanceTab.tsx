@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckIcon } from '../../../components/Icons';
 import { NativeiOSBridge } from '../../../engine/iosBridge';
 import type { IOSSettings } from '../../../types';
+import { resolveWinterModeLevel } from '../../../utils/winterFx';
 import {
   ACCENT_PRESETS,
   type AccentPreset,
@@ -238,33 +239,58 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
 
       {/* Season & Effects (separate card) */}
       <div className="ic-grouped-section">
-        <div className="ic-grouped-row flex items-center justify-between gap-3">
+        <div className="ic-grouped-row space-y-2.5">
           <div className="min-w-0">
             <div className="text-[10.5px] font-medium uppercase tracking-wider luma-muted mb-0.5">
               Сезон и эффекты
             </div>
-            <div className="font-medium luma-title">Зимний режим и снег</div>
+            <div className="font-medium luma-title">Зимний режим</div>
             <div className="text-[11px] luma-muted">
-              Мягкий снегопад и кнопка снежков
+              Лёгкий — иней, 3D-свет и сезон без снегопада
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={iosSettings.winterMode !== false}
-            onClick={() => {
-              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-              setIosSettings((s) => ({
-                ...s,
-                winterMode: s.winterMode === false,
-              }));
-            }}
-            className={`ic-ios-switch shrink-0 ${
-              iosSettings.winterMode !== false ? 'is-on' : ''
-            }`}
-          >
-            <div className="ic-ios-switch-thumb" />
-          </button>
+          {(() => {
+            const currentLevel = resolveWinterModeLevel(iosSettings);
+            const options: Array<{ id: 'off' | 'light' | 'full'; label: string }> = [
+              { id: 'off', label: 'Выкл' },
+              { id: 'light', label: 'Лёгкий' },
+              { id: 'full', label: 'Полный' },
+            ];
+            return (
+              <div
+                role="radiogroup"
+                aria-label="Уровень зимнего режима"
+                className="grid grid-cols-3 gap-1 p-1 rounded-[12px] slate-well border border-[var(--ic-well-border)]"
+              >
+                {options.map((opt) => {
+                  const active = currentLevel === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => {
+                        NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                        setIosSettings((s) => ({
+                          ...s,
+                          winterModeLevel: opt.id,
+                          winterMode: opt.id !== 'off',
+                        }));
+                      }}
+                      className={`ic-tactile h-8 rounded-[9px] text-[12px] font-medium transition-colors ${
+                        active
+                          ? 'ic-mono-pill-active luma-title shadow-sm'
+                          : 'luma-muted hover:text-[var(--ic-ink)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

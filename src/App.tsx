@@ -62,7 +62,13 @@ import { SystemDialogs } from './features/sheets/SystemDialogs';
 import { getDefaultMealSlotByHour } from './utils/kitchenEngine';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { FloatingTabDock } from './components/FloatingTabDock';
-import { triggerNewYearFirework, triggerWinterSnowball } from './utils/winterFx';
+import {
+  getWinterDaysRemaining,
+  resolveWinterModeLevel,
+  triggerNewYearFirework,
+  triggerWinterFrostBurst,
+  triggerWinterSnowball,
+} from './utils/winterFx';
 const WinterSnowOverlay = lazy(() =>
   import('./components/WinterSnowOverlay').then((m) => ({ default: m.WinterSnowOverlay }))
 );
@@ -439,12 +445,9 @@ export default function App() {
   const syncDebounceTimerRef = useRef<number | null>(null);
   const [manualSyncing, setManualSyncing] = useState<boolean>(false);
   const snowballComboRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
-  const daysToNewYear = useMemo(() => {
-    const now = new Date();
-    if (now.getMonth() !== 11) return null; // Only show in December
-    const nextJan1 = new Date(now.getFullYear() + 1, 0, 1);
-    return Math.max(0, Math.ceil((nextJan1.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-  }, []);
+  const daysToNewYear = useMemo(() => getWinterDaysRemaining(), []);
+  const winterModeLevel = resolveWinterModeLevel(iosSettings);
+  const isWinterActive = winterModeLevel !== 'off';
 
   const resolvedAvatarSrc =
     userProfile.avatarDataUrl ||
@@ -871,9 +874,9 @@ export default function App() {
   // Persist slices asynchronously to IndexedDB with guaranteed pagehide/visibility flush
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.documentElement.dataset.winter = iosSettings.winterMode !== false ? '1' : '0';
+      document.documentElement.dataset.winter = isWinterActive ? '1' : '0';
     }
-  }, [iosSettings.winterMode]);
+  }, [isWinterActive]);
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -1590,6 +1593,9 @@ export default function App() {
   const triggerSetShockwave = (key: string, willCompleteAll: boolean, weightKg?: number | null) => {
     setRecentBurstSetKey(key);
     setTimeout(() => setRecentBurstSetKey((prev) => (prev === key ? null : prev)), 600);
+    if (winterModeLevel === 'full' && (willCompleteAll || (weightKg && weightKg >= 80))) {
+      triggerWinterFrostBurst();
+    }
     if (willCompleteAll) {
       spawnCelebrationBurst();
       setTimeout(() => setIsWorkoutSummaryOpen(true), 650);
@@ -3390,13 +3396,14 @@ export default function App() {
 
   return (
     <div className="ic-app-shell min-h-[100dvh] relative transition-colors duration-300">
-      {iosSettings.winterMode !== false && (
+      {isWinterActive && (
         <Suspense fallback={null}>
           <WinterSnowOverlay
-            enabled
+            level={winterModeLevel}
             isLightTheme={visualTheme === 'luma-light'}
             workoutProgress={flatDaySets.length > 0 ? completedSetsCount / flatDaySets.length : 0}
             hapticsEnabled={iosSettings.hapticsEnabled}
+            isPaused={isGymFocusOpen}
           />
         </Suspense>
       )}
@@ -3657,7 +3664,7 @@ export default function App() {
               >
                 <CloudIcon className="w-4 h-4" />
               </button>
-              {iosSettings.winterMode !== false && (
+              {isWinterActive && isInLiveRoom && (
                 <button
                   type="button"
                   onClick={() => {
@@ -3665,25 +3672,36 @@ export default function App() {
                     const prev = snowballComboRef.current;
                     const count = now - prev.lastAt < 1800 ? prev.count + 1 : 1;
                     snowballComboRef.current = { count, lastAt: now };
+                    liveRoomRef.current?.sendReaction('', 'Морозный пинг');
                     if (count >= 5) {
                       snowballComboRef.current = { count: 0, lastAt: 0 };
                       NativeiOSBridge.haptic('success', iosSettings.hapticsEnabled);
-                      triggerNewYearFirework();
-                      showToast('С наступающим Новым годом!', 2400);
+                      if (winterModeLevel === 'full') triggerNewYearFirework();
+                      showToast('Морозный салют отправлен напарнику!', 2200);
                     } else {
                       NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                      triggerWinterSnowball();
+                      if (winterModeLevel === 'full') triggerWinterSnowball();
+                      showToast('Морозный пинг отправлен напарнику', 1800);
                     }
                   }}
                   className="ic-press-sm ic-winter-snowball-btn h-9 px-2.5 rounded-full flex items-center justify-center gap-1 text-xs font-mono font-semibold"
-                  title="Кинуть снежок (5 раз подряд — салют!)"
-                  aria-label="Кинуть снежок"
+                  title="Отправить морозный пинг напарнику"
+                  aria-label="Отправить морозный пинг напарнику"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5" aria-hidden="true"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07" /></svg>
                   {daysToNewYear !== null && daysToNewYear > 0 && (
                     <span className="text-[10px] opacity-90">{daysToNewYear}д</span>
                   )}
                 </button>
+              )}
+              {isWinterActive && !isInLiveRoom && daysToNewYear !== null && daysToNewYear > 0 && (
+                <span
+                  className="ic-winter-days-chip h-7 px-2 rounded-full inline-flex items-center font-mono text-[10px] font-semibold"
+                  title={new Date().getMonth() === 11 ? 'Дней до Нового года' : 'Дней до весны'}
+                  aria-label={`Осталось ${daysToNewYear} дней`}
+                >
+                  {daysToNewYear}д
+                </span>
               )}
               <button
                 onClick={() => {
