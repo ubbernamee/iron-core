@@ -17,8 +17,9 @@ import { PauseIcon, PlayIcon } from './Icons';
 import { subscribeAppLifecycle } from '../utils/ios-lifecycle';
 import { calculatePlatesPerSide } from '../engine/math';
 import { ExerciseId, MuscleGroupId, PlateSpec } from '../types';
-import { DecodedSculpture, loadAthleteSculpture } from '../utils/athleteSculptureLoader';
-import { createSkinnedAthleteRig, SkinnedAthleteRig } from '../utils/skinnedAthleteRig';
+import { loadRiggedAthleteGlb } from '../utils/athleteSculptureLoader';
+import { createMixamoAthleteRig } from '../utils/mixamoRigAdapter';
+import type { SkinnedAthleteRig } from '../utils/skinnedAthleteRig';
 import { AnimatedNumber } from './AnimatedNumber';
 
 interface BarbellWebGL3DProps {
@@ -1498,38 +1499,49 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     const tmpWorldPosA = new THREE.Vector3();
     const tmpWorldPosB = new THREE.Vector3();
 
-    // ================= ANATOMICAL SKINNED 3D SCULPTURE (IN-PLACE GENDER SWAP — ZERO RENDERER RECREATION) =================
-    let cachedSculpture: DecodedSculpture | null = null;
+    // ================= MIXAMO RIGGED 3D GLB ATHLETE (IN-PLACE GENDER SWAP — ZERO RENDERER RECREATION) =================
+    const cachedGlbScenes: Partial<Record<'male' | 'female', THREE.Object3D>> = {};
     let skinnedRig: SkinnedAthleteRig | null = null;
     let currentRigGender: 'male' | 'female' = genderRef.current;
     let sculptureCancelled = false;
+    let rigSwapSeq = 0;
 
-    const swapGenderRig = (nextGender: 'male' | 'female') => {
-      if (sculptureCancelled || !cachedSculpture) return;
-      if (skinnedRig && currentRigGender === nextGender) return;
+    const mountRigFromScene = (nextGender: 'male' | 'female', gltfScene: THREE.Object3D) => {
       if (skinnedRig) {
         world.remove(skinnedRig.root);
         skinnedRig.dispose();
         skinnedRig = null;
       }
       currentRigGender = nextGender;
-      skinnedRig = createSkinnedAthleteRig(cachedSculpture, isLightTheme, nextGender, enableShadows);
+      skinnedRig = createMixamoAthleteRig(gltfScene, isLightTheme, nextGender, enableShadows);
       world.add(skinnedRig.root);
       athlete.visible = false;
       needsRender = true;
       startLoop();
     };
-    swapGenderRigRef.current = swapGenderRig;
 
-    loadAthleteSculpture()
-      .then((sc) => {
-        if (sculptureCancelled) return;
-        cachedSculpture = sc;
-        swapGenderRig(genderRef.current);
-      })
-      .catch(() => {
-        // Graceful fallback to procedural figure if binary fails to load
-      });
+    const swapGenderRig = (nextGender: 'male' | 'female') => {
+      if (sculptureCancelled) return;
+      if (skinnedRig && currentRigGender === nextGender) return;
+      const seq = ++rigSwapSeq;
+      const cached = cachedGlbScenes[nextGender];
+      if (cached) {
+        mountRigFromScene(nextGender, cached);
+        return;
+      }
+      loadRiggedAthleteGlb(nextGender)
+        .then((gltf) => {
+          if (sculptureCancelled || seq !== rigSwapSeq) return;
+          cachedGlbScenes[nextGender] = gltf.scene;
+          mountRigFromScene(nextGender, gltf.scene);
+        })
+        .catch(() => {
+          // Graceful fallback: keep active rig or procedural figure visible
+          if (!sculptureCancelled && !skinnedRig) athlete.visible = true;
+        });
+    };
+    swapGenderRigRef.current = swapGenderRig;
+    swapGenderRig(genderRef.current);
 
     // Live theme MutationObserver: updates studio lighting, PMREM & rig theme without recreating renderer
     let lastThemeKey = `${isLightTheme}|${cssAccent}`;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MuscleGroupId } from '../types';
 
 export type AthleticModelGender = 'male' | 'female';
@@ -47,6 +47,7 @@ export interface DecodedAthleticModel {
 
 let cachedSculpturePromise: Promise<DecodedSculpture> | null = null;
 const cachedAthleticPromises: Partial<Record<AthleticModelGender, Promise<DecodedAthleticModel>>> = {};
+const cachedRiggedGlbPromises: Partial<Record<AthleticModelGender, Promise<GLTF>>> = {};
 
 export function resetSculptureCache(): void {
   cachedSculpturePromise = null;
@@ -58,6 +59,15 @@ export function resetAthleticModelCache(gender?: AthleticModelGender): void {
   } else {
     delete cachedAthleticPromises.male;
     delete cachedAthleticPromises.female;
+  }
+}
+
+export function resetRiggedAthleteGlbCache(gender?: AthleticModelGender): void {
+  if (gender) {
+    delete cachedRiggedGlbPromises[gender];
+  } else {
+    delete cachedRiggedGlbPromises.male;
+    delete cachedRiggedGlbPromises.female;
   }
 }
 
@@ -312,8 +322,7 @@ function buildAthleticMuscleMasks(
   return { muscles, ao };
 }
 
-async function fetchGlbBuffer(gender: AthleticModelGender): Promise<ArrayBuffer> {
-  const file = gender === 'female' ? 'athletic-female.glb' : 'athletic-male.glb';
+async function fetchNamedGlbBuffer(file: string): Promise<ArrayBuffer> {
   const baseUrl = import.meta.env.BASE_URL || '/';
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   const candidates = [
@@ -341,6 +350,11 @@ async function fetchGlbBuffer(gender: AthleticModelGender): Promise<ArrayBuffer>
     }
   }
   throw lastErr;
+}
+
+function fetchGlbBuffer(gender: AthleticModelGender): Promise<ArrayBuffer> {
+  const file = gender === 'female' ? 'athletic-female.glb' : 'athletic-male.glb';
+  return fetchNamedGlbBuffer(file);
 }
 
 function normalizeExtractedGeometry(
@@ -598,6 +612,42 @@ export function loadAthleticModel(gender: AthleticModelGender): Promise<DecodedA
     });
 
   cachedAthleticPromises[gender] = promise;
+  return promise;
+}
+
+/**
+ * Loads and caches rigged Mixamo GLB (`athlete-male-rigged.glb` / `athlete-female-rigged.glb`)
+ * for `BarbellWebGL3D`. Strips unused embedded textures/materials before parsing so zero `blob:`
+ * fetches happen under strict CSP. Callers MUST clone `gltf.scene` via `SkeletonUtils.clone`
+ * and clone geometry before adding per-instance attributes.
+ */
+export function loadRiggedAthleteGlb(gender: AthleticModelGender): Promise<GLTF> {
+  const existing = cachedRiggedGlbPromises[gender];
+  if (existing) return existing;
+
+  const file = gender === 'female' ? 'athlete-female-rigged.glb' : 'athlete-male-rigged.glb';
+  const promise = fetchNamedGlbBuffer(file)
+    .then(
+      (rawBuf) =>
+        new Promise<GLTF>((resolve, reject) => {
+          const buf = stripGlbTexturesAndMaterials(rawBuf);
+          const loader = new GLTFLoader();
+          loader.parse(
+            buf,
+            '',
+            (gltf) => {
+              resolve(gltf);
+            },
+            (err) => reject(err)
+          );
+        })
+    )
+    .catch((err) => {
+      delete cachedRiggedGlbPromises[gender];
+      throw err;
+    });
+
+  cachedRiggedGlbPromises[gender] = promise;
   return promise;
 }
 
