@@ -3,7 +3,8 @@ import { BottomSheet } from '../../components/BottomSheet';
 import { SettingsIcon } from '../../components/Icons';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { computeRealRestTelemetrySec } from '../../storage/eventLog';
-import { openOnboardingModal } from '../../stores/appExternalStores';
+import { openOnboardingModal, openOnboardingTour } from '../../stores/appExternalStores';
+import { resetOnboardingTour } from '../../utils/onboardingTour';
 import { formatCloudSyncLabel, useProStore } from '../../stores/proStore';
 import { getCrashLogs } from '../../utils/crashLogger';
 import { listVaultMedia, type VaultMediaItem } from '../../storage/opfsVault';
@@ -198,21 +199,39 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-              setIsSettingsSheetOpen(false);
-              openOnboardingModal();
-            }}
-            className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-2 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
-          >
-            <span className="flex items-center gap-1.5 min-w-0 truncate">
-              <SettingsIcon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Анкета: веса, 1ПМ, КБЖУ</span>
-            </span>
-            <span className="shrink-0 font-semibold luma-title">Открыть →</span>
-          </button>
+          <div className="grid grid-cols-1 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                setIsSettingsSheetOpen(false);
+                openOnboardingModal();
+              }}
+              className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-2 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
+            >
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <SettingsIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Анкета: веса, 1ПМ, КБЖУ</span>
+              </span>
+              <span className="shrink-0 font-semibold luma-title">Открыть →</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                resetOnboardingTour();
+                setIsSettingsSheetOpen(false);
+                openOnboardingTour();
+              }}
+              className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-2 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
+            >
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <SettingsIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Пройти инструктаж заново</span>
+              </span>
+              <span className="shrink-0 font-semibold luma-title">Запустить →</span>
+            </button>
+          </div>
         </div>
 
         {activeTab === 'appearance' && (

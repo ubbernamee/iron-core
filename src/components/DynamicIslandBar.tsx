@@ -257,6 +257,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = React.memo(({
       >
         {/* Main Dynamic Island capsule */}
         <div
+          data-tour="dynamic-island"
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           onClick={() => {

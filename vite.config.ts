@@ -60,6 +60,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['**/onboarding/**'],
         cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /\.[a-zA-Z0-9]{2,8}$/],
         clientsClaim: true,

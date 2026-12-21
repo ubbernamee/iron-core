@@ -39,6 +39,8 @@ export interface AppUI80State {
   isLabOpen: boolean;
   labInitialTab: 'video' | 'photos';
   isOnboardingOpen: boolean;
+  isTourOpen: boolean;
+  tourGender: 'male' | 'female';
   crdtSyncStatus: string;
 }
 
@@ -65,6 +67,8 @@ export const ui80Store = createExternalStore<AppUI80State>({
   isLabOpen: false,
   labInitialTab: 'video',
   isOnboardingOpen: false,
+  isTourOpen: false,
+  tourGender: 'male',
   crdtSyncStatus: 'Локальный журнал',
 });
 
@@ -77,7 +81,20 @@ export function closeLabModal(): void {
 }
 
 export function openOnboardingModal(): void {
-  ui80Store.setState((s) => ({ ...s, isOnboardingOpen: true }));
+  ui80Store.setState((s) => ({ ...s, isOnboardingOpen: true, isTourOpen: false }));
+}
+
+export function openOnboardingTour(gender?: 'male' | 'female'): void {
+  ui80Store.setState((s) => ({
+    ...s,
+    isOnboardingOpen: false,
+    isTourOpen: true,
+    tourGender: gender ?? s.tourGender,
+  }));
+}
+
+export function closeOnboardingTour(): void {
+  ui80Store.setState((s) => ({ ...s, isTourOpen: false }));
 }
 
 export function useAppUI80(): AppUI80State {

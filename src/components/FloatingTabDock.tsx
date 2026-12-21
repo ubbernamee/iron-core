@@ -224,6 +224,7 @@ export function FloatingTabDock<T extends string = string>({
               <button
                 key={tab.id}
                 type="button"
+                data-tour={`tab-${tab.id}`}
                 onClick={() => {
                   if (performance.now() < suppressClickUntilRef.current) return;
                   selectByIndex(idx);
