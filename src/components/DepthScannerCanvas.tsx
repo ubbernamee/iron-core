@@ -45,29 +45,19 @@ uniform vec2 uParallax;
 uniform vec2 uLightBias;
 uniform vec3 uAccent;
 
-// Adaptive contain/fit framing inside the free area between top header and bottom card
-vec2 fitBustUv(vec2 uv, float canvasAspect, float texAspect) {
-  bool isPortrait = canvasAspect < 0.72;
-  float topPad = isPortrait ? 0.105 : 0.115;
-  float bottomReserve = isPortrait ? 0.365 : 0.355;
-  float sidePad = isPortrait ? 0.05 : 0.12;
-
-  float freeH = max(0.25, 1.0 - topPad - bottomReserve);
-  float freeW = max(0.25, 1.0 - sidePad * 2.0);
-  float centerY = topPad + freeH * 0.50;
-
-  // Express box aspect relative to texture aspect so the whole bust fits with black margin
-  float boxW = freeW * canvasAspect;
-  float boxH = freeH;
-  float scale = min(boxW / texAspect, boxH);
-  float drawW = scale * texAspect / canvasAspect;
-  float drawH = scale;
-
-  vec2 rel = vec2(
-    (uv.x - 0.5) / max(0.001, drawW) + 0.5,
-    (uv.y - centerY) / max(0.001, drawH) + 0.5
-  );
-  return rel;
+vec2 coverUv(vec2 uv, float canvasAspect, float texAspect) {
+  vec2 centered = uv - 0.5;
+  float ratio = canvasAspect / texAspect;
+  if (ratio > 1.0) {
+    centered.y *= 1.0 / ratio;
+  } else {
+    centered.x *= ratio;
+  }
+  // Monumental fullscreen framing: shoulders wide to the edges, base fading beneath the bottom card
+  centered *= 0.90;
+  // Lift bust slightly upward so face stays clearly readable above the bottom calibration card
+  centered.y += 0.06;
+  return centered + 0.5;
 }
 
 float inBoundsMask(vec2 uv) {
@@ -120,10 +110,10 @@ float hash21(vec2 p) {
 void main() {
   // Flip Y because HTMLImageElement uploads with Y=0 at top
   vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
-  vec2 baseUv = fitBustUv(screenUv, uAspect, uTexAspect);
+  vec2 baseUv = coverUv(screenUv, uAspect, uTexAspect);
 
   // Subtle collapse/expand wave during M <-> F morph
-  vec2 centered = screenUv - vec2(0.5, 0.36);
+  vec2 centered = screenUv - 0.5;
   float distCenter = length(vec2(centered.x * uAspect, centered.y));
   float centeredLen = length(centered);
   vec2 morphDir = centeredLen > 0.0005 ? (centered / centeredLen) : vec2(0.0, 1.0);
@@ -187,9 +177,9 @@ void main() {
   lit += iceRim * morphFlash * (0.35 + rim) * subjectMask;
 
   // Radial vignette dissolving bust edges cleanly into pure #000000
-  vec2 vigUv = vec2((screenUv.x - 0.5) * (uAspect > 1.15 ? 1.50 : 1.18), (screenUv.y - 0.37) * 1.18);
+  vec2 vigUv = vec2((screenUv.x - 0.5) * (uAspect > 1.25 ? 1.55 : 1.18), (screenUv.y - 0.43) * 1.12);
   float vigDist = length(vigUv);
-  float vignette = 1.0 - smoothstep(0.38, 0.88, vigDist);
+  float vignette = 1.0 - smoothstep(0.36, 0.88, vigDist);
 
   vec3 finalColor = lit * revealMask * vignette * boundsFade;
   finalColor += iceRim * (shockRing * 0.55 + coreGlow * 0.70) * (1.0 - uReduced * 0.65);
@@ -679,12 +669,12 @@ export const DepthScannerCanvas: React.FC<DepthScannerCanvasProps> = ({
         </div>
       )}
 
-      {/* Top vignette so header label & Skip button stay readable above crown */}
+      {/* Top vignette so header label & Skip button stay readable over close-up framing */}
       <div
-        className="absolute inset-x-0 top-0 h-[18%]"
+        className="absolute inset-x-0 top-0 h-[22%]"
         style={{
           background:
-            'linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.52) 55%, rgba(0,0,0,0) 100%)',
+            'linear-gradient(to bottom, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.48) 52%, rgba(0,0,0,0) 100%)',
         }}
       />
 
