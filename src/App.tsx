@@ -4415,7 +4415,7 @@ export default function App() {
                   addMealToLog(finalMeal, 1);
                   setPendingAiMeal(null);
                   NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                  showToast(`Добавлено: ${finalMeal.name} (${finalMeal.kcal} ккал) ✓`);
+                  showToast(`Добавлено: ${finalMeal.name} (${finalMeal.kcal} ккал)`);
                 }}
                 className="py-3 rounded-xl luma-primary-btn font-extrabold active:scale-95"
               >

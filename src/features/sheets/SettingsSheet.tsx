@@ -3,7 +3,7 @@ import { BottomSheet } from '../../components/BottomSheet';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { computeRealRestTelemetrySec } from '../../storage/eventLog';
 import { openOnboardingModal, openOnboardingTour } from '../../stores/appExternalStores';
-import { getOnboardingAssetPaths, resetOnboardingTour, type OnboardingGender } from '../../utils/onboardingTour';
+import { resetOnboardingTour, type OnboardingGender } from '../../utils/onboardingTour';
 import { formatCloudSyncLabel, useProStore } from '../../stores/proStore';
 import { getCrashLogs } from '../../utils/crashLogger';
 import { listVaultMedia, type VaultMediaItem } from '../../storage/opfsVault';
@@ -81,14 +81,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   applyBackupPayload,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
-  const [maleImgFailed, setMaleImgFailed] = useState(false);
-  const [femaleImgFailed, setFemaleImgFailed] = useState(false);
-  const activeGender = useMemo(
-    () => (isSettingsSheetOpen ? readSavedProfileGender() : 'male'),
+  const activeGender = useMemo<OnboardingGender>(
+    () => readSavedProfileGender(),
+    // Re-read whenever sheet opens; keep last value during exit animation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [isSettingsSheetOpen]
   );
-  const malePortrait = getOnboardingAssetPaths('male').colorUrl;
-  const femalePortrait = getOnboardingAssetPaths('female').colorUrl;
   const [subDir, setSubDir] = useState<'none' | 'left' | 'right'>('none');
   const [vaultItems, setVaultItems] = useState<VaultMediaItem[]>([]);
   const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
@@ -217,131 +215,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
           </div>
 
-          <div
-            className="h-14 rounded-2xl bg-black border border-white/[0.08] overflow-hidden flex items-stretch"
-            role="group"
-            aria-label="Модели атлета и запуск инструктажа"
-          >
-            {/* Left zone: seamless 2D athlete portraits dissolving into #000000 */}
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                resetOnboardingTour();
-                setIsSettingsSheetOpen(false);
-                openOnboardingModal();
-              }}
-              aria-label="Калибровка профиля и 3D-сканер"
-              title="Калибровка профиля + тур"
-              className="relative flex-1 min-w-0 bg-black overflow-hidden text-left hover:brightness-110 active:opacity-90 transition-opacity"
-            >
-              <div className="absolute inset-0 flex items-stretch">
-                <div className="relative flex-1 min-w-0 overflow-hidden bg-black">
-                  {!maleImgFailed && (
-                    <img
-                      src={malePortrait}
-                      alt=""
-                      loading="lazy"
-                      draggable={false}
-                      onError={() => setMaleImgFailed(true)}
-                      className={`w-full h-full object-cover object-[50%_18%] select-none pointer-events-none ${
-                        activeGender === 'male' ? 'opacity-100' : 'opacity-30'
-                      }`}
-                    />
-                  )}
-                </div>
-                <div className="relative flex-1 min-w-0 overflow-hidden bg-black">
-                  {!femaleImgFailed && (
-                    <img
-                      src={femalePortrait}
-                      alt=""
-                      loading="lazy"
-                      draggable={false}
-                      onError={() => setFemaleImgFailed(true)}
-                      className={`w-full h-full object-cover object-[50%_18%] select-none pointer-events-none ${
-                        activeGender === 'female' ? 'opacity-100' : 'opacity-30'
-                      }`}
-                    />
-                  )}
-                </div>
-              </div>
-              <div
-                className="absolute inset-0 pointer-events-none"
-                style={{
-                  background:
-                    'linear-gradient(to right, rgba(0,0,0,0) 58%, rgba(0,0,0,0.92) 100%), linear-gradient(to bottom, rgba(0,0,0,0) 48%, rgba(0,0,0,0.88) 100%)',
-                }}
-                aria-hidden="true"
-              />
-            </button>
-
-            {/* Right zone: flat hardware action cells */}
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                resetOnboardingTour();
-                setIsSettingsSheetOpen(false);
-                openOnboardingModal();
-              }}
-              aria-label="Калибровка профиля + тур"
-              title="Калибровка профиля + тур"
-              className="w-12 shrink-0 border-l border-white/[0.07] flex items-center justify-center text-white/70 hover:text-white hover:bg-white/[0.05] active:bg-white/[0.09] transition-colors"
-            >
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M2.5 6V3.5a1 1 0 0 1 1-1H6" />
-                <path d="M12 2.5h2.5a1 1 0 0 1 1 1V6" />
-                <path d="M15.5 12v2.5a1 1 0 0 1-1 1H12" />
-                <path d="M6 15.5H3.5a1 1 0 0 1-1-1V12" />
-                <circle cx="9" cy="9" r="1" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                resetOnboardingTour();
-                setIsSettingsSheetOpen(false);
-                openOnboardingTour(undefined, 'quick');
-              }}
-              aria-label="Быстрый обзор"
-              title="Быстрый обзор"
-              className="w-12 shrink-0 border-l border-white/[0.07] flex items-center justify-center text-white/70 hover:text-white hover:bg-white/[0.05] active:bg-white/[0.09] transition-colors"
-            >
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" aria-hidden="true">
-                <line x1="3.5" y1="4.5" x2="14.5" y2="4.5" />
-                <line x1="3.5" y1="7.5" x2="14.5" y2="7.5" />
-                <line x1="3.5" y1="10.5" x2="14.5" y2="10.5" />
-                <line x1="3.5" y1="13.5" x2="14.5" y2="13.5" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                resetOnboardingTour();
-                setIsSettingsSheetOpen(false);
-                openOnboardingTour(undefined, 'full');
-              }}
-              aria-label="Полный тур"
-              title="Полный тур"
-              className="w-12 shrink-0 border-l border-white/[0.07] flex items-center justify-center text-white/70 hover:text-white hover:bg-white/[0.05] active:bg-white/[0.09] transition-colors"
-            >
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-                <rect x="3.5" y="3.5" width="2.2" height="2.2" rx="0.5" />
-                <rect x="7.9" y="3.5" width="2.2" height="2.2" rx="0.5" />
-                <rect x="12.3" y="3.5" width="2.2" height="2.2" rx="0.5" />
-                <rect x="3.5" y="7.9" width="2.2" height="2.2" rx="0.5" />
-                <rect x="7.9" y="7.9" width="2.2" height="2.2" rx="0.5" />
-                <rect x="12.3" y="7.9" width="2.2" height="2.2" rx="0.5" />
-                <rect x="3.5" y="12.3" width="2.2" height="2.2" rx="0.5" />
-                <rect x="7.9" y="12.3" width="2.2" height="2.2" rx="0.5" />
-                <rect x="12.3" y="12.3" width="2.2" height="2.2" rx="0.5" />
-              </svg>
-            </button>
-          </div>
         </div>
 
         {activeTab === 'appearance' && (
@@ -353,6 +226,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             iosSettings={iosSettings}
             setIosSettings={setIosSettings}
             subTabAnimClass={subTabAnimClass}
+            activeGender={activeGender}
+            onOpenCalibration={() => {
+              resetOnboardingTour();
+              setIsSettingsSheetOpen(false);
+              openOnboardingModal();
+            }}
+            onStartFullTour={() => {
+              resetOnboardingTour();
+              setIsSettingsSheetOpen(false);
+              openOnboardingTour(undefined, 'full');
+            }}
           />
         )}
 

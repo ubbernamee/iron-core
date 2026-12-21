@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckIcon } from '../../../components/Icons';
 import { NativeiOSBridge } from '../../../engine/iosBridge';
 import type { IOSSettings } from '../../../types';
+import { getOnboardingAssetPaths, type OnboardingGender } from '../../../utils/onboardingTour';
 import { resolveWinterModeLevel } from '../../../utils/winterFx';
 import {
   ACCENT_PRESETS,
@@ -105,6 +106,9 @@ interface SettingsAppearanceTabProps {
   iosSettings: IOSSettings;
   setIosSettings: React.Dispatch<React.SetStateAction<IOSSettings>>;
   subTabAnimClass: string;
+  activeGender?: OnboardingGender;
+  onOpenCalibration?: () => void;
+  onStartFullTour?: () => void;
 }
 
 export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
@@ -115,7 +119,15 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
   iosSettings,
   setIosSettings,
   subTabAnimClass,
+  activeGender = 'male',
+  onOpenCalibration,
+  onStartFullTour,
 }) => {
+  const [maleImgFailed, setMaleImgFailed] = useState(false);
+  const [femaleImgFailed, setFemaleImgFailed] = useState(false);
+  const isLightTheme = visualTheme === 'luma-light';
+  const malePortrait = getOnboardingAssetPaths('male').colorUrl;
+  const femalePortrait = getOnboardingAssetPaths('female').colorUrl;
   const defaultAccentForTheme = THEME_DEFAULT_ACCENT[visualTheme];
   const isCustomAccent = accentPreset !== defaultAccentForTheme;
 
@@ -293,6 +305,97 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
           })()}
         </div>
       </div>
+
+      {/* Athlete Models & Onboarding (native themed card below Winter Mode) */}
+      {(onOpenCalibration || onStartFullTour) && (
+        <div className="ic-grouped-section">
+          <div className="ic-grouped-row flex items-center justify-between gap-3 py-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                onOpenCalibration?.();
+              }}
+              aria-label="Калибровка профиля и 3D-сканер"
+              title="Калибровка профиля"
+              className={`shrink-0 h-16 flex items-end justify-center -space-x-2 rounded-xl px-1.5 overflow-hidden hover:opacity-95 active:opacity-85 transition-opacity ${
+                isLightTheme ? 'bg-[#14171c]' : 'bg-transparent'
+              }`}
+            >
+              {!maleImgFailed && (
+                <img
+                  src={malePortrait}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  onError={() => setMaleImgFailed(true)}
+                  className={`h-16 w-auto object-contain select-none pointer-events-none ${
+                    isLightTheme ? '' : 'mix-blend-screen'
+                  } ${activeGender === 'male' ? 'opacity-100' : 'opacity-35'}`}
+                />
+              )}
+              {!femaleImgFailed && (
+                <img
+                  src={femalePortrait}
+                  alt=""
+                  loading="lazy"
+                  draggable={false}
+                  onError={() => setFemaleImgFailed(true)}
+                  className={`h-16 w-auto object-contain select-none pointer-events-none ${
+                    isLightTheme ? '' : 'mix-blend-screen'
+                  } ${activeGender === 'female' ? 'opacity-100' : 'opacity-35'}`}
+                />
+              )}
+            </button>
+
+            <div
+              className="grid grid-cols-2 gap-1 p-1 rounded-[12px] slate-well border border-[var(--ic-well-border)] shrink-0"
+              role="group"
+              aria-label="Калибровка и инструктаж"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  onOpenCalibration?.();
+                }}
+                aria-label="Калибровка профиля"
+                title="Калибровка профиля"
+                className="ic-tactile h-9 px-3 rounded-[9px] flex items-center justify-center gap-1.5 text-[11.5px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
+              >
+                <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2.5 6V3.5a1 1 0 0 1 1-1H6" />
+                  <path d="M12 2.5h2.5a1 1 0 0 1 1 1V6" />
+                  <path d="M15.5 12v2.5a1 1 0 0 1-1 1H12" />
+                  <path d="M6 15.5H3.5a1 1 0 0 1-1-1V12" />
+                  <circle cx="9" cy="9" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                <span>Скан</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  onStartFullTour?.();
+                }}
+                aria-label="Полный инструктаж (9 шагов)"
+                title="Инструктаж (9 шагов)"
+                className="ic-tactile h-9 px-3 rounded-[9px] flex items-center justify-center gap-1.5 text-[11.5px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
+              >
+                <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="4" cy="13.5" r="1.5" />
+                  <circle cx="9" cy="4.5" r="1.5" />
+                  <circle cx="14" cy="13.5" r="1.5" />
+                  <path d="M4.8 12.2 8.2 5.8" />
+                  <path d="M9.8 5.8 13.2 12.2" />
+                </svg>
+                <span>Тур</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
