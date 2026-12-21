@@ -380,23 +380,23 @@ export const GLB_APPAREL_COMMON_GLSL = `
     float aaX = 0.0036;
 
     if (isFemale < 0.5) {
-      // Male matte compression shorts (full opacity over glutes/upper quads, arms strictly excluded)
+      // Male matte compression shorts aligned to sculpted mesh seams (hem ny=0.373..0.378, waist ny=0.571..0.579)
       float frontS = smoothstep(-0.025, 0.025, z + 0.005);
-      float sTop = 0.568 - 0.006 * smoothstep(0.0, 0.16, ax) - 0.010 * frontS * (1.0 - smoothstep(0.0, 0.15, ax));
-      float sBot = 0.398 + 0.010 * smoothstep(0.09, 0.21, ax);
+      float sTop = 0.579 - 0.004 * smoothstep(0.0, 0.16, ax) - 0.008 * frontS * (1.0 - smoothstep(0.0, 0.15, ax));
+      float sBot = 0.373 + 0.005 * smoothstep(0.09, 0.21, ax);
       float inH = smoothstep(sBot - aaY, sBot + aaY, ny) * (1.0 - smoothstep(sTop - aaY, sTop + aaY, ny));
       float inW = 1.0 - smoothstep(0.250, 0.268, ax);
       float mask = inH * inW;
-      float band = smoothstep(sTop - 0.021, sTop - 0.017, ny) * (1.0 - smoothstep(sTop - 0.001, sTop + 0.002, ny));
-      float dWaist = (ny - (sTop - 0.019)) / 0.0022;
-      float dHem = (ny - (sBot + 0.007)) / 0.0022;
+      float band = smoothstep(sTop - 0.020, sTop - 0.016, ny) * (1.0 - smoothstep(sTop - 0.001, sTop + 0.002, ny));
+      float dWaist = (ny - (sTop - 0.018)) / 0.0022;
+      float dHem = (ny - (sBot + 0.006)) / 0.0022;
       float seam = clamp(exp(-dWaist * dWaist) + exp(-dHem * dHem), 0.0, 1.0);
       return vec3(mask, band, seam);
     }
 
-    // 1. Female high-waisted matte biker shorts
+    // 1. Female high-waisted matte biker shorts aligned to sculpted waist ridge (ny=0.602 back .. 0.608 front)
     float frontS = smoothstep(-0.025, 0.025, z + 0.022);
-    float fTop = 0.576 - 0.014 * frontS - 0.005 * frontS * (1.0 - smoothstep(0.0, 0.14, ax));
+    float fTop = 0.602 + 0.006 * frontS * (1.0 - smoothstep(0.0, 0.14, ax)) + 0.002 * smoothstep(0.0, 0.16, ax);
     float fBot = 0.415 + 0.010 * smoothstep(0.08, 0.20, ax);
     float fInH = smoothstep(fBot - aaY, fBot + aaY, ny) * (1.0 - smoothstep(fTop - aaY, fTop + aaY, ny));
     float fInW = 1.0 - smoothstep(0.242, 0.260, ax);
@@ -1020,14 +1020,16 @@ export function attachGlbAthleteSkinWeights(
     const thighBone = isRight ? 8 : 6;
     const shinBone = isRight ? 9 : 7;
 
-    // Lateral arm mask hugging the true torso-to-arm gap of each GLB
+    // Lateral arm mask hugging the true torso-to-arm gap (19-32cm empty air at ny=0.44..0.55).
+    // Extend wArmY well below lowest fingertips (M=0.441, F=0.451) so 100% of hand/finger verts
+    // rotate rigidly with the forearm bone (zero shear/drift toward pelvis/thigh bones).
     const armEdge0 =
       ny < 0.60
-        ? (isFemale ? 0.22 : 0.235)
+        ? (isFemale ? 0.24 : 0.26)
         : (isFemale ? 0.145 + (0.72 - ny) * 0.42 : 0.178 + (0.72 - ny) * 0.42);
-    const armEdge1 = armEdge0 + 0.085;
+    const armEdge1 = armEdge0 + 0.08;
     const wArmX = smoothstepPose(armEdge0, armEdge1, absX);
-    const wArmY = smoothstepPose(0.41, 0.48, ny) * (1 - smoothstepPose(0.80, 0.85, ny));
+    const wArmY = smoothstepPose(0.32, 0.39, ny) * (1 - smoothstepPose(0.80, 0.85, ny));
     const wArmTotal = wArmX * wArmY;
 
     const off = i * 4;
