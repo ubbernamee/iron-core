@@ -526,15 +526,21 @@ export default function App() {
   const [hasOpenedSettingsSheet, setHasOpenedSettingsSheet] = useState(false);
   const [hasOpenedCloudSheet, setHasOpenedCloudSheet] = useState(false);
   const [programsSheetMode, setProgramsSheetMode] = useState<'list' | 'add'>('list');
-  const handleOpenProgramsFromIsland = useCallback(() => {
-    setProgramsSheetMode('list');
-    setIsProgramsSheetOpen(true);
-  }, []);
-  const handleOpenSettingsFromIsland = useCallback(() => {
-    setIsSettingsSheetOpen(true);
-  }, []);
   const handleDismissCoopNudge = useCallback(() => {
     coopStore.setLastNudge(null);
+  }, []);
+  const handleFinishWorkoutFromIsland = useCallback(() => {
+    setIsWorkoutSummaryOpen(true);
+  }, []);
+  const handleOpenBarbellFromIsland = useCallback((set: PendingSetInfo) => {
+    if (set.weightKg && set.weightKg > 0) {
+      setActivePlateTarget({
+        weight: set.weightKg,
+        barbell: set.barbellWeight || 20,
+        title: `${set.exerciseName} · Подход #${set.setNumber}`,
+      });
+    }
+    setIsBarbellSheetOpen(true);
   }, []);
   const handleBackToMyWorkout = useCallback(() => {
     coopStore.setViewMode('me');
@@ -2078,6 +2084,38 @@ export default function App() {
     });
   };
 
+  const handleAdjustIslandWeight = (set: PendingSetInfo, deltaKg: number) => {
+    if (set.weightKg == null) return;
+    const item = computedDayItems[set.itemIdx];
+    const blockMatch = /-b(\d+)-s\d+$/.exec(set.setKey);
+    const bIdx = blockMatch ? Number(blockMatch[1]) : 0;
+    const minW = Math.max(set.barbellWeight || 20, 2.5);
+    const nextW = Math.max(minW, Math.round((set.weightKg + deltaKg) / 2.5) * 2.5);
+    handleUpdateBlockOverride(
+      set.itemIdx,
+      bIdx,
+      Boolean(item?.isExtra),
+      item?.extraId,
+      set.exerciseName,
+      { weightKg: nextW }
+    );
+  };
+
+  const handleAdjustIslandReps = (set: PendingSetInfo, deltaReps: number) => {
+    const item = computedDayItems[set.itemIdx];
+    const blockMatch = /-b(\d+)-s\d+$/.exec(set.setKey);
+    const bIdx = blockMatch ? Number(blockMatch[1]) : 0;
+    const nextReps = Math.max(1, set.reps + deltaReps);
+    handleUpdateBlockOverride(
+      set.itemIdx,
+      bIdx,
+      Boolean(item?.isExtra),
+      item?.extraId,
+      set.exerciseName,
+      { reps: nextReps }
+    );
+  };
+
   const handleResetDayOverrides = () => {
     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
     setDayOverrides((prev) => {
@@ -3535,15 +3573,17 @@ export default function App() {
         setExpanded={setIslandExpanded}
         activeProgramTitle={activeProgram.title}
         nextPendingSet={nextPendingSet}
+        flatDaySets={flatDaySets}
         completedCount={completedSetsCount}
         totalCount={flatDaySets.length}
+        dayTonnage={dayTonnage}
         startTimer={startTimer}
         stopTimer={stopTimer}
         onCompleteNext={handleCompleteNextSet}
-        onOpenPrograms={handleOpenProgramsFromIsland}
-        onOpenSettings={handleOpenSettingsFromIsland}
-        isNativeApp={isNativeApp}
-        shortcutsEnabled={iosSettings.shortcutsIslandEnabled}
+        onFinishWorkout={handleFinishWorkoutFromIsland}
+        onOpenBarbell3D={handleOpenBarbellFromIsland}
+        onAdjustWeight={handleAdjustIslandWeight}
+        onAdjustReps={handleAdjustIslandReps}
         hapticsEnabled={iosSettings.hapticsEnabled}
         toastMessage={storageBanner}
         undoLabel={undoBanner}
