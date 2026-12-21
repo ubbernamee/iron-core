@@ -11,13 +11,16 @@ const ELBOW_Z = -0.014;
 export const FORE_VEC_RIGHT = new THREE.Vector3(0.11, -0.27, 0.039);
 export const FORE_VEC_LEFT = new THREE.Vector3(-0.11, -0.27, 0.039);
 
-// Narrowest anatomical wrist ring along forearm (t ~ 0.312)
-export const WRIST_POS_RIGHT = new THREE.Vector3(0.469, 0.010, 0.035);
-export const WRIST_POS_LEFT = new THREE.Vector3(-0.469, 0.010, 0.035);
+// Narrowest anatomical wrist ring along forearm (t ~ 0.305)
+export const WRIST_POS_RIGHT = new THREE.Vector3(0.469, 0.014, 0.036);
+export const WRIST_POS_LEFT = new THREE.Vector3(-0.469, 0.014, 0.036);
+
+/** Exact distance (in hand-local/model space) from barbell axis to grip hand wrist cuff. */
+export const BARBELL_GRIP_WRIST_OFFSET = 0.092;
 
 /**
  * Cleanly removes primitive mitten-hand triangles past the wrist (t > 0.312 along forearm)
- * WITHOUT collapsing boundary vertices into a lump/bump on the wrist!
+ * and smoothly evens the final boundary ring to t = 0.304 so there is no sawtooth wrist step.
  */
 export function trimPrimitiveHands(
   positions: Float32Array,
@@ -30,6 +33,8 @@ export function trimPrimitiveHands(
   const isHandVert = new Uint8Array(numVerts);
 
   const WRIST_TRIM_T = 0.312;
+  const WRIST_CUFF_T = 0.304;
+  const WRIST_SMOOTH_START = 0.284;
 
   for (let i = 0; i < numVerts; i++) {
     const x = pos[i * 3];
@@ -44,6 +49,14 @@ export function trimPrimitiveHands(
 
     if (t > WRIST_TRIM_T) {
       isHandVert[i] = 1;
+    } else if (t > WRIST_SMOOTH_START) {
+      // Gently align the final forearm ring along the wrist plane & soften any lip
+      const u = (t - WRIST_SMOOTH_START) / (WRIST_TRIM_T - WRIST_SMOOTH_START);
+      const targetT = WRIST_SMOOTH_START + (WRIST_CUFF_T - WRIST_SMOOTH_START) * (u * u * (3 - 2 * u));
+      const dt = targetT - t;
+      pos[i * 3] = x + dir.x * dt;
+      pos[i * 3 + 1] = y + dir.y * dt;
+      pos[i * 3 + 2] = z + dir.z * dt;
     }
   }
 
@@ -173,16 +186,18 @@ function buildLoftedFingerGeometry(
 }
 
 /**
- * Smooth continuous anatomical palm lofted cleanly from the wrist cuff to the knuckles.
+ * Smooth continuous anatomical palm lofted cleanly from inside the wrist cuff to rounded knuckles,
+ * with natural thenar/hypothenar thickness (avoids flat paddle/flipper silhouette).
  */
-function buildLoftedPalmGeometry(dir: number, radialSegs = 18): THREE.BufferGeometry {
+function buildLoftedPalmGeometry(dir: number, radialSegs = 20): THREE.BufferGeometry {
   const slices: Array<{ y: number; rx: number; rz: number; xOff: number; zOff: number }> = [
-    { y: 0.032, rx: 0.024, rz: 0.026, xOff: 0.0, zOff: 0.0 },
-    { y: 0.002, rx: 0.022, rz: 0.027, xOff: 0.0, zOff: 0.0 },
-    { y: -0.022, rx: 0.020, rz: 0.034, xOff: dir * 0.001, zOff: 0.002 },
-    { y: -0.048, rx: 0.018, rz: 0.039, xOff: dir * 0.002, zOff: 0.001 },
-    { y: -0.070, rx: 0.015, rz: 0.037, xOff: dir * 0.001, zOff: 0.0 },
-    { y: -0.082, rx: 0.009, rz: 0.030, xOff: dir * 0.001, zOff: 0.0 },
+    { y: 0.036, rx: 0.0195, rz: 0.0255, xOff: 0.0, zOff: 0.0 },
+    { y: 0.014, rx: 0.0218, rz: 0.0278, xOff: 0.0, zOff: 0.0 },
+    { y: -0.006, rx: 0.0226, rz: 0.0292, xOff: dir * 0.0005, zOff: 0.001 },
+    { y: -0.028, rx: 0.0228, rz: 0.0322, xOff: dir * 0.001, zOff: 0.0018 },
+    { y: -0.052, rx: 0.0208, rz: 0.0332, xOff: dir * 0.0012, zOff: 0.001 },
+    { y: -0.072, rx: 0.0172, rz: 0.0302, xOff: dir * 0.0004, zOff: 0.0 },
+    { y: -0.082, rx: 0.0112, rz: 0.0242, xOff: 0.0, zOff: 0.0 },
   ];
 
   const positions: number[] = [];
@@ -192,9 +207,13 @@ function buildLoftedPalmGeometry(dir: number, radialSegs = 18): THREE.BufferGeom
     const sl = slices[s];
     for (let j = 0; j <= radialSegs; j++) {
       const phi = (j / radialSegs) * Math.PI * 2;
-      const px = sl.xOff + Math.cos(phi) * sl.rx;
+      const cosP = Math.cos(phi);
+      const sinP = Math.sin(phi);
+      // Slight subtle cup on inner palm side (-dir) & rounded fullness on thumb side (+sinP)
+      const palmSide = cosP * dir < 0 ? 0.90 : 1.04;
+      const px = sl.xOff + cosP * sl.rx * palmSide;
       const py = sl.y;
-      const pz = sl.zOff + Math.sin(phi) * sl.rz;
+      const pz = sl.zOff + sinP * sl.rz;
       positions.push(px, py, pz);
     }
   }
@@ -246,40 +265,40 @@ export function createAnatomicalHand(
     rz: number;
   }> = [
     {
-      pos: [dir * 0.001, -0.076, 0.022],
+      pos: [dir * 0.001, -0.075, 0.020],
       lengths: [0.036, 0.022, 0.016],
-      relaxedCurls: [0.12, 0.20, 0.12],
+      relaxedCurls: [0.22, 0.34, 0.22],
       gripCurls: [1.18, 1.38, 0.78],
-      splayX: 0.01,
-      rx: 0.0092,
-      rz: 0.0096,
+      splayX: 0.012,
+      rx: 0.0098,
+      rz: 0.0102,
     },
     {
-      pos: [dir * 0.002, -0.079, 0.007],
+      pos: [dir * 0.002, -0.078, 0.0065],
       lengths: [0.040, 0.025, 0.017],
-      relaxedCurls: [0.18, 0.28, 0.16],
+      relaxedCurls: [0.30, 0.42, 0.26],
       gripCurls: [1.22, 1.42, 0.82],
       splayX: 0.0,
-      rx: 0.0095,
-      rz: 0.0099,
+      rx: 0.0102,
+      rz: 0.0106,
     },
     {
-      pos: [dir * 0.002, -0.077, -0.008],
+      pos: [dir * 0.002, -0.076, -0.007],
       lengths: [0.037, 0.023, 0.016],
-      relaxedCurls: [0.24, 0.35, 0.20],
+      relaxedCurls: [0.38, 0.50, 0.30],
       gripCurls: [1.25, 1.44, 0.84],
       splayX: -0.01,
-      rx: 0.0090,
-      rz: 0.0094,
+      rx: 0.0096,
+      rz: 0.0100,
     },
     {
-      pos: [-dir * 0.001, -0.072, -0.022],
+      pos: [-dir * 0.001, -0.071, -0.020],
       lengths: [0.029, 0.018, 0.013],
-      relaxedCurls: [0.30, 0.42, 0.24],
+      relaxedCurls: [0.46, 0.56, 0.34],
       gripCurls: [1.28, 1.42, 0.82],
-      splayX: -0.02,
-      rx: 0.0080,
-      rz: 0.0084,
+      splayX: -0.018,
+      rx: 0.0085,
+      rz: 0.0089,
     },
   ];
 
@@ -298,21 +317,21 @@ export function createAnatomicalHand(
     partGeos.push(fGeo);
   }
 
-  // Smooth opposable thumb
+  // Smooth opposable thumb tucked naturally along radial edge
   const thumbGeo = buildLoftedFingerGeometry(
     dir,
-    [0.024, 0.025, 0.018],
-    isGrip ? [0.25, 0.62, 0.55] : [0.08, 0.20, 0.14],
-    0.0096,
+    [0.024, 0.024, 0.018],
+    isGrip ? [0.25, 0.62, 0.55] : [0.16, 0.28, 0.18],
     0.0102,
+    0.0108,
     10
   );
   tmpEuler.set(
-    isGrip ? 0.62 : 0.42,
-    dir * (isGrip ? -0.68 : -0.32),
-    -dir * (isGrip ? 0.35 : -0.16)
+    isGrip ? 0.62 : 0.44,
+    dir * (isGrip ? -0.68 : -0.38),
+    -dir * (isGrip ? 0.35 : -0.10)
   );
-  tmpMat.makeRotationFromEuler(tmpEuler).setPosition(-dir * 0.007, -0.034, 0.026);
+  tmpMat.makeRotationFromEuler(tmpEuler).setPosition(-dir * 0.006, -0.032, 0.024);
   thumbGeo.applyMatrix4(tmpMat);
   partGeos.push(thumbGeo);
 
@@ -407,12 +426,13 @@ export function createBarbellGripHand(
   const hand = new THREE.Group();
 
   const palmSlices: Array<{ y: number; zOff: number; rx: number; rz: number }> = [
-    { y: -0.118, zOff: 0.0, rx: 0.024, rz: 0.022 },
-    { y: -0.072, zOff: 0.004, rx: 0.027, rz: 0.019 },
-    { y: -0.044, zOff: 0.012, rx: 0.034, rz: 0.018 },
-    { y: -0.018, zOff: 0.022, rx: 0.037, rz: 0.015 },
-    { y: 0.008, zOff: 0.029, rx: 0.035, rz: 0.011 },
-    { y: 0.020, zOff: 0.026, rx: 0.029, rz: 0.005 },
+    { y: -BARBELL_GRIP_WRIST_OFFSET - 0.014, zOff: 0.0, rx: 0.023, rz: 0.020 },
+    { y: -BARBELL_GRIP_WRIST_OFFSET + 0.008, zOff: 0.002, rx: 0.026, rz: 0.022 },
+    { y: -0.056, zOff: 0.007, rx: 0.031, rz: 0.021 },
+    { y: -0.032, zOff: 0.014, rx: 0.035, rz: 0.018 },
+    { y: -0.010, zOff: 0.022, rx: 0.036, rz: 0.014 },
+    { y: 0.012, zOff: 0.027, rx: 0.033, rz: 0.010 },
+    { y: 0.024, zOff: 0.024, rx: 0.027, rz: 0.006 },
   ];
   const radialSegs = 16;
   const pPos: number[] = [];

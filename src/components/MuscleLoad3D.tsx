@@ -23,7 +23,7 @@ import {
   buildApparelOverlayGeometry,
   createFemalePonytail,
   createPremiumApparelMaterial,
-  getApparelShadeMultiplier,
+  MALE_SHORTS_FRAGMENT_GLSL,
 } from '../utils/athleteAnatomy3D';
 import { BodyMeasurementEntry, MuscleGroupId } from '../types';
 import type { UserProfile } from '../utils/appHelpers';
@@ -375,23 +375,23 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const hemi = new THREE.HemisphereLight(
       isLightStudio ? 0xffffff : 0xdbe6f6,
       isLightStudio ? 0xd4d4d0 : 0x0a0d14,
-      isLightStudio ? 1.18 : 0.62
+      isLightStudio ? 1.12 : 0.68
     );
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff9f2, isLightStudio ? 1.85 : 1.55);
+    const keyLight = new THREE.DirectionalLight(0xfff9f2, isLightStudio ? 1.48 : 1.32);
     keyLight.position.set(2.4, 3.9, 3.4);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x7ea2cc, isLightStudio ? 0.68 : 0.56);
+    const fillLight = new THREE.DirectionalLight(0x7ea2cc, isLightStudio ? 0.62 : 0.54);
     fillLight.position.set(-2.9, 1.4, 2.2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(themeRimColor, isLightStudio ? 0.65 : 1.35);
+    const rimLight = new THREE.DirectionalLight(themeRimColor, isLightStudio ? 0.55 : 1.42);
     rimLight.position.set(-1.9, 2.5, -3.3);
     scene.add(rimLight);
 
-    const backFill = new THREE.DirectionalLight(0x9cb4d4, isLightStudio ? 0.7 : 0.68);
+    const backFill = new THREE.DirectionalLight(0x9cb4d4, isLightStudio ? 0.64 : 0.72);
     backFill.position.set(2.3, 1.3, -3.0);
     scene.add(backFill);
 
@@ -421,6 +421,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       uMode: { value: 0 },
       uWinter: { value: winterModeRef.current ? 1 : 0 },
       uReducedMotion: { value: reducedMotionRef.current ? 1 : 0 },
+      uIsLight: { value: isLightStudio ? 1 : 0 },
+      uMaleShortsWeight: { value: morphParamsRef.current.isFemale ? 0 : 1 },
     };
     snowPoints.visible = shaderUniforms.uWinter.value > 0.01;
     scene.add(snowPoints);
@@ -573,7 +575,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       const aNormAttr = femaleApparelGeo.getAttribute('normal') as THREE.BufferAttribute;
       const aPosArr = aPosAttr.array as Float32Array;
       const aNormArr = aNormAttr.array as Float32Array;
-      const offset = 0.008;
+      const offset = 0.0045;
       const len = femaleApparelMap.length;
       for (let i = 0; i < len; i++) {
         const src3 = femaleApparelMap[i] * 3;
@@ -595,6 +597,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const syncFemaleOverlayVisibility = (femaleBlend: number, mode: string) => {
       const wantWire = mode === 'wireframe';
       const wantXray = mode === 'xray';
+      shaderUniforms.uMaleShortsWeight.value = wantWire || wantXray ? 0 : Math.max(0, 1 - femaleBlend);
 
       if (femaleApparelMesh && femaleApparelMat) {
         const showApparel = femaleBlend > 0.01 && !wantWire && !wantXray;
@@ -724,8 +727,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           bodyMat.depthWrite = !wantXray;
           bodyMat.needsUpdate = true;
         }
-        bodyMat.metalness = mode === 'titanium' ? 0.42 : mode === 'bioscan' ? 0.18 : mode === 'xray' ? 0.1 : 0.25;
-        bodyMat.roughness = mode === 'titanium' ? 0.32 : mode === 'bioscan' ? 0.46 : mode === 'xray' ? 0.15 : 0.35;
+        bodyMat.metalness = mode === 'titanium' ? 0.10 : mode === 'bioscan' ? 0.10 : mode === 'xray' ? 0.08 : 0.08;
+        bodyMat.roughness = mode === 'titanium' ? 0.66 : mode === 'bioscan' ? 0.68 : mode === 'xray' ? 0.35 : 0.66;
       }
 
       if (handMat) {
@@ -814,7 +817,6 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       const focuses = focusAttr.array as Float32Array;
       const n = glows.length;
       const isRec = viewModeRef.current === 'recovery';
-      const maleShortsWeight = 1 - currentFemaleBlend;
 
       for (let i = 0; i < n; i++) {
         const off = i * 4;
@@ -871,20 +873,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           glows[i] = smoothHeat * (isRec ? 0.44 : 0.52);
           focuses[i] = 0;
         } else {
-          // Matte athletic apparel (male compression shorts fade smoothly during male <-> female morph)
-          let shortsMul = 1.0;
-          if (maleShortsWeight > 0.005 && baseTrimmedPos) {
-            const rawMaleMul = getApparelShadeMultiplier(
-              baseTrimmedPos[i * 3],
-              baseTrimmedPos[i * 3 + 1],
-              baseTrimmedPos[i * 3 + 2],
-              'male'
-            );
-            shortsMul = 1.0 + (rawMaleMul - 1.0) * maleShortsWeight;
-          }
-          colors[cOff] = bR * shortsMul;
-          colors[cOff + 1] = bG * shortsMul;
-          colors[cOff + 2] = bB * shortsMul;
+          // Male shorts are masked crisply per-pixel via MALE_SHORTS_FRAGMENT_GLSL (0 jagged vertices)
+          colors[cOff] = bR;
+          colors[cOff + 1] = bG;
+          colors[cOff + 2] = bB;
           glows[i] = 0;
           focuses[i] = 0;
         }
@@ -908,14 +900,15 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       renderer.toneMappingExposure = isLightStudio ? 1.12 : 1.02;
 
       themeRimColor.set(nextAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
+      shaderUniforms.uIsLight.value = isLightStudio ? 1 : 0;
       hemi.color.setHex(isLightStudio ? 0xffffff : 0xdbe6f6);
       hemi.groundColor.setHex(isLightStudio ? 0xd4d4d0 : 0x0a0d14);
-      hemi.intensity = isLightStudio ? 1.18 : 0.62;
-      keyLight.intensity = isLightStudio ? 1.85 : 1.55;
-      fillLight.intensity = isLightStudio ? 0.68 : 0.56;
+      hemi.intensity = isLightStudio ? 1.12 : 0.68;
+      keyLight.intensity = isLightStudio ? 1.48 : 1.32;
+      fillLight.intensity = isLightStudio ? 0.62 : 0.54;
       rimLight.color.copy(themeRimColor);
-      rimLight.intensity = isLightStudio ? 0.65 : 1.35;
-      backFill.intensity = isLightStudio ? 0.7 : 0.68;
+      rimLight.intensity = isLightStudio ? 0.55 : 1.42;
+      backFill.intensity = isLightStudio ? 0.64 : 0.72;
 
       ringMat.color.copy(themeRimColor);
       outerRingMat.color.setHex(isLightStudio ? 0x111214 : 0xffffff);
@@ -923,10 +916,13 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       discMat.color.setHex(isLightStudio ? 0xd8dce3 : 0x07090d);
       discMat.opacity = isLightStudio ? 0.35 : 0.5;
       wireHandMat.color.setHex(isLightStudio ? 0x64748b : 0x94a3b8);
-      if (handMat) handMat.color.setHex(isLightStudio ? 0xd4d8e0 : 0x7b8596);
+      if (handMat) handMat.color.setHex(0x6b7280);
       if (femaleApparelMat) {
-        femaleApparelMat.color.setHex(isLightStudio ? 0x2f3545 : 0x262b38);
-        femaleApparelMat.envMapIntensity = isLightStudio ? 0.65 : 0.78;
+        femaleApparelMat.color.setHex(isLightStudio ? 0x323846 : 0x262b38);
+        femaleApparelMat.envMapIntensity = isLightStudio ? 0.45 : 0.50;
+        if (femaleApparelMat.userData.uIsLight) {
+          femaleApparelMat.userData.uIsLight.value = isLightStudio ? 1 : 0;
+        }
       }
 
       const oldEnvRT = envRT;
@@ -982,35 +978,40 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         bodyGeo.setAttribute('color', colorAttr);
         bodyGeo.setAttribute('aGlow', glowAttr);
         bodyGeo.setAttribute('aFocus', focusAttr);
+        bodyGeo.setAttribute('aBasePos', new THREE.BufferAttribute(baseTrimmedPos, 3));
 
         bodyMat = isMobileViewport
           ? new THREE.MeshStandardMaterial({
               vertexColors: true,
               bumpMap: getMicroReliefBumpMap(),
-              bumpScale: 0.011,
-              roughness: 0.68,
-              metalness: 0.14,
+              bumpScale: 0.009,
+              roughness: 0.66,
+              metalness: 0.10,
+              envMapIntensity: 0.56,
             })
           : new THREE.MeshPhysicalMaterial({
               vertexColors: true,
               bumpMap: getMicroReliefBumpMap(),
-              bumpScale: 0.011,
-              roughness: 0.68,
-              metalness: 0.14,
-              clearcoat: 0.08,
-              clearcoatRoughness: 0.55,
+              bumpScale: 0.009,
+              roughness: 0.66,
+              metalness: 0.10,
+              clearcoat: 0.05,
+              clearcoatRoughness: 0.62,
+              envMapIntensity: 0.56,
             });
 
-        // Custom Titanium / Bioscan / Wireframe Studio Shader Patch (GPU focus pulse, zero CPU vertex loop)
+        // Custom Matte Sculpture / Bioscan / Wireframe Shader Patch (per-pixel shorts, GPU focus pulse, zero CPU loop)
         bodyMat.onBeforeCompile = (shader) => {
           shader.uniforms.uTime = shaderUniforms.uTime;
           shader.uniforms.uMode = shaderUniforms.uMode;
           shader.uniforms.uWinter = shaderUniforms.uWinter;
           shader.uniforms.uReducedMotion = shaderUniforms.uReducedMotion;
+          shader.uniforms.uIsLight = shaderUniforms.uIsLight;
+          shader.uniforms.uMaleShortsWeight = shaderUniforms.uMaleShortsWeight;
           shader.vertexShader = shader.vertexShader
             .replace(
               '#include <common>',
-              '#include <common>\nattribute float aGlow;\nattribute float aFocus;\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uReducedMotion;'
+              '#include <common>\nattribute float aGlow;\nattribute float aFocus;\nattribute vec3 aBasePos;\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalY;\nvarying vec3 vBasePos;\nuniform float uTime;\nuniform float uReducedMotion;'
             )
             .replace(
               '#include <begin_vertex>',
@@ -1018,6 +1019,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               vGlow = aGlow;
               vFocus = aFocus;
               vLocalY = position.y;
+              vBasePos = aBasePos;
               float chestMask = smoothstep(0.18, 0.44, position.y) * (1.0 - smoothstep(0.56, 0.78, position.y));
               float breath = (1.0 - uReducedMotion) * sin(uTime * 1.85) * 0.0058 * chestMask;
               transformed.xz *= (1.0 + breath);`
@@ -1025,22 +1027,26 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
           shader.fragmentShader = shader.fragmentShader
             .replace(
               '#include <common>',
-              '#include <common>\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalY;\nuniform float uTime;\nuniform float uMode;\nuniform float uWinter;\nuniform float uReducedMotion;'
+              '#include <common>\nvarying float vGlow;\nvarying float vFocus;\nvarying float vLocalY;\nvarying vec3 vBasePos;\nuniform float uTime;\nuniform float uMode;\nuniform float uWinter;\nuniform float uReducedMotion;\nuniform float uIsLight;\nuniform float uMaleShortsWeight;'
+            )
+            .replace(
+              '#include <color_fragment>',
+              `#include <color_fragment>\nfloat shortsHeatMask = max(vGlow, vFocus);\n${MALE_SHORTS_FRAGMENT_GLSL}`
             )
             .replace(
               '#include <emissivemap_fragment>',
               `#include <emissivemap_fragment>
               vec3 nDir = normalize(vNormal);
               vec3 vDir = normalize(vViewPosition);
-              float fresnel = pow(1.0 - clamp(abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
+              float fresnel = pow(1.0 - clamp(abs(dot(nDir, vDir)), 0.0, 1.0), 3.0);
               float focusPulseWave = uReducedMotion > 0.5 ? 0.5 : (0.5 + 0.5 * sin(uTime * 4.0));
               float effectiveGlow = mix(vGlow, vFocus * (0.42 + focusPulseWave * 0.34), step(0.01, vFocus));
-              // Sculpted titanium studio rim contour (crisp icy-cyan hologram edge in X-Ray mode)
+              // Soft matte contour rim-light in dark themes only (0 base emissive in luma-light)
               if (uMode > 2.5) {
                 totalEmissiveRadiance += vec3(0.42, 0.86, 1.0) * fresnel * 0.78;
               } else {
                 vec3 baseRim = mix(vec3(0.84, 0.90, 1.0), vec3(0.54, 0.86, 1.0), uWinter * (1.0 - smoothstep(0.05, 0.45, effectiveGlow)));
-                totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.32 : (0.18 + uWinter * 0.10));
+                totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.28 : (0.16 + uWinter * 0.10)) * (1.0 - uIsLight);
               }
               // 3-tier subsurface muscle heatmap: ice-silver (low) -> amber (mid) -> coral-crimson (peak)
               vec3 lowHeat = vec3(0.66, 0.80, 0.96);
@@ -1049,12 +1055,14 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
               vec3 heatCol = mix(lowHeat, midHeat, smoothstep(0.08, 0.44, effectiveGlow));
               heatCol = mix(heatCol, peakHeat, smoothstep(0.45, 0.86, effectiveGlow));
               float pulse = uReducedMotion > 0.5 ? 1.0 : (0.92 + 0.08 * sin(uTime * 3.1));
-              float reliefMask = 0.46 + 0.54 * fresnel;
-              totalEmissiveRadiance += heatCol * effectiveGlow * reliefMask * pulse * (uMode > 0.5 ? 0.92 : 0.64);
+              float reliefMask = 0.50 + 0.50 * fresnel;
+              float heatGain = mix(uMode > 0.5 ? 0.90 : 0.66, 0.0, uIsLight);
+              totalEmissiveRadiance += heatCol * effectiveGlow * reliefMask * pulse * heatGain;
               // Bioscan animated laser sweep
               if (uMode > 0.5 && uMode < 1.5) {
                 float scanY = uReducedMotion > 0.5 ? 0.22 : sin(uTime * 1.35) * 0.88;
-                float band = exp(-pow((vLocalY - scanY) * 14.0, 2.0));
+                float dScan = (vLocalY - scanY) * 14.0;
+                float band = exp(-dScan * dScan);
                 totalEmissiveRadiance += vec3(0.96, 0.36, 0.58) * band * 0.55;
               }`
             );
@@ -1067,33 +1075,23 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         bodyMesh.bind(poseRig.skeleton);
         athleteGroup.add(bodyMesh);
 
-        // Attach sculpted 5-finger human hands (single merged BufferGeometry each) to forearm bones
-        handMat = isMobileViewport
-          ? new THREE.MeshStandardMaterial({
-              color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
-              roughness: 0.64,
-              metalness: 0.14,
-              bumpMap: getMicroReliefBumpMap(),
-              bumpScale: 0.008,
-            })
-          : new THREE.MeshPhysicalMaterial({
-              color: isLightStudio ? 0xd4d8e0 : 0x7b8596,
-              roughness: 0.64,
-              metalness: 0.14,
-              clearcoat: 0.08,
-              clearcoatRoughness: 0.55,
-              bumpMap: getMicroReliefBumpMap(),
-              bumpScale: 0.008,
-            });
+        // Attach sculpted 5-finger human hands matching the exact matte sculpture finish & wrist axis
+        handMat = new THREE.MeshStandardMaterial({
+          color: 0x6b7280,
+          roughness: 0.66,
+          metalness: 0.10,
+          envMapIntensity: 0.56,
+        });
         const downAxis = new THREE.Vector3(0, -1, 0);
+        // poseRig.lForeArm/rForeArm sit at (±0.340, 0.295, -0.014) in model space -> exact 0mm wrist junction
         leftHandGroup = createAnatomicalHand('left', 'relaxed', handMat);
-        leftHandGroup.position.set(WRIST_POS_LEFT.x + 0.355, WRIST_POS_LEFT.y - 0.29, WRIST_POS_LEFT.z + 0.014);
+        leftHandGroup.position.set(WRIST_POS_LEFT.x + 0.340, WRIST_POS_LEFT.y - 0.295, WRIST_POS_LEFT.z + 0.014);
         leftHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_LEFT.clone().normalize());
         leftHandMesh = (leftHandGroup.children[0] as THREE.Mesh) || null;
         if (leftHandMesh) leftHandMesh.castShadow = false;
 
         rightHandGroup = createAnatomicalHand('right', 'relaxed', handMat);
-        rightHandGroup.position.set(WRIST_POS_RIGHT.x - 0.355, WRIST_POS_RIGHT.y - 0.29, WRIST_POS_RIGHT.z + 0.014);
+        rightHandGroup.position.set(WRIST_POS_RIGHT.x - 0.340, WRIST_POS_RIGHT.y - 0.295, WRIST_POS_RIGHT.z + 0.014);
         rightHandGroup.quaternion.setFromUnitVectors(downAxis, FORE_VEC_RIGHT.clone().normalize());
         rightHandMesh = (rightHandGroup.children[0] as THREE.Mesh) || null;
         if (rightHandMesh) rightHandMesh.castShadow = false;
@@ -1115,7 +1113,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         poseRig.torso.add(femalePonytailGroup);
 
         if (bodyGeo && baseTrimmedPos) {
-          const builtApp = buildApparelOverlayGeometry(bodyGeo, baseTrimmedPos, 'female', 0.008);
+          const builtApp = buildApparelOverlayGeometry(bodyGeo, baseTrimmedPos, 'female', 0.0045);
           femaleApparelGeo = builtApp.geo;
           femaleApparelMap = builtApp.sourceVertexMap;
           femaleApparelMat = createPremiumApparelMaterial(isLightStudio);

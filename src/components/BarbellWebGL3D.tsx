@@ -483,11 +483,11 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     const hemiLight = new THREE.HemisphereLight(
       isLightTheme ? 0xffffff : 0xeef2f9,
       isLightTheme ? 0xdad8d2 : 0x2b3446,
-      isLightTheme ? 1.15 : 0.78
+      isLightTheme ? 1.12 : 0.78
     );
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffaf2, isLightTheme ? 1.9 : 1.75);
+    const keyLight = new THREE.DirectionalLight(0xfffaf2, isLightTheme ? 1.55 : 1.48);
     keyLight.position.set(3.8, 6.8, 4.6);
     keyLight.castShadow = enableShadows;
     if (enableShadows) {
@@ -503,7 +503,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     }
     scene.add(keyLight);
 
-    const topSpot = new THREE.SpotLight(0xfff8f0, isLightTheme ? 8.5 : 12.0, 12, Math.PI / 4.8, 0.88, 1.4);
+    const topSpot = new THREE.SpotLight(0xfff8f0, isLightTheme ? 6.8 : 9.0, 12, Math.PI / 4.8, 0.88, 1.4);
     topSpot.position.set(0, 5.4, 0.35);
     topSpot.target.position.set(0, 0.3, 0);
     scene.add(topSpot, topSpot.target);
@@ -513,7 +513,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
     const rimWinterColor = new THREE.Color(0x93c5fd);
     const podiumNormalEmissive = new THREE.Color(0x404a5e);
     const podiumWinterEmissive = new THREE.Color(0x3b5878);
-    let rimNormalIntensity = isLightTheme ? 0.85 : 1.45;
+    let rimNormalIntensity = isLightTheme ? 0.72 : 1.55;
     const rimLight = new THREE.DirectionalLight(
       winterModeRef.current ? rimWinterColor : rimNormalColor,
       winterModeRef.current ? Math.max(rimNormalIntensity, 1.45) : rimNormalIntensity
@@ -607,72 +607,57 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       new THREE.MeshStandardMaterial({
         color: isLightTheme ? 0x3f4451 : 0x5c667a,
         emissive: isLightTheme ? 0x1e222b : 0x475569,
-        emissiveIntensity: isLightTheme ? 0.08 : 0.32,
+        emissiveIntensity: isLightTheme ? 0 : 0.32,
         roughness: 0.35,
         metalness: 0.65,
       })
     );
 
-    // Cohesive Sculpted Anatomical Figure Materials (matches MuscleLoad3D gallery sculpture)
+    // Cohesive Matte Sculpted Anatomical Figure Materials (matches MuscleLoad3D gallery sculpture)
     const suitMat = addMat(
       isMobileViewport
         ? new THREE.MeshStandardMaterial({
             color: isLightTheme ? 0xc8ccd4 : 0x383e4a,
-            metalness: isLightTheme ? 0.12 : 0.36,
-            roughness: isLightTheme ? 0.52 : 0.42,
+            metalness: isLightTheme ? 0.06 : 0.09,
+            roughness: isLightTheme ? 0.72 : 0.68,
           })
         : new THREE.MeshPhysicalMaterial({
             color: isLightTheme ? 0xc8ccd4 : 0x383e4a,
-            metalness: isLightTheme ? 0.12 : 0.36,
-            roughness: isLightTheme ? 0.52 : 0.42,
-            clearcoat: 0.22,
-            clearcoatRoughness: 0.35,
+            metalness: isLightTheme ? 0.06 : 0.09,
+            roughness: isLightTheme ? 0.72 : 0.68,
+            clearcoat: 0.04,
+            clearcoatRoughness: 0.62,
           })
     );
     const shortsMat = addMat(
-      isMobileViewport
-        ? new THREE.MeshStandardMaterial({
-            color: isLightTheme ? 0xb8bdc6 : 0x2a2f3a,
-            metalness: isLightTheme ? 0.1 : 0.28,
-            roughness: 0.54,
-          })
-        : new THREE.MeshPhysicalMaterial({
-            color: isLightTheme ? 0xb8bdc6 : 0x2a2f3a,
-            metalness: isLightTheme ? 0.1 : 0.28,
-            roughness: 0.54,
-            clearcoat: 0.12,
-            clearcoatRoughness: 0.45,
-          })
+      new THREE.MeshStandardMaterial({
+        color: isLightTheme ? 0xb8bdc6 : 0x2a2f3a,
+        metalness: 0.04,
+        roughness: 0.76,
+      })
     );
     const skinMat = addMat(
       isMobileViewport
         ? new THREE.MeshStandardMaterial({
             color: isLightTheme ? 0xd2d5dc : 0x454c5a,
-            metalness: isLightTheme ? 0.1 : 0.34,
-            roughness: isLightTheme ? 0.48 : 0.4,
+            metalness: isLightTheme ? 0.06 : 0.09,
+            roughness: isLightTheme ? 0.70 : 0.66,
           })
         : new THREE.MeshPhysicalMaterial({
             color: isLightTheme ? 0xd2d5dc : 0x454c5a,
-            metalness: isLightTheme ? 0.1 : 0.34,
-            roughness: isLightTheme ? 0.48 : 0.4,
-            clearcoat: 0.22,
-            clearcoatRoughness: 0.32,
+            metalness: isLightTheme ? 0.06 : 0.09,
+            roughness: isLightTheme ? 0.70 : 0.66,
+            clearcoat: 0.04,
+            clearcoatRoughness: 0.62,
           })
     );
-    const shoeMat = addMat(new THREE.MeshStandardMaterial({ color: isLightTheme ? 0x262930 : 0x16181e, metalness: 0.2, roughness: 0.68 }));
+    const shoeMat = addMat(new THREE.MeshStandardMaterial({ color: isLightTheme ? 0x262930 : 0x16181e, metalness: 0.14, roughness: 0.74 }));
     const jointAccentMat = addMat(
-      isMobileViewport
-        ? new THREE.MeshStandardMaterial({
-            color: isLightTheme ? 0xcbd0d8 : 0x424856,
-            metalness: isLightTheme ? 0.1 : 0.34,
-            roughness: 0.44,
-          })
-        : new THREE.MeshPhysicalMaterial({
-            color: isLightTheme ? 0xcbd0d8 : 0x424856,
-            metalness: isLightTheme ? 0.1 : 0.34,
-            roughness: 0.44,
-            clearcoat: 0.18,
-          })
+      new THREE.MeshStandardMaterial({
+        color: isLightTheme ? 0xcbd0d8 : 0x424856,
+        metalness: isLightTheme ? 0.06 : 0.09,
+        roughness: isLightTheme ? 0.70 : 0.66,
+      })
     );
 
     // Muscle Heatmap Materials (dynamically driven each frame)
@@ -1558,12 +1543,12 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       renderer.toneMappingExposure = isLightTheme ? 1.1 : 1.02;
       hemiLight.color.setHex(isLightTheme ? 0xffffff : 0xeef2f9);
       hemiLight.groundColor.setHex(isLightTheme ? 0xdad8d2 : 0x2b3446);
-      hemiLight.intensity = isLightTheme ? 1.15 : 0.78;
-      keyLight.intensity = isLightTheme ? 1.9 : 1.75;
-      topSpot.intensity = isLightTheme ? 8.5 : 12.0;
+      hemiLight.intensity = isLightTheme ? 1.12 : 0.78;
+      keyLight.intensity = isLightTheme ? 1.55 : 1.48;
+      topSpot.intensity = isLightTheme ? 6.8 : 9.0;
       coolFill.intensity = isLightTheme ? 0.68 : 0.88;
       rimNormalColor.setHex(isLightTheme ? 0xffe4d6 : 0xdbeafe);
-      rimNormalIntensity = isLightTheme ? 0.85 : 1.45;
+      rimNormalIntensity = isLightTheme ? 0.72 : 1.55;
       darkSteelMat.color.setHex(isLightTheme ? 0x262b34 : 0x3b4454);
       darkSteelMat.metalness = isLightTheme ? 0.82 : 0.72;
       darkSteelMat.emissiveIntensity = isLightTheme ? 0 : 0.28;
@@ -1572,7 +1557,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       frameAccentMat.emissiveIntensity = isLightTheme ? 0 : 0.38;
       neonTrimMat.color.setHex(isLightTheme ? 0x3f4451 : 0x5c667a);
       neonTrimMat.emissive.setHex(isLightTheme ? 0x1e222b : 0x475569);
-      neonTrimMat.emissiveIntensity = isLightTheme ? 0.08 : 0.32;
+      neonTrimMat.emissiveIntensity = isLightTheme ? 0 : 0.32;
       podiumMat.color.setHex(isLightTheme ? 0xe7e7e3 : 0x222733);
       podiumMat.roughness = isLightTheme ? 0.88 : 0.84;
       podiumMat.metalness = isLightTheme ? 0.08 : 0.12;
