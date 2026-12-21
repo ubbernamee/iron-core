@@ -25,7 +25,6 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
   unit = '',
   onChange,
   hapticsEnabled = true,
-  soundEnabled = false,
 }) => {
   const dragStartXRef = useRef<number | null>(null);
   const startValRef = useRef<number>(value);
@@ -62,7 +61,7 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
   );
 
   const commitValue = useCallback(
-    (next: number, speedNorm = 0.45) => {
+    (next: number) => {
       const snapped = clampAndSnap(next);
       if (snapped !== lastEmittedRef.current) {
         lastEmittedRef.current = snapped;
@@ -70,7 +69,7 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
         onChange(snapped);
       }
     },
-    [clampAndSnap, hapticsEnabled, soundEnabled, onChange]
+    [clampAndSnap, hapticsEnabled, onChange]
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -97,8 +96,7 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
     const dx = e.clientX - dragStartXRef.current;
     const rawVal = startValRef.current + (-dx / PX_PER_STEP) * step;
     floatValRef.current = Math.max(min, Math.min(max, rawVal));
-    const speedNorm = Math.min(1, Math.abs(velocityPxPerMsRef.current) / 1.4);
-    commitValue(floatValRef.current, speedNorm);
+    commitValue(floatValRef.current);
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -117,12 +115,12 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
         const nextFloat = floatValRef.current + (-deltaPx / PX_PER_STEP) * step;
         if (nextFloat <= min || nextFloat >= max) {
           floatValRef.current = Math.max(min, Math.min(max, nextFloat));
-          commitValue(floatValRef.current, Math.min(1, Math.abs(v) / 1.4));
+          commitValue(floatValRef.current);
           rafRef.current = 0;
           return;
         }
         floatValRef.current = nextFloat;
-        commitValue(floatValRef.current, Math.min(1, Math.abs(v) / 1.4));
+        commitValue(floatValRef.current);
         v *= Math.pow(0.91, dt / 16);
         if (Math.abs(v) > 0.03) {
           rafRef.current = requestAnimationFrame(stepInertia);

@@ -1382,10 +1382,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       if (modelCache.male) {
         modelCache.male.geo.dispose();
         modelCache.male.poseRig.skeleton.dispose();
+        delete modelCache.male;
       }
       if (modelCache.female) {
         modelCache.female.geo.dispose();
         modelCache.female.poseRig.skeleton.dispose();
+        delete modelCache.female;
       }
       bodyMat?.dispose();
       wireBodyMat.dispose();
