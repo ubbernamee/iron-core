@@ -101,7 +101,6 @@ import {
   DropletIcon,
   HeartIcon,
   SearchIcon,
-  SparklesIcon,
   CartIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -4416,11 +4415,11 @@ export default function App() {
                   addMealToLog(finalMeal, 1);
                   setPendingAiMeal(null);
                   NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-                  showToast(`Добавлено: ${finalMeal.name} (${finalMeal.kcal} ккал) ✓`);
+                  showToast(`Добавлено: ${finalMeal.name} (${finalMeal.kcal} ккал)`);
                 }}
                 className="py-3 rounded-xl luma-primary-btn font-extrabold active:scale-95"
               >
-                Добавить в дневник ✓
+                В дневник
               </button>
             </div>
           </div>
@@ -5115,7 +5114,7 @@ export default function App() {
             onClick={handleSaveCustomRecipe}
             className="ic-tactile w-full py-3.5 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold"
           >
-            Сохранить рецепт ✓
+            Сохранить рецепт
           </button>
         </div>
       </BottomSheet>

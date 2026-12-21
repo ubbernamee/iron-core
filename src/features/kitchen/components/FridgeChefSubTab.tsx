@@ -1,5 +1,5 @@
 import React from 'react';
-import { CartIcon, CheckIcon, CloseIcon, PlusIcon, SparklesIcon } from '../../../components/Icons';
+import { CartIcon, CheckIcon, CloseIcon, PlusIcon } from '../../../components/Icons';
 import { FRIDGE_PRODUCTS } from '../../../data/defaults';
 import { NativeiOSBridge } from '../../../engine/iosBridge';
 import type { MealTemplate, ShoppingItem } from '../../../types';
@@ -127,8 +127,12 @@ export const FridgeChefSubTab: React.FC<FridgeChefSubTabProps> = React.memo(({
           }}
           className="ic-press-sm mt-1 luma-primary-btn w-full h-11 rounded-xl text-xs font-semibold flex items-center justify-center gap-2"
         >
-          <SparklesIcon className="w-4 h-4" />
-          <span>Подобрать блюдо из выбранного</span>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="2.5" y1="4.5" x2="13.5" y2="4.5" />
+            <line x1="2.5" y1="8" x2="13.5" y2="8" />
+            <line x1="2.5" y1="11.5" x2="9.5" y2="11.5" />
+          </svg>
+          <span>Собрать блюдо</span>
         </button>
 
         {chefRecipe && (

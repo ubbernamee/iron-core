@@ -134,7 +134,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       {/* Top Safe-Area Chrome — strictly above top vignette (z-20) */}
       <div className="relative z-20 w-full max-w-md mx-auto px-5 pt-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#cfe8ff] shadow-[0_0_8px_rgba(207,232,255,0.65)]" aria-hidden="true" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#cfe8ff]/90" aria-hidden="true" />
           <span
             className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/90 font-semibold"
             style={{ textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}
@@ -177,7 +177,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   Профиль и цель
                 </h2>
                 <p className="text-xs text-white/60 mt-0.5">
-                  Выбери модель атлета и фокус ближайшего цикла.
+                  Модель и фаза цикла.
                 </p>
               </div>
 
@@ -247,7 +247,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   Базовые параметры
                 </h2>
                 <p className="text-xs text-white/60 mt-0.5">
-                  Нужны для расчёта DOTS и суточной нормы КБЖУ.
+                  Для DOTS и нормы КБЖУ.
                 </p>
               </div>
 
@@ -300,7 +300,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     Рабочие максимумы
                   </h2>
                   <p className="text-xs text-white/60 mt-0.5">
-                    1ПМ для точного расчёта процентов и блинов.
+                    База для процентов и блинов.
                   </p>
                 </div>
                 <span className="font-mono text-xs font-semibold text-[#cfe8ff] tabular-nums shrink-0">

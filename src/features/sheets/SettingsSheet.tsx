@@ -1,10 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
-import { SettingsIcon } from '../../components/Icons';
 import { NativeiOSBridge } from '../../engine/iosBridge';
 import { computeRealRestTelemetrySec } from '../../storage/eventLog';
 import { openOnboardingModal, openOnboardingTour } from '../../stores/appExternalStores';
-import { resetOnboardingTour } from '../../utils/onboardingTour';
+import { resetOnboardingTour, type OnboardingGender } from '../../utils/onboardingTour';
 import { formatCloudSyncLabel, useProStore } from '../../stores/proStore';
 import { getCrashLogs } from '../../utils/crashLogger';
 import { listVaultMedia, type VaultMediaItem } from '../../storage/opfsVault';
@@ -52,6 +51,17 @@ const SETTINGS_TAB_ORDER: Record<SettingsTab, number> = {
   data: 2,
 };
 
+function readSavedProfileGender(): OnboardingGender {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('ironcore_user_profile_v1') : null;
+    if (!raw) return 'male';
+    const parsed = JSON.parse(raw) as { gender?: unknown };
+    return parsed?.gender === 'female' ? 'female' : 'male';
+  } catch {
+    return 'male';
+  }
+}
+
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   isSettingsSheetOpen,
   setIsSettingsSheetOpen,
@@ -71,6 +81,12 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   applyBackupPayload,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
+  const activeGender = useMemo<OnboardingGender>(
+    () => readSavedProfileGender(),
+    // Re-read whenever sheet opens; keep last value during exit animation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isSettingsSheetOpen]
+  );
   const [subDir, setSubDir] = useState<'none' | 'left' | 'right'>('none');
   const [vaultItems, setVaultItems] = useState<VaultMediaItem[]>([]);
   const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
@@ -199,52 +215,6 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-1.5">
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  resetOnboardingTour();
-                  setIsSettingsSheetOpen(false);
-                  openOnboardingTour(undefined, 'quick');
-                }}
-                className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-1.5 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
-              >
-                <span className="truncate luma-title font-semibold">Быстрый обзор</span>
-                <span className="shrink-0 font-mono text-[10px]">4</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                  resetOnboardingTour();
-                  setIsSettingsSheetOpen(false);
-                  openOnboardingTour(undefined, 'full');
-                }}
-                className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-1.5 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
-              >
-                <span className="truncate luma-title font-semibold">Полный тур</span>
-                <span className="shrink-0 font-mono text-[10px]">9</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-                resetOnboardingTour();
-                setIsSettingsSheetOpen(false);
-                openOnboardingModal();
-              }}
-              className="w-full px-3 py-1.5 rounded-xl luma-surface-tile flex items-center justify-between gap-2 text-[11px] font-medium luma-muted hover:text-[var(--ic-ink)] transition-colors"
-            >
-              <span className="flex items-center gap-1.5 min-w-0 truncate">
-                <SettingsIcon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Калибровка профиля + тур</span>
-              </span>
-              <span className="shrink-0 font-semibold luma-title">Открыть →</span>
-            </button>
-          </div>
         </div>
 
         {activeTab === 'appearance' && (
@@ -256,6 +226,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             iosSettings={iosSettings}
             setIosSettings={setIosSettings}
             subTabAnimClass={subTabAnimClass}
+            activeGender={activeGender}
+            onOpenCalibration={() => {
+              resetOnboardingTour();
+              setIsSettingsSheetOpen(false);
+              openOnboardingModal();
+            }}
+            onStartFullTour={() => {
+              resetOnboardingTour();
+              setIsSettingsSheetOpen(false);
+              openOnboardingTour(undefined, 'full');
+            }}
           />
         )}
 
