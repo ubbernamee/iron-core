@@ -358,6 +358,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
     // Dark Graphite Studio 3-point + theme-aware anatomical rim lighting
     const themeRimColor = new THREE.Color(initAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
+    const winterRimColor = new THREE.Color(0xcfe8ff);
+    const ringWinterColor = new THREE.Color(isLightStudio ? 0x7aa6d1 : 0xcfe8ff);
+    const outerNormalColor = new THREE.Color(isLightStudio ? 0x111214 : 0xffffff);
+    const outerWinterColor = new THREE.Color(isLightStudio ? 0x6487ad : 0xcfe8ff);
 
     const hemi = new THREE.HemisphereLight(
       isLightStudio ? 0xffffff : 0xdbe6f6,
@@ -374,7 +378,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     fillLight.position.set(-2.9, 1.4, 2.2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(themeRimColor, isLightStudio ? 0.55 : 1.42);
+    const rimLight = new THREE.DirectionalLight(
+      winterModeRef.current ? winterRimColor : themeRimColor,
+      winterModeRef.current ? (isLightStudio ? 0.68 : 1.48) : (isLightStudio ? 0.55 : 1.42)
+    );
     rimLight.position.set(-1.9, 2.5, -3.3);
     scene.add(rimLight);
 
@@ -386,7 +393,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     scene.add(athleteGroup);
 
     // Lightweight 3D Winter Snow Particles around the studio podium
-    const snowCount = 72;
+    const snowCount = 52;
     const snowPositions = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
       snowPositions[i * 3] = (Math.random() - 0.5) * 2.4;
@@ -396,10 +403,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const snowGeo = new THREE.BufferGeometry();
     snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
     const snowMat = new THREE.PointsMaterial({
-      color: 0xdbeafe,
-      size: 0.022,
+      color: isLightStudio ? 0x94b8db : 0xdbeafe,
+      size: 0.017,
       transparent: true,
-      opacity: winterModeRef.current ? 0.65 : 0,
+      opacity: winterModeRef.current ? (isLightStudio ? 0.28 : 0.42) : 0,
       depthWrite: false,
     });
     const snowPoints = new THREE.Points(snowGeo, snowMat);
@@ -420,9 +427,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     // Dual concentric calibrated studio turntable pedestal under feet
     const ringGeo = new THREE.RingGeometry(0.42, 0.44, 72);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: themeRimColor,
+      color: winterModeRef.current ? ringWinterColor : themeRimColor,
       transparent: true,
-      opacity: 0.34,
+      opacity: winterModeRef.current ? (isLightStudio ? 0.38 : 0.46) : 0.34,
       side: THREE.DoubleSide,
     });
     const floorRing = new THREE.Mesh(ringGeo, ringMat);
@@ -432,9 +439,9 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
 
     const outerRingGeo = new THREE.RingGeometry(0.54, 0.552, 72);
     const outerRingMat = new THREE.MeshBasicMaterial({
-      color: isLightStudio ? 0x111214 : 0xffffff,
+      color: winterModeRef.current ? outerWinterColor : outerNormalColor,
       transparent: true,
-      opacity: 0.14,
+      opacity: winterModeRef.current ? (isLightStudio ? 0.20 : 0.24) : 0.14,
       side: THREE.DoubleSide,
     });
     const outerFloorRing = new THREE.Mesh(outerRingGeo, outerRingMat);
@@ -795,18 +802,30 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       renderer.toneMappingExposure = isLightStudio ? 1.12 : 1.02;
 
       themeRimColor.set(nextAccent || (isLightStudio ? '#e54826' : '#ff6b9d'));
+      ringWinterColor.setHex(isLightStudio ? 0x7aa6d1 : 0xcfe8ff);
+      outerNormalColor.setHex(isLightStudio ? 0x111214 : 0xffffff);
+      outerWinterColor.setHex(isLightStudio ? 0x6487ad : 0xcfe8ff);
+      const w = shaderUniforms.uWinter.value;
       shaderUniforms.uIsLight.value = isLightStudio ? 1 : 0;
       hemi.color.setHex(isLightStudio ? 0xffffff : 0xdbe6f6);
       hemi.groundColor.setHex(isLightStudio ? 0xd4d4d0 : 0x0a0d14);
       hemi.intensity = isLightStudio ? 1.12 : 0.68;
       keyLight.intensity = isLightStudio ? 1.48 : 1.32;
       fillLight.intensity = isLightStudio ? 0.62 : 0.54;
-      rimLight.color.copy(themeRimColor);
-      rimLight.intensity = isLightStudio ? 0.55 : 1.42;
+      rimLight.color.lerpColors(themeRimColor, winterRimColor, w);
+      rimLight.intensity = THREE.MathUtils.lerp(
+        isLightStudio ? 0.55 : 1.42,
+        isLightStudio ? 0.68 : 1.48,
+        w
+      );
       backFill.intensity = isLightStudio ? 0.64 : 0.72;
 
-      ringMat.color.copy(themeRimColor);
-      outerRingMat.color.setHex(isLightStudio ? 0x111214 : 0xffffff);
+      ringMat.color.lerpColors(themeRimColor, ringWinterColor, w);
+      ringMat.opacity = THREE.MathUtils.lerp(0.34, isLightStudio ? 0.38 : 0.46, w);
+      outerRingMat.color.lerpColors(outerNormalColor, outerWinterColor, w);
+      outerRingMat.opacity = THREE.MathUtils.lerp(0.14, isLightStudio ? 0.20 : 0.24, w);
+      snowMat.color.setHex(isLightStudio ? 0x94b8db : 0xdbeafe);
+      snowMat.opacity = (isLightStudio ? 0.28 : 0.42) * w;
       ftShadowMat.opacity = isLightStudio ? 0.52 : 1.0;
       discMat.color.setHex(isLightStudio ? 0xd8dce3 : 0x07090d);
       discMat.opacity = isLightStudio ? 0.35 : 0.5;
@@ -914,8 +933,8 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
             if (uMode > 2.5) {
               totalEmissiveRadiance += vec3(0.42, 0.86, 1.0) * fresnel * 0.78;
             } else {
-              vec3 baseRim = mix(vec3(0.84, 0.90, 1.0), vec3(0.54, 0.86, 1.0), uWinter * (1.0 - smoothstep(0.05, 0.45, effectiveGlow)));
-              totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.28 : (0.16 + uWinter * 0.10)) * (1.0 - uIsLight);
+              vec3 baseRim = mix(vec3(0.84, 0.90, 1.0), vec3(0.66, 0.82, 1.0), uWinter * (1.0 - smoothstep(0.05, 0.45, effectiveGlow)));
+              totalEmissiveRadiance += baseRim * fresnel * (uMode > 0.5 ? 0.28 : (0.16 + uWinter * 0.08)) * (1.0 - uIsLight);
             }
             // 3-tier subsurface muscle heatmap: ice-silver (low) -> amber (mid) -> coral-crimson (peak)
             vec3 lowHeat = vec3(0.66, 0.80, 0.96);
@@ -1023,7 +1042,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     let movedDist = 0;
 
     const onPointerDown = (e: PointerEvent) => {
-      isDraggingRef.current = true;
+      if (!isDraggingRef.current) {
+        isDraggingRef.current = true;
+        window.dispatchEvent(new CustomEvent('ironcore:3d-interact', { detail: { active: true } }));
+      }
       autoSpinRef.current = false;
       setIsAutoSpin(false);
       downX = e.clientX;
@@ -1051,6 +1073,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     const onPointerUp = (e: PointerEvent) => {
       if (!isDraggingRef.current) return;
       isDraggingRef.current = false;
+      window.dispatchEvent(new CustomEvent('ironcore:3d-interact', { detail: { active: false } }));
       try { if (renderer.domElement.hasPointerCapture?.(e.pointerId)) renderer.domElement.releasePointerCapture(e.pointerId); } catch {}
 
       const norm = ((targetAngleRef.current % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -1178,19 +1201,32 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
       }
       shaderUniforms.uTime.value = elapsedSec;
 
-      // Smooth snow & winter frost fade
+      // Smooth snow, icy rim light & podium ring frost fade (zero-GC)
       const targetWinter = winterModeRef.current ? 1 : 0;
       const prevWinter = shaderUniforms.uWinter.value;
       const nextWinter = reduced
         ? targetWinter
         : THREE.MathUtils.damp(prevWinter, targetWinter, 5.5, dt);
-      shaderUniforms.uWinter.value = Math.abs(targetWinter - nextWinter) < 1e-3 ? targetWinter : nextWinter;
-      const winterTransitioning = Math.abs(targetWinter - shaderUniforms.uWinter.value) > 1e-3;
-      snowMat.opacity = 0.65 * shaderUniforms.uWinter.value;
-      snowPoints.visible = shaderUniforms.uWinter.value > 0.01;
+      const wVal = Math.abs(targetWinter - nextWinter) < 1e-3 ? targetWinter : nextWinter;
+      shaderUniforms.uWinter.value = wVal;
+      const winterTransitioning = Math.abs(targetWinter - wVal) > 1e-3;
+      if (winterTransitioning || wVal !== prevWinter) {
+        rimLight.color.lerpColors(themeRimColor, winterRimColor, wVal);
+        rimLight.intensity = THREE.MathUtils.lerp(
+          isLightStudio ? 0.55 : 1.42,
+          isLightStudio ? 0.68 : 1.48,
+          wVal
+        );
+        ringMat.color.lerpColors(themeRimColor, ringWinterColor, wVal);
+        ringMat.opacity = THREE.MathUtils.lerp(0.34, isLightStudio ? 0.38 : 0.46, wVal);
+        outerRingMat.color.lerpColors(outerNormalColor, outerWinterColor, wVal);
+        outerRingMat.opacity = THREE.MathUtils.lerp(0.14, isLightStudio ? 0.20 : 0.24, wVal);
+      }
+      snowMat.opacity = (isLightStudio ? 0.28 : 0.42) * wVal;
+      snowPoints.visible = wVal > 0.01;
       if (snowPoints.visible && !reduced) {
         const sp = snowGeo.attributes.position as THREE.BufferAttribute;
-        const stepY = 0.21 * dt;
+        const stepY = 0.15 * dt;
         for (let i = 0; i < snowCount; i++) {
           let sy = sp.getY(i) - stepY;
           if (sy < -1.0) sy = 1.35;
@@ -1368,6 +1404,10 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
     return () => {
       cancelled = true;
       wakeRenderRef.current = null;
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
+        window.dispatchEvent(new CustomEvent('ironcore:3d-interact', { detail: { active: false } }));
+      }
       cancelAnimationFrame(frameId);
       interObs?.disconnect();
       unsubscribeLifecycle();

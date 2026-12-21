@@ -511,13 +511,15 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
 
     // Crisp cool-silver edge rim light (reacts smoothly to winterModeRef & live theme changes)
     const rimNormalColor = new THREE.Color(isLightTheme ? 0xffe4d6 : 0xdbeafe);
-    const rimWinterColor = new THREE.Color(0x93c5fd);
+    const rimWinterColor = new THREE.Color(0xcfe8ff);
     const podiumNormalEmissive = new THREE.Color(0x404a5e);
-    const podiumWinterEmissive = new THREE.Color(0x3b5878);
+    const podiumWinterEmissive = new THREE.Color(0x44607d);
     let rimNormalIntensity = isLightTheme ? 0.72 : 1.55;
     const rimLight = new THREE.DirectionalLight(
       winterModeRef.current ? rimWinterColor : rimNormalColor,
-      winterModeRef.current ? Math.max(rimNormalIntensity, 1.45) : rimNormalIntensity
+      winterModeRef.current
+        ? (isLightTheme ? 0.84 : Math.max(rimNormalIntensity, 1.45))
+        : rimNormalIntensity
     );
     rimLight.position.set(-4.6, 3.6, -4.4);
     scene.add(rimLight);
@@ -1719,7 +1721,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
 
       // Reactive winter rim light color & intensity damping (+ subtle winter floor glow tint)
       const rimTargetCol = winterModeRef.current ? rimWinterColor : rimNormalColor;
-      const rimTargetInt = winterModeRef.current ? Math.max(rimNormalIntensity, 1.45) : rimNormalIntensity;
+      const rimTargetInt = winterModeRef.current
+        ? (isLightTheme ? 0.84 : Math.max(rimNormalIntensity, 1.45))
+        : rimNormalIntensity;
       const podiumTargetEm = winterModeRef.current ? podiumWinterEmissive : podiumNormalEmissive;
       const rimAlpha = reduced ? 1 : dampAlpha(6, dt);
       let rimSettling = false;
@@ -1736,6 +1740,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
           rimLight.color.lerp(rimTargetCol, rimAlpha);
           rimLight.intensity = THREE.MathUtils.damp(rimLight.intensity, rimTargetInt, 6, dt);
           rimSettling = true;
+        } else {
+          rimLight.color.copy(rimTargetCol);
+          rimLight.intensity = rimTargetInt;
         }
         const pr = Math.abs(podiumMat.emissive.r - podiumTargetEm.r);
         const pg = Math.abs(podiumMat.emissive.g - podiumTargetEm.g);
@@ -1743,6 +1750,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
         if (pr > 1e-3 || pg > 1e-3 || pb > 1e-3) {
           podiumMat.emissive.lerp(podiumTargetEm, rimAlpha);
           rimSettling = true;
+        } else {
+          podiumMat.emissive.copy(podiumTargetEm);
         }
       }
 
@@ -2311,6 +2320,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
       sculptureCancelled = true;
       swapGenderRigRef.current = null;
       wakeRenderRef.current = null;
+      if (orbitRef.current.isDragging) {
+        orbitRef.current.isDragging = false;
+        window.dispatchEvent(new CustomEvent('ironcore:3d-interact', { detail: { active: false } }));
+      }
       renderer.domElement.removeEventListener('pointerdown', onPlatePointerDown);
       renderer.domElement.removeEventListener('pointerup', onPlatePointerUp);
       if (skinnedRig) {
@@ -2355,7 +2368,10 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    orbitRef.current.isDragging = true;
+    if (!orbitRef.current.isDragging) {
+      orbitRef.current.isDragging = true;
+      window.dispatchEvent(new CustomEvent('ironcore:3d-interact', { detail: { active: true } }));
+    }
     orbitRef.current.lastX = e.clientX;
     orbitRef.current.lastY = e.clientY;
     wakeRenderRef.current?.();
@@ -2373,7 +2389,9 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
   };
 
   const handlePointerUp = () => {
+    if (!orbitRef.current.isDragging) return;
     orbitRef.current.isDragging = false;
+    window.dispatchEvent(new CustomEvent('ironcore:3d-interact', { detail: { active: false } }));
   };
 
   const stationLabels: { id: ExerciseId; label: string }[] = [

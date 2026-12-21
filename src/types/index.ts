@@ -160,6 +160,7 @@ export interface PlateSpec {
 }
 
 export type CoopNudgePosition = 'island' | 'dock' | 'center';
+export type WinterModeLevel = 'off' | 'light' | 'full';
 
 export interface IOSSettings {
   hapticsEnabled: boolean;
@@ -169,6 +170,7 @@ export interface IOSSettings {
   soundEffectsEnabled: boolean;
   shakeTimerEnabled?: boolean;
   winterMode?: boolean;
+  winterModeLevel?: WinterModeLevel;
   coopNudgePosition?: CoopNudgePosition;
 }
 
