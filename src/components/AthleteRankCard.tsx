@@ -341,37 +341,31 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
         style={{
           transform: `rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg)`,
           transition: gyroActive ? 'transform 0.08s linear' : 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)',
-          background:
-            'linear-gradient(145deg, #1a1c22 0%, #0e0f13 52%, #171920 100%)',
         }}
-        className="relative rounded-[26px] p-4 sm:p-5 border border-white/[0.11] overflow-hidden shadow-2xl select-none will-change-transform"
+        className="ic-rank-card relative rounded-[26px] p-4 sm:p-5 overflow-hidden select-none will-change-transform"
       >
-        {/* Dynamic Holographic Metallic Sheen */}
+        {/* Dynamic Holographic / Ceramic Sheen */}
         <div
           aria-hidden="true"
-          style={{
-            background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(var(--ic-accent-rgb), 0.22) 0%, rgba(255, 255, 255, 0.05) 28%, transparent 64%)`,
-          }}
-          className="absolute inset-0 pointer-events-none transition-opacity duration-300"
+          style={
+            {
+              '--ic-gx': `${tilt.gx}%`,
+              '--ic-gy': `${tilt.gy}%`,
+            } as React.CSSProperties
+          }
+          className="ic-rank-card-sheen absolute inset-0 pointer-events-none transition-opacity duration-300"
         />
 
         {/* Top Row: Brand, Tier & Gyro/Share Controls */}
         <div className="relative z-10 flex items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <span
-                style={{
-                  color: tier.accent,
-                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                  borderColor: 'rgba(255, 255, 255, 0.18)',
-                }}
-                className="px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold tracking-widest"
-              >
+              <span className="px-2 py-0.5 rounded-md bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] font-mono text-[10px] font-bold text-[var(--ic-ink)] tracking-widest">
                 {tier.name}
               </span>
-              <span className="font-mono text-[10px] text-[#a1a1aa]">{tier.code} · TOP {100 - percentile}%</span>
+              <span className="font-mono text-[10px] luma-muted">{tier.code} · TOP {100 - percentile}%</span>
             </div>
-            <div className="text-base font-bold text-[#f4f4f5] tracking-tight mt-1">
+            <div className="text-base font-bold luma-title tracking-tight mt-1">
               {athleteName || 'Атлет'}
             </div>
           </div>
@@ -379,16 +373,18 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             {needsGyroPermission && !gyroActive && (
               <button
+                type="button"
                 onClick={() => void handleEnableGyro()}
-                className="px-2.5 py-1.5 rounded-xl bg-[#242730] border border-[#323642] font-mono text-[10px] font-semibold text-[#f4f4f5] active:scale-90 transition-transform"
+                className="px-3 py-1.5 rounded-full luma-surface-tile font-mono text-[11px] font-medium luma-muted hover:luma-title active:scale-95 transition-[transform,opacity]"
                 title="Включить гироскоп iPhone"
               >
                 3D-блик
               </button>
             )}
             <button
+              type="button"
               onClick={() => void handleExportCardPng()}
-              className="w-8 h-8 rounded-xl bg-[#f4f4f5] text-[#0e0f13] flex items-center justify-center active:scale-90 transition-transform"
+              className="w-8 h-8 rounded-full ic-mono-btn flex items-center justify-center active:scale-95 transition-[transform,opacity]"
               title="Экспорт карты в PNG для Telegram"
             >
               <ShareIcon className="w-3.5 h-3.5" />
@@ -400,22 +396,19 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
         <div className="relative z-10 mt-3 grid grid-cols-12 items-center gap-2">
           <div className="col-span-6 space-y-2.5">
             <div>
-              <div className="text-[9px] font-mono uppercase tracking-widest text-[#a1a1aa]">DOTS Score</div>
-              <div
-                style={{ color: tier.accent }}
-                className="font-mono tabular text-[1.65rem] font-bold tracking-[-0.03em] leading-[1.1] mt-0.5"
-              >
+              <div className="text-[9px] font-mono uppercase tracking-widest luma-muted">DOTS Score</div>
+              <div className="font-mono tabular text-[1.65rem] font-bold tracking-[-0.03em] leading-[1.1] text-[var(--ic-ink)] mt-0.5">
                 {dotsScore.toFixed(1)}
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.08]">
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--ic-divider)]">
               <div>
-                <div className="text-[9px] font-mono uppercase text-[#a1a1aa]">SBD</div>
-                <div className="font-mono tabular text-xs font-semibold text-[#f4f4f5] mt-0.5">{sbdTotal} кг</div>
+                <div className="text-[9px] font-mono uppercase luma-muted">SBD</div>
+                <div className="font-mono tabular text-xs font-semibold luma-title mt-0.5">{sbdTotal} кг</div>
               </div>
               <div>
-                <div className="text-[9px] font-mono uppercase text-[#a1a1aa]">Процентиль</div>
-                <div className="font-mono tabular text-xs font-semibold text-[#f4f4f5] mt-0.5">{percentile}%</div>
+                <div className="text-[9px] font-mono uppercase luma-muted">Процентиль</div>
+                <div className="font-mono tabular text-xs font-semibold luma-title mt-0.5">{percentile}%</div>
               </div>
             </div>
           </div>
@@ -434,15 +427,15 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
                     key={lvl}
                     points={ringPts}
                     fill="none"
-                    stroke="rgba(255,255,255,0.12)"
+                    stroke="var(--ic-rank-radar-grid)"
                     strokeWidth="1"
                   />
                 );
               })}
               <polygon
                 points={polygonPoints}
-                fill="rgba(255,255,255,0.10)"
-                stroke={tier.accent}
+                fill="var(--ic-accent-soft)"
+                stroke="var(--ic-accent)"
                 strokeWidth="1.75"
                 strokeLinejoin="round"
               />
@@ -456,7 +449,7 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
                     x={lx}
                     y={ly}
                     textAnchor="middle"
-                    fill="#9CA3AF"
+                    fill="var(--ic-ink-muted)"
                     fontSize="8.5"
                     fontFamily="JetBrains Mono, monospace"
                     fontWeight="700"
