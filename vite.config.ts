@@ -16,7 +16,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'react-vendor': ['react', 'react-dom'],
-          'three-vendor': ['three'],
+          'three-vendor': ['three', 'three/examples/jsm/loaders/GLTFLoader.js'],
           'vision-vendor': ['@mediapipe/tasks-vision'],
           'pdf-vendor': ['pdfjs-dist'],
           'supabase-vendor': ['@supabase/supabase-js'],
