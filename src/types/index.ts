@@ -117,6 +117,7 @@ export interface MealTemplate {
   f: number;
   c: number;
   portionNote: string;
+  prepMinutes?: number;
   video?: string;
   ingredients: string;
   steps: string;

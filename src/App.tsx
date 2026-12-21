@@ -51,7 +51,9 @@ import { appendActionEvent, popLatestUndoableEvent, MealLogPayload, SetToggledPa
 import { runViewTransition } from './utils/viewTransition';
 import { WorkoutNavigatorSheet } from './features/sheets/WorkoutNavigatorSheet';
 import { HistoryDateSheet } from './features/sheets/HistoryDateSheet';
+import { QuickAddMealSheet, type CustomQuickMealPayload } from './features/sheets/QuickAddMealSheet';
 import { SystemDialogs } from './features/sheets/SystemDialogs';
+import { getDefaultMealSlotByHour } from './utils/kitchenEngine';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { FloatingTabDock } from './components/FloatingTabDock';
 import { triggerNewYearFirework, triggerWinterSnowball, WinterSnowOverlay } from './components/WinterSnowOverlay';
@@ -164,7 +166,6 @@ import {
   AVATAR_COLORS,
   DAILY_SUPPLEMENTS,
   FREESTYLE_QUICK_EXERCISES,
-  QUICK_SNACK_PRESETS,
   RECIPE_CATEGORIES,
   calculateFemaleDOTS,
   extractCookMinutes,
@@ -564,12 +565,11 @@ export default function App() {
     return saved && saved.date === getTodayDateKey() ? saved.map : {};
   });
   const [isQuickAddMealOpen, setIsQuickAddMealOpen] = useState(false);
-  const [quickMealName, setQuickMealName] = useState('');
-  const [quickMealKcal, setQuickMealKcal] = useState('');
-  const [quickMealP, setQuickMealP] = useState('');
-  const [quickMealF, setQuickMealF] = useState('');
-  const [quickMealC, setQuickMealC] = useState('');
-  const [quickMealSlot, setQuickMealSlot] = useState<MealSlot>('Перекус');
+  const [quickAddInitialSlot, setQuickAddInitialSlot] = useState<MealSlot>(() => getDefaultMealSlotByHour());
+  const openQuickAddForSlot = useCallback((slot?: MealSlot) => {
+    setQuickAddInitialSlot(slot ?? getDefaultMealSlotByHour());
+    setIsQuickAddMealOpen(true);
+  }, []);
 
   const [isAddRecipeSheetOpen, setIsAddRecipeSheetOpen] = useState(false);
   const [customRecName, setCustomRecName] = useState('');
@@ -2251,16 +2251,17 @@ export default function App() {
     return list;
   }, [activeTab, mealTemplates, recipeCategory, favoriteRecipes, recipeSearch, recipeSort]);
 
-  const handleAddQuickMeal = (preset?: { name: string; kcal: number; p: number; f: number; c: number; slot: MealSlot }) => {
-    const name = preset ? preset.name : quickMealName.trim();
-    const kcal = preset ? preset.kcal : parseInt(quickMealKcal, 10) || 0;
-    const p = preset ? preset.p : parseInt(quickMealP, 10) || 0;
-    const f = preset ? preset.f : parseInt(quickMealF, 10) || 0;
-    const c = preset ? preset.c : parseInt(quickMealC, 10) || 0;
-    const slot = preset ? preset.slot : quickMealSlot;
+  const handleAddQuickMeal = (payload: CustomQuickMealPayload) => {
+    const name = payload.name.trim();
+    const kcal = Math.round(payload.kcal) || 0;
+    const p = Math.round(Math.max(0, payload.p)) || 0;
+    const f = Math.round(Math.max(0, payload.f)) || 0;
+    const c = Math.round(Math.max(0, payload.c)) || 0;
+    const slot = payload.slot;
     if (!name || kcal <= 0) return;
 
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+    const uid = Date.now() + Math.random();
     const entry: MealTemplate = {
       id: `quick-${Date.now()}`,
       category: slot,
@@ -2273,24 +2274,16 @@ export default function App() {
       video: '',
       ingredients: '',
       steps: '',
-      uid: Date.now() + Math.random(),
+      uid,
     };
     appendActionEvent<MealLogPayload>('MEAL_ADDED', `${name} · ${kcal} ккал`, {
-      uid: entry.uid as number,
+      uid,
       name,
       kcal,
     });
     showUndoBanner(`+${name} (${kcal} ккал)`);
     setNutritionLog((prev) => ({ ...prev, entries: [...prev.entries, entry] }));
-    if (!preset) {
-      setQuickMealName('');
-      setQuickMealKcal('');
-      setQuickMealP('');
-      setQuickMealF('');
-      setQuickMealC('');
-      setIsQuickAddMealOpen(false);
-    }
-    showToast(`Добавлено: ${name} (${kcal} ккал) ✓`, 2500);
+    showToast(`Добавлено в ${slot.toLowerCase()}: ${name} (${kcal} ккал)`, 2500);
   };
 
   const handleSaveCustomRecipe = () => {
@@ -2340,17 +2333,27 @@ export default function App() {
     setSelectedFridgeItems((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const addMealToLog = (meal: MealTemplate, scale = 1) => {
+  const addMealToLog = (meal: MealTemplate, scale = 1, targetSlot?: MealSlot) => {
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
+    const uid = Date.now() + Math.random();
+    const scaledName = scale === 1 ? meal.name : `${meal.name} (${scale}×)`;
+    const scaledKcal = Math.round(meal.kcal * scale);
     const scaledMeal: MealTemplate = {
       ...meal,
-      name: scale === 1 ? meal.name : `${meal.name} (${scale}×)`,
-      kcal: Math.round(meal.kcal * scale),
+      category: targetSlot || meal.category,
+      name: scaledName,
+      kcal: scaledKcal,
       p: Math.round(meal.p * scale),
       f: Math.round(meal.f * scale),
       c: Math.round(meal.c * scale),
-      uid: Date.now() + Math.random(),
+      uid,
     };
+    appendActionEvent<MealLogPayload>('MEAL_ADDED', `${scaledName} · ${scaledKcal} ккал`, {
+      uid,
+      name: scaledName,
+      kcal: scaledKcal,
+    });
+    showUndoBanner(`+${scaledName} (${scaledKcal} ккал)`);
     setNutritionLog((prev) => ({
       ...prev,
       entries: [...prev.entries, scaledMeal],
@@ -3779,6 +3782,9 @@ export default function App() {
                 handleRepeatYesterdayMeals={handleRepeatYesterdayMeals}
                 addMealToLog={addMealToLog}
                 setIsQuickAddMealOpen={setIsQuickAddMealOpen}
+                onOpenQuickAdd={openQuickAddForSlot}
+                handleFoodPhotoUpload={handleFoodPhotoUpload}
+                aiFoodLoading={aiFoodLoading}
                 setRecipePortionScale={setRecipePortionScale}
                 setActiveRecipeSheet={setActiveRecipeSheet}
                 iosSettings={iosSettings}
@@ -4653,105 +4659,18 @@ export default function App() {
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: БЫСТРАЯ ЗАПИСЬ КБЖУ ================= */}
-      <BottomSheet
+      <QuickAddMealSheet
         isOpen={isQuickAddMealOpen}
         onClose={() => setIsQuickAddMealOpen(false)}
-        title="Быстрая запись КБЖУ"
-        subtitle="Перекус, протеин или своё блюдо за 3 секунды"
+        initialSlot={quickAddInitialSlot}
+        mealTemplates={mealTemplates}
+        nutritionDays={nutritionDays}
+        onLogMeal={(meal, scale, slot) => addMealToLog(meal, scale, slot)}
+        onAddCustomMeal={handleAddQuickMeal}
         hapticsEnabled={iosSettings.hapticsEnabled}
-      >
-        <div className="space-y-3.5 mt-2 text-xs">
-          <div>
-            <div className="text-[10px] uppercase tracking-wider luma-muted mb-1.5">В 1 тап:</div>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_SNACK_PRESETS.map((pr, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => handleAddQuickMeal(pr)}
-                  className="px-2.5 py-1.5 rounded-xl slate-well ic-signal-text text-[11px] font-semibold active:scale-95 transition-transform"
-                >
-                  + {pr.name} · {pr.kcal}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-[var(--ic-card-border)] space-y-2.5">
-            <input
-              type="text"
-              placeholder="Название (напр. Банановые панкейки)"
-              value={quickMealName}
-              onChange={(e) => setQuickMealName(e.target.value)}
-              className="w-full slate-well rounded-xl px-3 py-2.5 text-xs luma-title focus:outline-none"
-            />
-
-            <div className="grid grid-cols-4 gap-1.5">
-              {(['Завтрак', 'Обед', 'Ужин', 'Перекус'] as MealSlot[]).map((sl) => (
-                <button
-                  key={sl}
-                  onClick={() => setQuickMealSlot(sl)}
-                  className={`ic-tactile py-2 rounded-xl text-[11px] font-bold transition-colors ${
-                    quickMealSlot === sl ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'slate-well luma-muted'
-                  }`}
-                >
-                  {sl}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-4 gap-2">
-              <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] luma-muted block">Ккал</span>
-                <input
-                  type="number" inputMode="decimal"
-                  placeholder="250"
-                  value={quickMealKcal}
-                  onChange={(e) => setQuickMealKcal(e.target.value)}
-                  className="w-full bg-transparent font-mono text-xs font-bold text-rose-300 focus:outline-none"
-                />
-              </div>
-              <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] luma-muted block">Белки</span>
-                <input
-                  type="number" inputMode="decimal"
-                  placeholder="20"
-                  value={quickMealP}
-                  onChange={(e) => setQuickMealP(e.target.value)}
-                  className="w-full bg-transparent font-mono text-xs font-bold text-teal-300 focus:outline-none"
-                />
-              </div>
-              <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] luma-muted block">Жиры</span>
-                <input
-                  type="number" inputMode="decimal"
-                  placeholder="8"
-                  value={quickMealF}
-                  onChange={(e) => setQuickMealF(e.target.value)}
-                  className="w-full bg-transparent font-mono text-xs font-bold text-amber-300 focus:outline-none"
-                />
-              </div>
-              <div className="slate-well rounded-xl p-2">
-                <span className="text-[10px] luma-muted block">Углев.</span>
-                <input
-                  type="number" inputMode="decimal"
-                  placeholder="25"
-                  value={quickMealC}
-                  onChange={(e) => setQuickMealC(e.target.value)}
-                  className="w-full bg-transparent font-mono text-xs font-bold ic-signal-text focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <button
-              disabled={!quickMealName.trim() || !(parseInt(quickMealKcal, 10) > 0)}
-              onClick={() => handleAddQuickMeal()}
-              className="ic-tactile w-full py-3 rounded-xl luma-primary-btn disabled:opacity-40 text-xs font-semibold"
-            >
-              Добавить в рацион ✓
-            </button>
-          </div>
-        </div>
-      </BottomSheet>
+        onUploadFoodPhoto={handleFoodPhotoUpload}
+        aiFoodLoading={aiFoodLoading}
+      />
 
       {/* ================= BOTTOM SHEET: ДОБАВИТЬ СВОЙ РЕЦЕПТ ================= */}
       <BottomSheet

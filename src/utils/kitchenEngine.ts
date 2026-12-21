@@ -204,3 +204,93 @@ export function findDepletedFridgeMatches(
   const hay = `${meal.name} ${meal.ingredients || ''}`.toLowerCase();
   return selectedFridgeItems.filter((fid) => fid.length >= 3 && hay.includes(fid.toLowerCase()));
 }
+
+/**
+ * Picks the natural default meal slot for the given hour of day (0-23).
+ * 05-10 -> Завтрак, 11-15 -> Обед, 16-20 -> Ужин, otherwise Перекус.
+ */
+export function getDefaultMealSlotByHour(hour?: number): MealSlot {
+  const h = typeof hour === 'number' && Number.isFinite(hour) ? ((Math.floor(hour) % 24) + 24) % 24 : new Date().getHours();
+  if (h >= 5 && h <= 10) return 'Завтрак';
+  if (h >= 11 && h <= 15) return 'Обед';
+  if (h >= 16 && h <= 20) return 'Ужин';
+  return 'Перекус';
+}
+
+/**
+ * Calculates total kcal from protein, fat and carb grams (4 / 9 / 4 rule).
+ */
+export function calcMacrosKcal(p: number, f: number, c: number): number {
+  const sp = Number.isFinite(p) ? Math.max(0, p) : 0;
+  const sf = Number.isFinite(f) ? Math.max(0, f) : 0;
+  const sc = Number.isFinite(c) ? Math.max(0, c) : 0;
+  return Math.round(sp * 4 + sf * 9 + sc * 4);
+}
+
+/**
+ * Estimates preparation time in minutes from explicit `prepMinutes` or Russian `steps` text,
+ * also detecting overnight refrigeration recipes.
+ */
+export function estimatePrepMinutes(meal: MealTemplate): { minutes: number; isOvernight: boolean } {
+  const steps = meal.steps || '';
+  const isOvernight = /на\s+ночь|в\s+холодильник\s+на\s+\d+\s*ч|overnight/i.test(steps);
+
+  if (typeof meal.prepMinutes === 'number' && Number.isFinite(meal.prepMinutes) && meal.prepMinutes > 0) {
+    return { minutes: Math.max(1, Math.min(240, Math.round(meal.prepMinutes))), isOvernight };
+  }
+
+  const minRegex = /(\d+)(?:\s*[–-]\s*(\d+))?\s*мин(?:ут[ыа]?)?/gi;
+  let totalMinutes = 0;
+  let match: RegExpExecArray | null;
+  while ((match = minRegex.exec(steps)) !== null) {
+    const first = parseInt(match[1], 10);
+    const second = match[2] ? parseInt(match[2], 10) : first;
+    const picked = Math.max(first, second);
+    if (picked >= 1 && picked <= 180) {
+      totalMinutes += picked;
+    }
+  }
+
+  if (totalMinutes > 0) {
+    return { minutes: Math.max(3, Math.min(180, totalMinutes)), isOvernight };
+  }
+
+  if (isOvernight) {
+    return { minutes: 10, isOvernight: true };
+  }
+
+  const lower = `${meal.name} ${steps}`.toLowerCase();
+  if (/духовк|запек|выпек/.test(lower)) return { minutes: 30, isOvernight: false };
+  if (/отвар|сварит|варит|тушит/.test(lower)) return { minutes: 20, isOvernight: false };
+  if (/обжар|пожар|жарит/.test(lower)) return { minutes: 15, isOvernight: false };
+  return { minutes: 10, isOvernight: false };
+}
+
+export type RecipeQuickFilterId =
+  | 'high_protein'
+  | 'low_carb'
+  | 'quick_15'
+  | 'under_350'
+  | 'over_450'
+  | 'with_video';
+
+/**
+ * Evaluates whether a meal matches all active quick filters (AND semantics).
+ */
+export function matchesRecipeFilters(
+  meal: MealTemplate,
+  activeFilters: ReadonlySet<RecipeQuickFilterId> | readonly RecipeQuickFilterId[]
+): boolean {
+  const filters = Array.isArray(activeFilters) ? activeFilters : Array.from(activeFilters);
+  if (filters.length === 0) return true;
+
+  for (const f of filters) {
+    if (f === 'high_protein' && meal.p < 30) return false;
+    if (f === 'low_carb' && meal.c > 25) return false;
+    if (f === 'quick_15' && estimatePrepMinutes(meal).minutes > 15) return false;
+    if (f === 'under_350' && meal.kcal > 350) return false;
+    if (f === 'over_450' && meal.kcal < 450) return false;
+    if (f === 'with_video' && !(meal.video && meal.video.trim())) return false;
+  }
+  return true;
+}

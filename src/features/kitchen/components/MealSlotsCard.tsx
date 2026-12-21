@@ -62,13 +62,9 @@ export interface MealSlotsCardProps {
   setExpandedSlot: React.Dispatch<React.SetStateAction<MealSlot | null>>;
   prevNutritionDay: NutritionDayRecord | null;
   frequentBySlot: Record<MealSlot, MealTemplate[]>;
-  remainProt: number;
-  showProteinFinisher: boolean;
-  onToggleProteinFinisher: () => void;
-  onOpenBarcode: () => void;
   onOpenQuickAdd?: (slot?: MealSlot) => void;
   onOpenLegacyQuickAdd: () => void;
-  onLogMeal: (meal: MealTemplate, scale?: number) => void;
+  onLogMeal: (meal: MealTemplate, scale?: number, targetSlot?: MealSlot) => void;
   onRemoveEntry: (origIdx: number) => void;
   hapticsEnabled: boolean;
   showToast: (msg: string, ms?: number) => void;
@@ -84,10 +80,6 @@ export const MealSlotsCard: React.FC<MealSlotsCardProps> = React.memo(({
   setExpandedSlot,
   prevNutritionDay,
   frequentBySlot,
-  remainProt,
-  showProteinFinisher,
-  onToggleProteinFinisher,
-  onOpenBarcode,
   onOpenQuickAdd,
   onOpenLegacyQuickAdd,
   onLogMeal,
@@ -107,44 +99,6 @@ export const MealSlotsCard: React.FC<MealSlotsCardProps> = React.memo(({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2 px-1 flex-wrap">
-        <h3 className="text-[15px] font-semibold tracking-[-0.015em] luma-title">Питание</h3>
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {remainProt > 8 && (
-            <button
-              type="button"
-              onClick={() => {
-                NativeiOSBridge.haptic('light', hapticsEnabled);
-                onToggleProteinFinisher();
-              }}
-              className={`ic-tactile px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                showProteinFinisher ? 'luma-primary-btn' : 'bg-[var(--ic-accent-soft)] ic-signal-text'
-              }`}
-            >
-              Добить белок ({remainProt} г)
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              NativeiOSBridge.haptic('light', hapticsEnabled);
-              onOpenBarcode();
-            }}
-            className="ic-press-sm px-2.5 py-1 rounded-full luma-surface-tile text-[11px] font-medium luma-title"
-          >
-            Штрихкод
-          </button>
-          <button
-            type="button"
-            onClick={() => openQuickAdd()}
-            className="ic-press-sm px-2.5 py-1 rounded-full luma-surface-pill text-[11px] font-semibold luma-title inline-flex items-center gap-1"
-          >
-            <PlusIcon className="w-3 h-3" />
-            <span>Записать</span>
-          </button>
-        </div>
-      </div>
-
       {finisherSlot}
 
       <div className="slate-card rounded-[20px] divide-y divide-[var(--ic-divider)] overflow-hidden">
@@ -256,7 +210,7 @@ export const MealSlotsCard: React.FC<MealSlotsCardProps> = React.memo(({
                               (e) => getMealSlot(e.category) === slot
                             );
                             NativeiOSBridge.haptic('success', hapticsEnabled);
-                            yEntries.forEach((ye) => onLogMeal(ye, 1));
+                            yEntries.forEach((ye) => onLogMeal(ye, 1, slot));
                             showToast(`Повторили вчерашний ${slot.toLowerCase()}`, 1800);
                           }}
                           className="ic-press-sm shrink-0 px-2.5 py-1.5 rounded-full luma-surface-pill text-[10.5px] font-semibold luma-title inline-flex items-center gap-1"
@@ -271,7 +225,7 @@ export const MealSlotsCard: React.FC<MealSlotsCardProps> = React.memo(({
                           type="button"
                           onClick={() => {
                             NativeiOSBridge.haptic('light', hapticsEnabled);
-                            onLogMeal({ ...fm, category: slot }, 1);
+                            onLogMeal(fm, 1, slot);
                           }}
                           className="ic-press-sm shrink-0 px-2.5 py-1.5 rounded-full luma-surface-tile text-[10.5px] luma-title inline-flex items-center gap-1"
                         >
@@ -305,7 +259,7 @@ export const MealSlotsCard: React.FC<MealSlotsCardProps> = React.memo(({
                               type="button"
                               onClick={() => {
                                 NativeiOSBridge.haptic('light', hapticsEnabled);
-                                onLogMeal({ ...item, category: slot }, 1);
+                                onLogMeal(item, 1, slot);
                                 showToast(`Повторили: ${item.name}`, 1800);
                               }}
                               aria-label={`Повторить ${item.name}`}

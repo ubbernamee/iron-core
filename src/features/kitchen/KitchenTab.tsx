@@ -17,6 +17,7 @@ import {
   aggregatePrepIngredients,
   detectWorkoutFuelProfile,
   findDepletedFridgeMatches,
+  getDefaultMealSlotByHour,
   getTopFrequentMealsForSlot,
 } from '../../utils/kitchenEngine';
 import { DailyVitalsCard } from './components/DailyVitalsCard';
@@ -25,6 +26,7 @@ import { MacroFinisherCard } from './components/MacroFinisherCard';
 import { MealPrepCard } from './components/MealPrepCard';
 import { MealSlotsCard } from './components/MealSlotsCard';
 import { NutritionHeroCard } from './components/NutritionHeroCard';
+import { QuickLogBar } from './components/QuickLogBar';
 import { ShoppingSubTab } from './components/ShoppingSubTab';
 
 export interface FridgeMatchedRecipe extends MealTemplate {
@@ -67,9 +69,11 @@ export interface KitchenTabProps {
   todayWorkoutTitle?: string;
   todayWorkoutExercises?: string[];
   handleRepeatYesterdayMeals: () => void;
-  addMealToLog: (meal: MealTemplate, scale?: number) => void;
+  addMealToLog: (meal: MealTemplate, scale?: number, targetSlot?: MealSlot) => void;
   setIsQuickAddMealOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onOpenQuickAdd?: (slot?: MealSlot) => void;
+  handleFoodPhotoUpload?: (file?: File) => Promise<void>;
+  aiFoodLoading?: boolean;
   setRecipePortionScale: React.Dispatch<React.SetStateAction<number>>;
   setActiveRecipeSheet: React.Dispatch<React.SetStateAction<MealTemplate | null>>;
   recipesContent?: React.ReactNode;
@@ -116,6 +120,8 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
   addMealToLog,
   setIsQuickAddMealOpen,
   onOpenQuickAdd,
+  handleFoodPhotoUpload,
+  aiFoodLoading = false,
   setRecipePortionScale,
   setActiveRecipeSheet,
   recipesContent,
@@ -124,6 +130,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
 }) => {
   const [subDir, setSubDir] = useState<'none' | 'left' | 'right'>('none');
   const [expandedSlot, setExpandedSlot] = useState<MealSlot | null>(null);
+  const [quickLogSlot, setQuickLogSlot] = useState<MealSlot>(() => getDefaultMealSlotByHour());
   const [isBarcodeOpen, setIsBarcodeOpen] = useState<boolean>(false);
   const [showProteinFinisher, setShowProteinFinisher] = useState<boolean>(false);
   const [waterPulseKey, setWaterPulseKey] = useState<number>(0);
@@ -163,8 +170,8 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
     return aggregatePrepIngredients(fallbackIds, prepBatchDays, mealTemplates, selectedFridgeItems);
   }, [mealPrepPlan, prepDayKey, prepBatchDays, mealTemplates, selectedFridgeItems]);
 
-  const handleLogWithFridgeCheck = (meal: MealTemplate, scale = 1) => {
-    addMealToLog(meal, scale);
+  const handleLogWithFridgeCheck = (meal: MealTemplate, scale = 1, targetSlot?: MealSlot) => {
+    addMealToLog(meal, scale, targetSlot);
     if (selectedFridgeItems.length > 0) {
       const matched = findDepletedFridgeMatches(meal, selectedFridgeItems);
       if (matched.length > 0) {
@@ -172,6 +179,11 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
       }
     }
   };
+
+  const yesterdayEntriesForQuickSlot = useMemo(() => {
+    if (!prevNutritionDay) return [];
+    return prevNutritionDay.entries.filter((e) => getMealSlot(e.category) === quickLogSlot);
+  }, [prevNutritionDay, quickLogSlot]);
 
   const handleBuildWeeklyShopping = () => {
     const allIds = Object.values(mealPrepPlan).flat();
@@ -388,39 +400,60 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
             hapticsEnabled={iosSettings.hapticsEnabled}
           />
 
-          {/* 2. Meal Slots + Optional Protein Finisher */}
-          <MealSlotsCard
-            groupedEntries={groupedEntries}
-            targetKcal={targetKcal}
-            expandedSlot={expandedSlot}
-            setExpandedSlot={setExpandedSlot}
-            prevNutritionDay={prevNutritionDay}
-            frequentBySlot={frequentBySlot}
-            remainProt={remainProt}
-            showProteinFinisher={showProteinFinisher}
-            onToggleProteinFinisher={() => setShowProteinFinisher((v) => !v)}
-            onOpenBarcode={() => setIsBarcodeOpen(true)}
-            onOpenQuickAdd={onOpenQuickAdd}
-            onOpenLegacyQuickAdd={() => setIsQuickAddMealOpen(true)}
-            onLogMeal={handleLogWithFridgeCheck}
-            onRemoveEntry={removeEntryByIndex}
-            hapticsEnabled={iosSettings.hapticsEnabled}
-            showToast={showToast}
-            finisherSlot={
-              showProteinFinisher && remainProt > 8 ? (
-                <MacroFinisherCard
-                  remainProt={remainProt}
-                  remainKcal={remainKcal}
-                  mealTemplates={mealTemplates}
-                  selectedFridgeItems={selectedFridgeItems}
-                  setNutritionLog={setNutritionLog}
-                  onClose={() => setShowProteinFinisher(false)}
-                  hapticsEnabled={iosSettings.hapticsEnabled}
-                  showToast={showToast}
-                />
-              ) : undefined
-            }
-          />
+          {/* 2. Quick 1-Tap Log Bar + Meal Slots + Optional Protein Finisher */}
+          <div className="space-y-2.5">
+            <QuickLogBar
+              activeSlot={quickLogSlot}
+              onChangeActiveSlot={setQuickLogSlot}
+              frequentMeals={frequentBySlot[quickLogSlot]}
+              yesterdaySlotEntries={yesterdayEntriesForQuickSlot}
+              remainProt={remainProt}
+              showProteinFinisher={showProteinFinisher}
+              onToggleProteinFinisher={() => setShowProteinFinisher((v) => !v)}
+              onOpenQuickAdd={(slot) => {
+                if (onOpenQuickAdd) {
+                  onOpenQuickAdd(slot);
+                } else {
+                  setIsQuickAddMealOpen(true);
+                }
+              }}
+              onOpenBarcode={() => setIsBarcodeOpen(true)}
+              onUploadFoodPhoto={handleFoodPhotoUpload}
+              aiFoodLoading={aiFoodLoading}
+              onLogMeal={handleLogWithFridgeCheck}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              showToast={showToast}
+            />
+
+            <MealSlotsCard
+              groupedEntries={groupedEntries}
+              targetKcal={targetKcal}
+              expandedSlot={expandedSlot}
+              setExpandedSlot={setExpandedSlot}
+              prevNutritionDay={prevNutritionDay}
+              frequentBySlot={frequentBySlot}
+              onOpenQuickAdd={onOpenQuickAdd}
+              onOpenLegacyQuickAdd={() => setIsQuickAddMealOpen(true)}
+              onLogMeal={handleLogWithFridgeCheck}
+              onRemoveEntry={removeEntryByIndex}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              showToast={showToast}
+              finisherSlot={
+                showProteinFinisher && remainProt > 8 ? (
+                  <MacroFinisherCard
+                    remainProt={remainProt}
+                    remainKcal={remainKcal}
+                    mealTemplates={mealTemplates}
+                    selectedFridgeItems={selectedFridgeItems}
+                    setNutritionLog={setNutritionLog}
+                    onClose={() => setShowProteinFinisher(false)}
+                    hapticsEnabled={iosSettings.hapticsEnabled}
+                    showToast={showToast}
+                  />
+                ) : undefined
+              }
+            />
+          </div>
 
           {/* 3. Unified Daily Vitals (Weight · Water · Supplements) */}
           <DailyVitalsCard
@@ -512,6 +545,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
         onClose={() => setIsBarcodeOpen(false)}
         hapticsEnabled={iosSettings.hapticsEnabled}
         onAddFood={(food) => {
+          const slot = getDefaultMealSlotByHour();
           setNutritionLog((prev) => ({
             ...prev,
             entries: [
@@ -519,7 +553,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
               {
                 id: `bc-${Date.now()}`,
                 uid: Date.now(),
-                category: 'Перекус',
+                category: slot,
                 name: food.name,
                 kcal: food.kcal,
                 p: food.p,
@@ -531,7 +565,7 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
               },
             ],
           }));
-          showToast(`Добавлено: ${food.name}`, 2400);
+          showToast(`Добавлено в ${slot.toLowerCase()}: ${food.name}`, 2400);
         }}
       />
     </div>
