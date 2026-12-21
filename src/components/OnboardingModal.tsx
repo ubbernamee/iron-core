@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { SeasonPhase, TrainingProgram } from '../types';
 import { getOnboardingHeightCm, saveOnboardingHeightCm } from '../utils/onboardingTour';
+import { clampOnBlur, parseNumericDraft, sanitizeNumericDraft } from '../utils/numericInput';
 
 const DepthScannerCanvas = lazy(() =>
   import('./DepthScannerCanvas').then((m) => ({ default: m.DepthScannerCanvas }))
@@ -33,11 +34,6 @@ interface OnboardingModalProps {
   onSkip: () => void;
 }
 
-function clampNum(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
-  return Math.max(min, Math.min(max, value));
-}
-
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   isOpen,
   programs,
@@ -61,6 +57,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [bench1RM, setBench1RM] = useState(initialBench || 100);
   const [deadlift1RM, setDeadlift1RM] = useState(initialDeadlift || 150);
 
+  const [heightDraft, setHeightDraft] = useState(() => String(getOnboardingHeightCm(178)));
+  const [bwDraft, setBwDraft] = useState(() => String(initialBodyweight || 78));
+  const [squatDraft, setSquatDraft] = useState(() => String(initialSquat || 130));
+  const [benchDraft, setBenchDraft] = useState(() => String(initialBench || 100));
+  const [deadliftDraft, setDeadliftDraft] = useState(() => String(initialDeadlift || 150));
+
   // Light impulse & virtual light direction for DepthScannerCanvas
   const [pulseSeq, setPulseSeq] = useState(0);
   const [lightBias, setLightBias] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -81,7 +83,41 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     return programs.find((p) => /сил|жим|шейко|wendler|5\/3\/1/i.test(p.title)) || programs[0];
   }, [programs, seasonPhase]);
 
-  const sbdTotal = Math.round(squat1RM + bench1RM + deadlift1RM);
+  const liveSquat = parseNumericDraft(squatDraft) ?? squat1RM;
+  const liveBench = parseNumericDraft(benchDraft) ?? bench1RM;
+  const liveDeadlift = parseNumericDraft(deadliftDraft) ?? deadlift1RM;
+  const sbdTotal = Math.round(liveSquat + liveBench + liveDeadlift);
+
+  const commitHeight = () => {
+    const next = clampOnBlur(heightDraft, { min: 130, max: 230, fallback: heightCm, integer: true });
+    setHeightCm(next);
+    setHeightDraft(String(next));
+    return next;
+  };
+  const commitBw = () => {
+    const next = clampOnBlur(bwDraft, { min: 35, max: 200, fallback: bodyweightKg });
+    setBodyweightKg(next);
+    setBwDraft(String(next));
+    return next;
+  };
+  const commitSquat = () => {
+    const next = clampOnBlur(squatDraft, { min: 20, max: 380, fallback: squat1RM });
+    setSquat1RM(next);
+    setSquatDraft(String(next));
+    return next;
+  };
+  const commitBench = () => {
+    const next = clampOnBlur(benchDraft, { min: 20, max: 280, fallback: bench1RM });
+    setBench1RM(next);
+    setBenchDraft(String(next));
+    return next;
+  };
+  const commitDeadlift = () => {
+    const next = clampOnBlur(deadliftDraft, { min: 20, max: 420, fallback: deadlift1RM });
+    setDeadlift1RM(next);
+    setDeadliftDraft(String(next));
+    return next;
+  };
 
   // Sync saved gender when reopening calibration from Settings
   useEffect(() => {
@@ -257,14 +293,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     Рост (см)
                   </span>
                   <input
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min={130}
-                    max={230}
-                    value={heightCm}
+                    value={heightDraft}
                     onChange={(e) => {
-                      setHeightCm(clampNum(Number(e.target.value), 130, 230));
+                      setHeightDraft(sanitizeNumericDraft(e.target.value, false));
                       triggerPulse(-0.25, 0.35);
+                    }}
+                    onBlur={commitHeight}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
                     }}
                     className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
                   />
@@ -275,15 +313,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     Вес (кг)
                   </span>
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={35}
-                    max={200}
-                    step={0.5}
-                    value={bodyweightKg}
+                    value={bwDraft}
                     onChange={(e) => {
-                      setBodyweightKg(clampNum(Number(e.target.value), 35, 200));
+                      setBwDraft(sanitizeNumericDraft(e.target.value, true));
                       triggerPulse(0.25, -0.15);
+                    }}
+                    onBlur={commitBw}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
                     }}
                     className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
                   />
@@ -314,15 +353,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     Присед
                   </span>
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={20}
-                    max={380}
-                    step={2.5}
-                    value={squat1RM}
+                    value={squatDraft}
                     onChange={(e) => {
-                      setSquat1RM(clampNum(Number(e.target.value), 20, 380));
+                      setSquatDraft(sanitizeNumericDraft(e.target.value, true));
                       triggerPulse(-0.45, -0.4);
+                    }}
+                    onBlur={commitSquat}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
                     }}
                     className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
                   />
@@ -333,15 +373,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     Жим
                   </span>
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={20}
-                    max={280}
-                    step={2.5}
-                    value={bench1RM}
+                    value={benchDraft}
                     onChange={(e) => {
-                      setBench1RM(clampNum(Number(e.target.value), 20, 280));
+                      setBenchDraft(sanitizeNumericDraft(e.target.value, true));
                       triggerPulse(0, 0.3);
+                    }}
+                    onBlur={commitBench}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
                     }}
                     className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
                   />
@@ -352,15 +393,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     Тяга
                   </span>
                   <input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
-                    min={20}
-                    max={420}
-                    step={2.5}
-                    value={deadlift1RM}
+                    value={deadliftDraft}
                     onChange={(e) => {
-                      setDeadlift1RM(clampNum(Number(e.target.value), 20, 420));
+                      setDeadliftDraft(sanitizeNumericDraft(e.target.value, true));
                       triggerPulse(0.45, -0.35);
+                    }}
+                    onBlur={commitDeadlift}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
                     }}
                     className="mt-1 w-full bg-transparent text-base font-mono font-semibold text-white tabular-nums focus:outline-none"
                   />
@@ -388,19 +430,28 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               onClick={() => {
                 NativeiOSBridge.haptic('medium', hapticsEnabled);
                 if (step < 3) {
+                  if (step === 2) {
+                    commitHeight();
+                    commitBw();
+                  }
                   setStep((s) => (s === 1 ? 2 : 3));
                   triggerPulse(0, step === 1 ? 0.15 : -0.2);
                 } else {
-                  saveOnboardingHeightCm(heightCm);
+                  const finalHeight = commitHeight();
+                  const finalBw = commitBw();
+                  const finalSquat = commitSquat();
+                  const finalBench = commitBench();
+                  const finalDeadlift = commitDeadlift();
+                  saveOnboardingHeightCm(finalHeight);
                   onComplete({
                     name: name.trim() || 'Атлет',
                     gender,
-                    bodyweightKg,
-                    heightCm,
+                    bodyweightKg: finalBw,
+                    heightCm: finalHeight,
                     seasonPhase,
-                    bench1RM,
-                    squat1RM,
-                    deadlift1RM,
+                    bench1RM: finalBench,
+                    squat1RM: finalSquat,
+                    deadlift1RM: finalDeadlift,
                     recommendedProgramId: recommendedProgram?.id || programs[0]?.id || '',
                   });
                 }

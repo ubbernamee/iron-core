@@ -3,6 +3,7 @@ import { BodyMeasurementEntry, WorkoutSessionRecord } from '../types';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { BottomSheet } from './BottomSheet';
 import { AnimatedNumber } from './AnimatedNumber';
+import { parseNumericDraft, sanitizeNumericDraft } from '../utils/numericInput';
 
 interface BodyTimelineWidgetProps {
   section?: 'all' | 'heatmap' | 'measurements';
@@ -80,8 +81,8 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
     };
     let hasAny = false;
     MEASUREMENT_FIELDS.forEach(({ key }) => {
-      const v = parseFloat(draft[key] || '');
-      if (Number.isFinite(v) && v > 0) {
+      const v = parseNumericDraft(draft[key] || '');
+      if (v !== null && v > 0) {
         next[key] = Number(v.toFixed(1));
         hasAny = true;
       } else if (latest && latest[key]) {
@@ -236,13 +237,12 @@ export const BodyTimelineWidget: React.FC<BodyTimelineWidgetProps> = React.memo(
                   <label key={key} className="slate-well rounded-xl px-3 py-2 block">
                     <span className="block text-[10px] luma-muted">{label} (см)</span>
                     <input
-                      type="number"
-                      step="0.5"
+                      type="text"
                       inputMode="decimal"
                       placeholder={latest?.[key] ? String(latest[key]) : '—'}
                       value={draft[key] || ''}
-                      onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
-                      className="w-full bg-transparent font-mono text-sm font-semibold luma-title focus:outline-none mt-1"
+                      onChange={(e) => setDraft((d) => ({ ...d, [key]: sanitizeNumericDraft(e.target.value, true) }))}
+                      className="w-full bg-transparent font-mono tabular-nums text-base font-semibold luma-title focus:outline-none mt-1"
                     />
                   </label>
                 ))}

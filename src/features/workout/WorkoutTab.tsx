@@ -24,6 +24,8 @@ import {
   VideoIcon,
 } from '../../components/Icons';
 import { NativeiOSBridge } from '../../engine/iosBridge';
+import { DraftNumberInput } from '../../components/DraftNumberInput';
+import { sanitizeNumericDraft } from '../../utils/numericInput';
 import { ExerciseId, IOSSettings, MorningCheckIn, SeasonPhase, SetBlock, SetTag, TrainingProgram, WorkoutDay, WorkoutSessionRecord, WorkoutWeek } from '../../types';
 import {
   FREESTYLE_QUICK_EXERCISES,
@@ -510,33 +512,38 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
                       <span className="text-[10px] luma-muted block">Вес (кг)</span>
                       <input
-                        type="number" inputMode="decimal"
-                        step="2.5"
+                        type="text"
+                        inputMode="decimal"
                         placeholder="0"
                         value={fsWeight}
-                        onChange={(e) => setFsWeight(e.target.value)}
-                        className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                        onChange={(e) => setFsWeight(sanitizeNumericDraft(e.target.value, true))}
+                        className="w-full bg-transparent font-mono tabular-nums text-base font-bold luma-title focus:outline-none"
                       />
                     </div>
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
                       <span className="text-[10px] luma-muted block">Повторы</span>
-                      <input
-                        type="number" inputMode="decimal"
-                        min="1"
+                      <DraftNumberInput
+                        allowDecimal={false}
+                        integer
+                        min={1}
+                        max={200}
+                        fallback={fsReps}
                         value={fsReps}
-                        onChange={(e) => setFsReps(parseInt(e.target.value, 10) || 1)}
-                        className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                        onCommit={(val) => setFsReps(val)}
+                        className="w-full bg-transparent font-mono text-base font-bold luma-title focus:outline-none"
                       />
                     </div>
                     <div className="slate-well rounded-xl px-2.5 py-1.5">
                       <span className="text-[10px] luma-muted block">Подходы</span>
-                      <input
-                        type="number" inputMode="decimal"
-                        min="1"
-                        max="12"
+                      <DraftNumberInput
+                        allowDecimal={false}
+                        integer
+                        min={1}
+                        max={12}
+                        fallback={fsSets}
                         value={fsSets}
-                        onChange={(e) => setFsSets(parseInt(e.target.value, 10) || 1)}
-                        className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                        onCommit={(val) => setFsSets(val)}
+                        className="w-full bg-transparent font-mono text-base font-bold luma-title focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1293,32 +1300,40 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                                 >
                                   <div>
                                     <span className="text-[10px] luma-muted block">Вес (кг)</span>
-                                    <input
-                                      type="number" inputMode="decimal"
-                                      step="2.5"
-                                      value={b.weightKg ?? ''}
+                                    <DraftNumberInput
+                                      allowDecimal
+                                      min={0}
+                                      max={600}
+                                      value={b.weightKg}
                                       placeholder="0"
-                                      onChange={(e) => {
-                                        const v = parseFloat(e.target.value);
+                                      onEmptyBlur={() =>
                                         handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
-                                          weightKg: Number.isNaN(v) || v <= 0 ? null : v,
-                                        });
-                                      }}
-                                      className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                                          weightKg: null,
+                                        })
+                                      }
+                                      onCommit={(val) =>
+                                        handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
+                                          weightKg: val <= 0 ? null : val,
+                                        })
+                                      }
+                                      className="w-full bg-transparent font-mono text-base font-bold luma-title focus:outline-none"
                                     />
                                   </div>
                                   <div>
                                     <span className="text-[10px] luma-muted block">Повторы</span>
-                                    <input
-                                      type="number" inputMode="decimal"
-                                      min="1"
+                                    <DraftNumberInput
+                                      allowDecimal={false}
+                                      integer
+                                      min={1}
+                                      max={200}
+                                      fallback={b.reps}
                                       value={b.reps}
-                                      onChange={(e) =>
+                                      onCommit={(val) =>
                                         handleUpdateBlockOverride(idx, bIdx, item.isExtra, item.extraId, item.name, {
-                                          reps: parseInt(e.target.value, 10) || 1,
+                                          reps: val,
                                         })
                                       }
-                                      className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                                      className="w-full bg-transparent font-mono text-base font-bold luma-title focus:outline-none"
                                     />
                                   </div>
                                   <div>
@@ -1520,33 +1535,38 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
                             <div className="slate-well rounded-xl px-2.5 py-1.5">
                               <span className="text-[10px] luma-muted block">Вес (кг)</span>
                               <input
-                                type="number" inputMode="decimal"
-                                step="2.5"
+                                type="text"
+                                inputMode="decimal"
                                 placeholder="0"
                                 value={extraExWeight}
-                                onChange={(e) => setExtraExWeight(e.target.value)}
-                                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                                onChange={(e) => setExtraExWeight(sanitizeNumericDraft(e.target.value, true))}
+                                className="w-full bg-transparent font-mono tabular-nums text-base font-bold luma-title focus:outline-none"
                               />
                             </div>
                             <div className="slate-well rounded-xl px-2.5 py-1.5">
                               <span className="text-[10px] luma-muted block">Повторы</span>
-                              <input
-                                type="number" inputMode="decimal"
-                                min="1"
+                              <DraftNumberInput
+                                allowDecimal={false}
+                                integer
+                                min={1}
+                                max={200}
+                                fallback={extraExReps}
                                 value={extraExReps}
-                                onChange={(e) => setExtraExReps(parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                                onCommit={(val) => setExtraExReps(val)}
+                                className="w-full bg-transparent font-mono text-base font-bold luma-title focus:outline-none"
                               />
                             </div>
                             <div className="slate-well rounded-xl px-2.5 py-1.5">
                               <span className="text-[10px] luma-muted block">Подходы</span>
-                              <input
-                                type="number" inputMode="decimal"
-                                min="1"
-                                max="12"
+                              <DraftNumberInput
+                                allowDecimal={false}
+                                integer
+                                min={1}
+                                max={12}
+                                fallback={extraExSets}
                                 value={extraExSets}
-                                onChange={(e) => setExtraExSets(parseInt(e.target.value, 10) || 1)}
-                                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                                onCommit={(val) => setExtraExSets(val)}
+                                className="w-full bg-transparent font-mono text-base font-bold luma-title focus:outline-none"
                               />
                             </div>
                           </div>
