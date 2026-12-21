@@ -455,15 +455,15 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
                 </button>
               </div>
             </div>
-            <div className="ic-telemetry-track w-full h-[4px]">
+            <div className="ic-bar-track w-full">
               <div
-                style={{
-                  transform: `scaleX(${timerRatio})`,
-                  transformOrigin: 'left center',
-                  backgroundColor: isFinalCountdown ? 'var(--ic-signal)' : 'var(--ic-accent)',
-                  transition: 'transform 0.35s linear',
-                }}
-                className="w-full h-full rounded-full"
+                style={
+                  {
+                    '--ic-p': `${Math.max(0, Math.min(1, timerRatio))}`,
+                    '--ic-bar-color': isFinalCountdown ? 'var(--ic-status-warn-ink)' : 'var(--ic-accent)',
+                  } as React.CSSProperties
+                }
+                className={`ic-bar-fill ic-bar-fill--timer ${timerRatio > 0 ? 'is-timer' : ''}`}
               />
             </div>
           </div>

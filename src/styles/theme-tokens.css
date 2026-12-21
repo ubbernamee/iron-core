@@ -1217,43 +1217,172 @@ html.ic-theme-transition .luma-surface-pill {
 }
 
 
-/* ================= 10. TITANIUM-INSTRUMENT TELEMETRY & iOS INSET GROUPED ================= */
-/* Calibrated watch-dial ticks for progress bars & rest timers */
+/* ================= 10. CONTINUOUS SATIN PROGRESS BARS & iOS INSET GROUPED ================= */
+/* Unified smooth progress track (zero segments, recessed quiet surface) */
+.ic-bar-track,
 .ic-telemetry-track {
   position: relative;
-  height: 5px;
+  height: 4px;
   border-radius: 9999px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.075);
+  background: var(--ic-track-bg, rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.35);
 }
 
-.ic-telemetry-track::before {
+.ic-bar-track--sm {
+  height: 3px;
+}
+
+[data-theme="luma-light"] .ic-bar-track,
+[data-theme="luma-light"] .ic-telemetry-track {
+  background: rgba(17, 18, 20, 0.075);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.08);
+}
+
+@keyframes icBarShadowFlow {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+  }
+}
+
+@keyframes icBarShadowPulse {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.ic-bar-fill {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: var(--ic-bar-color, var(--ic-accent));
+  clip-path: inset(0 calc((1 - var(--ic-p, 0)) * 100%) 0 0 round 999px);
+  -webkit-clip-path: inset(0 calc((1 - var(--ic-p, 0)) * 100%) 0 0 round 999px);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.22);
+  transition:
+    clip-path 480ms var(--ic-ease-spring),
+    -webkit-clip-path 480ms var(--ic-ease-spring),
+    background-color var(--ic-dur-ui) ease;
+}
+
+[data-theme="luma-light"] .ic-bar-fill {
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.12);
+}
+
+.ic-bar-fill--timer {
+  transition:
+    clip-path 380ms linear,
+    -webkit-clip-path 380ms linear,
+    background-color var(--ic-dur-ui) ease;
+}
+
+.ic-bar-fill::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 2;
+  width: 55%;
   pointer-events: none;
-  background-image: repeating-linear-gradient(
+  opacity: 0;
+  background: linear-gradient(
     90deg,
-    transparent 0,
-    transparent 15px,
-    rgba(15, 17, 21, 0.55) 15px,
-    rgba(15, 17, 21, 0.55) 16.5px
+    transparent 0%,
+    rgba(0, 0, 0, 0.28) 28%,
+    rgba(255, 255, 255, 0.20) 50%,
+    rgba(0, 0, 0, 0.16) 72%,
+    transparent 100%
+  );
+  transform: translate3d(-100%, 0, 0);
+}
+
+[data-theme="luma-light"] .ic-bar-fill::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.10) 28%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(0, 0, 0, 0.06) 72%,
+    transparent 100%
   );
 }
 
-[data-theme="luma-light"] .ic-telemetry-track {
-  background: rgba(17, 18, 20, 0.08);
+.ic-bar-fill.is-drift::after {
+  opacity: 0.62;
+  animation: icBarShadowFlow 4.2s linear infinite;
 }
 
-[data-theme="luma-light"] .ic-telemetry-track::before {
-  background-image: repeating-linear-gradient(
+.ic-bar-fill.is-timer::after {
+  opacity: 0.92;
+  animation: icBarShadowFlow 2.6s linear infinite;
+}
+
+.ic-bar-fill.is-full::after {
+  width: 100%;
+  opacity: 0.22;
+  transform: none;
+  animation: none;
+  background: linear-gradient(
     90deg,
-    transparent 0,
-    transparent 15px,
-    rgba(255, 255, 255, 0.72) 15px,
-    rgba(255, 255, 255, 0.72) 16.5px
+    transparent 0%,
+    rgba(255, 255, 255, 0.18) 50%,
+    transparent 100%
   );
+}
+
+.ic-bar-sheen {
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.28) 28%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(0, 0, 0, 0.16) 72%,
+    transparent 100%
+  );
+  animation: icBarShadowPulse 1.05s var(--ic-ease-spring) forwards;
+}
+
+[data-theme="luma-light"] .ic-bar-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.10) 28%,
+    rgba(255, 255, 255, 0.36) 50%,
+    rgba(0, 0, 0, 0.06) 72%,
+    transparent 100%
+  );
+}
+
+/* Subtle non-breaking tick marker for real water liter marks */
+.ic-bar-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-0.5px);
+  pointer-events: none;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+[data-theme="luma-light"] .ic-bar-mark {
+  background: rgba(17, 18, 20, 0.16);
 }
 
 /* Precision Readiness Dial */
@@ -1352,17 +1481,19 @@ html.ic-theme-transition .luma-surface-pill {
 
 
 /* ================= 11. FLAGSHIP INTERACTIONS (PRECISION DIAL, SLIDER, STICKY HEADER, SUMMARY) ================= */
-/* Calibrated Precision Dial Track */
+/* Calibrated Precision Dial Track (borderless, soft edge fade directly on card surface) */
 .ic-dial-track {
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
 }
 
 [data-theme="luma-light"] .ic-dial-track {
-  background: rgba(17, 18, 20, 0.05);
-  border-color: rgba(17, 18, 20, 0.08);
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.06);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 /* Tactile Slide-to-Complete Track */
@@ -2631,6 +2762,7 @@ html[data-theme="luma-light"].ic-winter-mode .ic-winter-snowball-btn {
   .ic-compact-header *,
   .ic-segmented-thumb,
   .ic-bar-gpu,
+  .ic-bar-fill,
   .ic-popover-menu {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
@@ -2688,6 +2820,8 @@ html[data-theme="luma-light"].ic-winter-mode .ic-winter-snowball-btn {
   .ic-island-final-pulse,
   .ic-pr-sheen::after,
   .ic-water-shimmer,
+  .ic-bar-fill::after,
+  .ic-bar-sheen,
   .ic-set-lock-flash,
   .ic-set-lock-flash::after,
   .native-set-row-next::before,

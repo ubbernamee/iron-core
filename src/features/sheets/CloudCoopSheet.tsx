@@ -482,14 +482,21 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                       <AnimatedNumber value={weeklyStats.tonnage} /> / {weeklyDuelGoal} кг
                     </span>
                   </div>
-                  <div className="ic-telemetry-track w-full">
-                    <div
-                      style={{
-                        transform: `scaleX(${Math.min(1, Math.max(0, weeklyStats.tonnage / weeklyDuelGoal))})`,
-                        backgroundColor: 'var(--ic-accent)',
-                      }}
-                      className="ic-bar-gpu w-full h-full rounded-full"
-                    />
+                  <div className="ic-bar-track w-full">
+                    {(() => {
+                      const p = Math.min(1, Math.max(0, weeklyStats.tonnage / weeklyDuelGoal));
+                      return (
+                        <div
+                          style={
+                            {
+                              '--ic-p': `${p}`,
+                              '--ic-bar-color': 'var(--ic-accent)',
+                            } as React.CSSProperties
+                          }
+                          className={`ic-bar-fill ${p <= 0 ? '' : p >= 1 ? 'is-full' : 'is-drift'}`}
+                        />
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -524,14 +531,21 @@ export const CloudCoopSheet: React.FC<CloudCoopSheetProps> = ({
                         <AnimatedNumber value={ch.cur} /> / {ch.target} {ch.unit}
                       </span>
                     </div>
-                    <div className="ic-telemetry-track w-full">
-                      <div
-                        style={{
-                          transform: `scaleX(${Math.min(1, Math.max(0, pct / 100))})`,
-                          backgroundColor: 'var(--ic-accent)',
-                        }}
-                        className="ic-bar-gpu w-full h-full rounded-full"
-                      />
+                    <div className="ic-bar-track w-full">
+                      {(() => {
+                        const p = Math.min(1, Math.max(0, pct / 100));
+                        return (
+                          <div
+                            style={
+                              {
+                                '--ic-p': `${p}`,
+                                '--ic-bar-color': 'var(--ic-accent)',
+                              } as React.CSSProperties
+                            }
+                            className={`ic-bar-fill ${p <= 0 ? '' : p >= 1 ? 'is-full' : 'is-drift'}`}
+                          />
+                        );
+                      })()}
                     </div>
                   </div>
                 );

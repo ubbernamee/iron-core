@@ -136,15 +136,31 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
 
   const currentStepIndex = Math.round((value - min) / step);
   const totalSteps = Math.round((max - min) / step);
-  const ticks: { idx: number; offsetPx: number; isMajor: boolean; val: number }[] = [];
+  const isNearMultiple = (v: number, m: number) => Math.abs(v - Math.round(v / m) * m) < 1e-4;
+  const ticks: { idx: number; offsetPx: number; isMajor: boolean; isMid: boolean; val: number }[] = [];
   for (let d = -VISIBLE_TICKS_HALF; d <= VISIBLE_TICKS_HALF; d++) {
     const idx = currentStepIndex + d;
     if (idx < 0 || idx > totalSteps) continue;
+    const val = Number((min + idx * step).toFixed(2));
+    let isMajor = false;
+    let isMid = false;
+    if (Math.abs(step - 2.5) < 1e-4) {
+      isMajor = isNearMultiple(val, 10);
+      isMid = !isMajor && isNearMultiple(val, 5);
+    } else if (Math.abs(step - 1) < 1e-4) {
+      isMajor = val === min || isNearMultiple(val, 5);
+    } else if (Math.abs(step - 0.5) < 1e-4) {
+      isMajor = isNearMultiple(val, 5);
+      isMid = !isMajor && isNearMultiple(val, 1);
+    } else {
+      isMajor = isNearMultiple(val, step * 5);
+    }
     ticks.push({
       idx,
       offsetPx: d * PX_PER_STEP,
-      isMajor: idx % 5 === 0,
-      val: Number((min + idx * step).toFixed(2)),
+      isMajor,
+      isMid,
+      val,
     });
   }
 
@@ -182,59 +198,53 @@ export const PrecisionDial: React.FC<PrecisionDialProps> = React.memo(({
         </div>
       </div>
 
-      {/* Calibrated Interactive Ruler Track with Flick Inertia */}
+      {/* Calibrated Interactive Ruler Track with Soft Edge Mask (no recessed box) */}
       <div
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         style={{ touchAction: 'pan-y' }}
-        className="ic-dial-track relative h-10 rounded-xl overflow-hidden cursor-ew-resize"
+        className="ic-dial-track relative h-11 overflow-hidden cursor-ew-resize"
       >
+        {/* Single crisp center needle */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1 bottom-1 w-[2px] -translate-x-1/2 rounded-full z-10"
+          className="pointer-events-none absolute left-1/2 top-0.5 h-[22px] w-[1.5px] -translate-x-1/2 rounded-full z-10"
           style={{ backgroundColor: 'var(--ic-accent, #ffffff)' }}
         />
 
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+        <div className="pointer-events-none absolute inset-0">
           {ticks.map((t) => {
-            const stepDist = Math.abs(t.offsetPx) / PX_PER_STEP;
-            const distRatio = Math.min(1, stepDist / VISIBLE_TICKS_HALF);
-            // Gaussian optical crown magnification near center needle
-            const crownBoost = Math.exp(-(stepDist * stepDist) / 7.5);
-            const opacity = Math.max(0.12, Math.min(1, (1 - distRatio * 0.84) * (0.68 + crownBoost * 0.42)));
-            const barHeightPx = (t.isMajor ? 14 : 9) + crownBoost * (t.isMajor ? 7.5 : 5.5);
-            const isNearCenter = stepDist <= 1.25;
+            const isExact = Math.abs(t.val - value) < 1e-4;
+            const barHeightPx = t.isMajor ? 15 : t.isMid ? 11 : 7;
+            const tickOpacity = isExact ? 0 : t.isMajor ? 0.42 : t.isMid ? 0.26 : 0.16;
             return (
               <div
                 key={t.idx}
                 style={{
-                  transform: `translate3d(${t.offsetPx}px, 0, 0)`,
-                  opacity,
+                  left: '50%',
+                  transform: `translate3d(${t.offsetPx}px, 0, 0) translateX(-50%)`,
                 }}
-                className="absolute flex flex-col items-center justify-center"
+                className="absolute top-1.5 flex flex-col items-center"
               >
                 <div
                   style={{
-                    height: `${barHeightPx.toFixed(1)}px`,
-                    backgroundColor: isNearCenter
-                      ? 'var(--ic-accent)'
-                      : t.isMajor
-                      ? 'var(--ic-ink)'
-                      : 'var(--ic-ink-muted)',
-                    opacity: isNearCenter ? 0.95 : t.isMajor ? 0.72 : 0.45,
-                    transition: 'height 110ms ease-out, background-color 140ms ease',
+                    height: `${barHeightPx}px`,
+                    backgroundColor: 'var(--ic-ink)',
+                    opacity: tickOpacity,
                   }}
-                  className={`rounded-full ${t.isMajor ? 'w-[1.5px]' : 'w-[1px]'}`}
+                  className="w-[1px] rounded-full"
                 />
                 {t.isMajor && (
                   <span
                     style={{
-                      transform: `scale(${(0.92 + crownBoost * 0.18).toFixed(3)})`,
-                      color: isNearCenter ? 'var(--ic-ink)' : 'var(--ic-ink-muted)',
+                      color: isExact ? 'var(--ic-ink)' : 'var(--ic-ink-muted)',
+                      opacity: isExact ? 1 : 0.72,
                     }}
-                    className="text-[8px] font-mono tabular mt-0.5 leading-none transition-transform duration-100"
+                    className={`text-[9px] font-mono tabular-nums mt-1.5 leading-none ${
+                      isExact ? 'font-semibold' : 'font-normal'
+                    }`}
                   >
                     {t.val}
                   </span>

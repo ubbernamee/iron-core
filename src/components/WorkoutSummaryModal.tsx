@@ -179,10 +179,15 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = React.mem
                       {Math.round(pct)}%
                     </span>
                   </div>
-                  <div className="ic-telemetry-track w-full">
+                  <div className="ic-bar-track w-full">
                     <div
-                      style={{ width: `${Math.min(100, Math.round(pct))}%`, backgroundColor: 'var(--ic-accent)' }}
-                      className="h-full rounded-full ic-bar-spring"
+                      style={
+                        {
+                          '--ic-p': `${Math.max(0, Math.min(1, pct / 100))}`,
+                          '--ic-bar-color': 'var(--ic-accent)',
+                        } as React.CSSProperties
+                      }
+                      className={`ic-bar-fill ${pct <= 0 ? '' : pct >= 100 ? 'is-full' : 'is-drift'}`}
                     />
                   </div>
                 </div>

@@ -356,13 +356,15 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                       <div className="font-mono text-[10px] luma-muted">{winterSessions.length} трен. · {pct}%</div>
                     </div>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-[var(--ic-track-bg)] overflow-hidden border border-[var(--ic-divider)]">
+                  <div className="ic-bar-track w-full">
                     <div
-                      className="ic-bar-gpu w-full h-full rounded-full"
-                      style={{
-                        transform: `scaleX(${Math.max(0.04, Math.min(1, pct / 100))})`,
-                        background: 'linear-gradient(90deg, #38bdf8 0%, #7dd3fc 55%, #f472b6 100%)',
-                      }}
+                      className={`ic-bar-fill ${pct <= 0 ? '' : pct >= 100 ? 'is-full' : 'is-drift'}`}
+                      style={
+                        {
+                          '--ic-p': `${Math.max(0, Math.min(1, pct / 100))}`,
+                          '--ic-bar-color': 'linear-gradient(90deg, #38bdf8 0%, #7dd3fc 58%, #e8a0c4 100%)',
+                        } as React.CSSProperties
+                      }
                     />
                   </div>
                 </div>
