@@ -139,7 +139,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       NativeiOSBridge.haptic('light', hapticsEnabled);
                       setGender(g.id);
                     }}
-                    className={`py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                    className={`py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                       gender === g.id ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]' : 'slate-well luma-muted'
                     }`}
                   >
@@ -172,7 +172,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       NativeiOSBridge.haptic('light', hapticsEnabled);
                       setSeasonPhase(ph.id);
                     }}
-                    className={`py-2.5 rounded-xl text-[11px] font-semibold transition-all ${
+                    className={`py-2.5 rounded-xl text-[11px] font-semibold transition-colors ${
                       seasonPhase === ph.id
                         ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
                         : 'slate-well luma-muted'

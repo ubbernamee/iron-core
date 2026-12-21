@@ -586,7 +586,7 @@ export const FormCheckVision: React.FC<FormCheckVisionProps> = ({ isOpen, onClos
           <button
             type="button"
             onClick={resetVbtSet}
-            className="px-3 py-1.5 rounded-xl bg-black/65 backdrop-blur-md border border-white/15 text-[11px] font-mono font-semibold text-white active:scale-95"
+            className="px-3 py-1.5 rounded-xl bg-black/75 border border-white/15 text-[11px] font-mono font-semibold text-white active:scale-95"
           >
             Сброс подхода
           </button>

@@ -293,7 +293,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                           <span className="block text-[11px] font-semibold luma-title truncate">
                             {th.label}
                           </span>
-                          <span className="block text-[10px] luma-muted truncate">{th.sub}</span>
+                          <span className="block text-[10px] leading-tight luma-muted">{th.sub}</span>
                         </span>
                         {active && (
                           <span

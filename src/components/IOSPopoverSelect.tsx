@@ -185,7 +185,7 @@ export function IOSPopoverSelect<T extends string = string>({
         aria-expanded={isOpen}
         aria-label={ariaLabel}
         onClick={handleToggle}
-        className={`flex items-center justify-between gap-2 text-left transition-all active:scale-[0.99] focus:outline-none ${className}`}
+        className={`flex items-center justify-between gap-2 text-left transition-[transform,color,background-color,border-color] active:scale-[0.99] focus:outline-none ${className}`}
       >
         <span className="truncate">{selectedOption ? selectedOption.label : placeholder}</span>
         <ChevronDownIcon

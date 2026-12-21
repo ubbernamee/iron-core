@@ -355,7 +355,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
                   <div className="w-full flex-1 flex items-end">
                     <div
                       style={{ height: `${w.tonnage > 0 ? pct : 6}%` }}
-                      className={`w-full rounded-t-md transition-all ${
+                      className={`w-full rounded-t-md transition-colors ${
                         isCurrent
                           ? weeklyData.status.tone === 'deload'
                             ? 'bg-[#ff5a1f]'
@@ -388,7 +388,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
               type="button"
               disabled={exportingPeriod !== null}
               onClick={() => handleExportStory('month')}
-              className="px-3 py-1.5 rounded-full ic-mono-btn text-[11px] font-semibold active:scale-95 transition-all disabled:opacity-50"
+              className="px-3 py-1.5 rounded-full ic-mono-btn text-[11px] font-semibold active:scale-95 transition-[transform,opacity] disabled:opacity-50"
             >
               {exportingPeriod === 'month' ? 'Сборка...' : 'За месяц'}
             </button>
@@ -396,7 +396,7 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
               type="button"
               disabled={exportingPeriod !== null}
               onClick={() => handleExportStory('year')}
-              className="px-3 py-1.5 rounded-full luma-surface-tile text-[11px] font-medium luma-muted hover:luma-title active:scale-95 transition-all disabled:opacity-50"
+              className="px-3 py-1.5 rounded-full luma-surface-tile text-[11px] font-medium luma-muted hover:luma-title active:scale-95 transition-[transform,opacity] disabled:opacity-50"
             >
               {exportingPeriod === 'year' ? 'Сборка...' : 'За год'}
             </button>

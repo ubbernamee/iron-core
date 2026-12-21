@@ -346,7 +346,7 @@ export const LabVaultModal: React.FC<LabVaultModalProps> = ({
               stopCam();
               setTab('video');
             }}
-            className={`py-1.5 rounded-full text-xs font-semibold transition-all ${
+            className={`py-1.5 rounded-full text-xs font-semibold transition-colors ${
               tab === 'video' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
             }`}
           >
@@ -358,7 +358,7 @@ export const LabVaultModal: React.FC<LabVaultModalProps> = ({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setTab('photos');
             }}
-            className={`py-1.5 rounded-full text-xs font-semibold transition-all ${
+            className={`py-1.5 rounded-full text-xs font-semibold transition-colors ${
               tab === 'photos' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
             }`}
           >

@@ -698,7 +698,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
               NativeiOSBridge.haptic('light', hapticsEnabled);
               setLiveReps((r) => r + 1);
             }}
-            className="absolute right-4 bottom-4 px-4 py-3 rounded-2xl bg-[var(--ic-accent-soft)] border border-[var(--ic-accent-border)] backdrop-blur-md text-white font-mono text-xs font-bold active:scale-90"
+            className="absolute right-4 bottom-4 px-4 py-3 rounded-2xl bg-[var(--ic-card-solid)] border border-[var(--ic-accent-border)] text-white font-mono text-xs font-bold active:scale-90"
           >
             +1 Повт ({liveReps})
           </button>
@@ -745,7 +745,7 @@ export const HudVideoRecorder: React.FC<HudVideoRecorderProps> = ({
                       NativeiOSBridge.haptic('light', hapticsEnabled);
                       setHudTheme(th);
                     }}
-                    className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-bold transition-all ${
+                    className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-bold transition-colors ${
                       hudTheme === th
                         ? 'bg-[var(--ic-accent)] text-[var(--ic-accent-fg)]'
                         : 'bg-white/[0.07] text-white/65'

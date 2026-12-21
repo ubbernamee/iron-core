@@ -99,7 +99,7 @@ export const ExerciseSwapSheet: React.FC<ExerciseSwapSheetProps> = ({
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setMode('matched');
               }}
-              className={`py-1.5 rounded-full text-[11px] font-semibold transition-all ${
+              className={`py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
                 effectiveMode === 'matched' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
               }`}
             >
@@ -111,7 +111,7 @@ export const ExerciseSwapSheet: React.FC<ExerciseSwapSheetProps> = ({
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setMode('directory');
               }}
-              className={`py-1.5 rounded-full text-[11px] font-semibold transition-all ${
+              className={`py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
                 effectiveMode === 'directory' ? 'ic-mono-pill-active luma-title' : 'luma-muted'
               }`}
             >
@@ -147,7 +147,7 @@ export const ExerciseSwapSheet: React.FC<ExerciseSwapSheetProps> = ({
                   NativeiOSBridge.haptic('light', hapticsEnabled);
                   setEquipFilter(f.id);
                 }}
-                className={`px-2.5 py-1.5 rounded-full text-[11px] font-medium shrink-0 transition-all active:scale-95 ${
+                className={`px-2.5 py-1.5 rounded-full text-[11px] font-medium shrink-0 transition-[transform,background-color,border-color,color] active:scale-95 ${
                   active
                     ? 'luma-primary-btn'
                     : 'luma-surface-tile luma-muted border border-[var(--ic-card-border)]'

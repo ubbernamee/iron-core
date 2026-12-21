@@ -191,7 +191,7 @@ export const IronCoreProModal: React.FC<IronCoreProModalProps> = ({
                     NativeiOSBridge.haptic('light', hapticsEnabled);
                     setSelectedPlan(plan.id);
                   }}
-                  className={`w-full rounded-2xl p-3.5 text-left border transition-all active:scale-[0.99] flex items-center justify-between gap-3 ${
+                  className={`w-full rounded-2xl p-3.5 text-left border transition-[transform,background-color,border-color,color] active:scale-[0.99] flex items-center justify-between gap-3 ${
                     active
                       ? 'bg-[var(--ic-accent-soft)] border-[var(--ic-accent)]'
                       : 'slate-well border-[var(--ic-card-border)]'

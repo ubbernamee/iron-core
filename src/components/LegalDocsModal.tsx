@@ -67,7 +67,7 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ hapticsEnabled }
                 NativeiOSBridge.haptic('light', hapticsEnabled);
                 setTab(t.id);
               }}
-              className={`py-1.5 rounded-full text-[11px] font-semibold transition-all ${
+              className={`py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
                 tab === t.id ? 'ic-mono-pill-active luma-title' : 'luma-muted'
               }`}
             >
