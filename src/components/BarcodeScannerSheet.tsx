@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
 import { clampFiniteNumber, sanitizePlainText } from '../utils/security';
 import { BottomSheet } from './BottomSheet';
+import { sanitizeNumericDraft } from '../utils/numericInput';
 
 export interface ScannedFoodResult {
   name: string;
@@ -174,12 +175,12 @@ export const BarcodeScannerSheet: React.FC<BarcodeScannerSheetProps> = ({
             type="text"
             inputMode="numeric"
             value={barcodeInput}
-            onChange={(e) => setBarcodeInput(e.target.value)}
+            onChange={(e) => setBarcodeInput(sanitizeNumericDraft(e.target.value, false))}
             onKeyDown={(e) => {
               if (e.key === 'Enter') lookupBarcode(barcodeInput);
             }}
             placeholder="Введи цифры штрихкода (EAN-13)..."
-            className="flex-1 slate-well rounded-xl px-3 py-2.5 text-xs font-mono luma-title focus:outline-none"
+            className="flex-1 slate-well rounded-xl px-3 py-2.5 text-base font-mono tabular-nums luma-title focus:outline-none"
           />
           <button
             type="button"

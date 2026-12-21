@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { clampOnBlur, parseNumericDraft, sanitizeNumericDraft } from '../utils/numericInput';
 import { formatTime } from '../engine/math';
 import { playRestTimerAlert } from '../engine/timerAlert';
 import { MealTemplate } from '../types';
@@ -254,19 +255,24 @@ export const CookModeModal: React.FC<CookModeModalProps> = React.memo(({
               className="flex-1 min-w-0 slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-2 text-xs luma-title focus:outline-none"
             />
             <input
-              type="number" inputMode="decimal"
-              min={1}
-              max={180}
+              type="text"
+              inputMode="decimal"
               value={customMin}
-              onChange={(e) => setCustomMin(e.target.value)}
-              className="w-16 slate-well border border-[var(--ic-card-border)] rounded-xl px-2.5 py-2 text-xs font-mono text-center luma-title focus:outline-none"
+              onChange={(e) => setCustomMin(sanitizeNumericDraft(e.target.value, true))}
+              onBlur={() => {
+                if (customMin.trim()) {
+                  setCustomMin(String(clampOnBlur(customMin, { min: 1, max: 180, fallback: 10 })));
+                }
+              }}
+              className="w-16 slate-well border border-[var(--ic-card-border)] rounded-xl px-2.5 py-2 text-base font-mono tabular-nums text-center luma-title focus:outline-none"
             />
             <button
               type="button"
               onClick={() => {
-                const m = Number(customMin);
-                if (!Number.isFinite(m) || m <= 0) return;
-                addTimer(customLabel || `Таймер ${m}м`, m);
+                const m = parseNumericDraft(customMin);
+                if (m === null || m <= 0) return;
+                const safeM = Math.max(1, Math.min(180, m));
+                addTimer(customLabel || `Таймер ${safeM}м`, safeM);
                 setCustomLabel('');
               }}
               className="luma-primary-btn h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 active:scale-95"

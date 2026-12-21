@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { DraftNumberInput } from './DraftNumberInput';
 import { calculatePlatesPerSide, roundToStep } from '../engine/math';
 import { ExerciseConfig, ExerciseId, WorkoutSessionRecord } from '../types';
 import { AccentPreset, VisualTheme } from '../utils/appHelpers';
@@ -256,11 +257,16 @@ export const StrengthPassportWidgets: React.FC<StrengthPassportWidgetsProps> = (
                   Цель (сейчас {cur1RM} кг)
                 </div>
                 <div className="flex items-center gap-1.5 mt-1">
-                  <input
-                    type="number" inputMode="decimal"
-                    step="2.5"
-                    value={targetKg || ''}
-                    onChange={(e) => setTargetKg(parseFloat(e.target.value) || 0)}
+                  <DraftNumberInput
+                    allowDecimal
+                    min={0}
+                    max={600}
+                    fallback={cur1RM}
+                    value={targetKg}
+                    onCommit={(val) => setTargetKg(val)}
+                    onLiveChange={(parsed) => {
+                      if (parsed !== null && parsed >= 0) setTargetKg(parsed);
+                    }}
                     className="w-20 bg-transparent border border-[var(--ic-card-border)] rounded-lg px-2 py-1 ic-metric-display text-[18px] font-semibold luma-title focus:outline-none"
                   />
                   <span className="font-mono text-xs luma-muted">кг</span>

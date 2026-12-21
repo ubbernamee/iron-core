@@ -62,6 +62,8 @@ const QuickAddMealSheet = lazy(() =>
 );
 import { SystemDialogs } from './features/sheets/SystemDialogs';
 import { getDefaultMealSlotByHour } from './utils/kitchenEngine';
+import { DraftNumberInput } from './components/DraftNumberInput';
+import { parseNumericDraft, sanitizeNumericDraft } from './utils/numericInput';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { FloatingTabDock } from './components/FloatingTabDock';
 import {
@@ -2144,8 +2146,8 @@ export default function App() {
     const clean = extraExName.trim();
     if (!clean) return;
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-    const parsedW = parseFloat(extraExWeight);
-    const weightVal = !Number.isNaN(parsedW) && parsedW > 0 ? parsedW : null;
+    const parsedW = parseNumericDraft(extraExWeight);
+    const weightVal = parsedW !== null && parsedW > 0 ? parsedW : null;
     rememberWeightForName(clean, weightVal);
     const newItem: ExtraWorkoutItem = {
       id: `extra-${Date.now()}`,
@@ -2195,9 +2197,9 @@ export default function App() {
     const clean = (presetName || fsName).trim();
     if (!clean) return;
     NativeiOSBridge.haptic('medium', iosSettings.hapticsEnabled);
-    const parsedW = parseFloat(fsWeight);
+    const parsedW = parseNumericDraft(fsWeight);
     const memW = weightMemory[normalizeExKey(clean)] ?? null;
-    const weightVal = !Number.isNaN(parsedW) && parsedW > 0 ? parsedW : presetName ? memW : null;
+    const weightVal = parsedW !== null && parsedW > 0 ? parsedW : presetName ? memW : null;
     rememberWeightForName(clean, weightVal);
     const newItem: ExtraWorkoutItem = {
       id: `fs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -2279,7 +2281,7 @@ export default function App() {
 
   const handleUpdate1RM = (id: ExerciseId, newVal: string | number) => {
     NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
-    const num = typeof newVal === 'number' ? newVal : parseFloat(newVal);
+    const num = typeof newVal === 'number' ? newVal : parseNumericDraft(newVal) ?? 0;
     setExercises((prev) =>
       prev.map((ex) => {
         if (ex.id !== id) return ex;
@@ -2440,10 +2442,10 @@ export default function App() {
       id: `custom-${Date.now()}`,
       category: customRecCat,
       name: cleanName,
-      kcal: parseInt(customRecKcal, 10) || 0,
-      p: parseInt(customRecP, 10) || 0,
-      f: parseInt(customRecF, 10) || 0,
-      c: parseInt(customRecC, 10) || 0,
+      kcal: Math.round(parseNumericDraft(customRecKcal) ?? 0),
+      p: Math.round(parseNumericDraft(customRecP) ?? 0),
+      f: Math.round(parseNumericDraft(customRecF) ?? 0),
+      c: Math.round(parseNumericDraft(customRecC) ?? 0),
       portionNote: 'Свой рецепт',
       video: '',
       ingredients: customRecIng.trim() || 'Ингредиенты не указаны',
@@ -4378,17 +4380,17 @@ export default function App() {
               ).map((field) => (
                 <div key={field.key} className="p-2 rounded-xl slate-well">
                   <div className="text-[10px] luma-muted">{field.label}</div>
-                  <input
-                    type="number" inputMode="decimal"
+                  <DraftNumberInput
+                    allowDecimal={false}
+                    integer
                     min={0}
                     max={field.max}
+                    fallback={0}
                     value={pendingAiMeal[field.key]}
-                    onChange={(e) => {
-                      const raw = Number(e.target.value);
-                      const safeVal = Number.isFinite(raw) ? Math.max(0, Math.min(field.max, Math.round(raw))) : 0;
-                      setPendingAiMeal((prev) => (prev ? { ...prev, [field.key]: safeVal } : null));
+                    onCommit={(val) => {
+                      setPendingAiMeal((prev) => (prev ? { ...prev, [field.key]: val } : null));
                     }}
-                    className="w-full mt-1 bg-transparent font-mono font-bold text-sm ic-signal-text focus:outline-none"
+                    className="w-full mt-1 bg-transparent font-mono font-bold text-base ic-signal-text focus:outline-none"
                   />
                 </div>
               ))}
@@ -4932,19 +4934,26 @@ export default function App() {
                   -0.5
                 </button>
                 <div className="flex items-baseline justify-center gap-1 bg-[var(--ic-card-bg)] rounded-xl px-2.5 min-h-[44px] min-w-[82px]">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.5"
+                  <DraftNumberInput
+                    allowDecimal
+                    min={0}
+                    max={300}
+                    fallback={nutritionLog.bodyweight || 0}
                     aria-label="Вес тела в килограммах"
-                    value={nutritionLog.bodyweight || ''}
-                    onChange={(e) =>
+                    value={nutritionLog.bodyweight || null}
+                    onEmptyBlur={() =>
                       setNutritionLog((prev) => ({
                         ...prev,
-                        bodyweight: parseFloat(e.target.value) || 0,
+                        bodyweight: 0,
                       }))
                     }
-                    className="w-12 text-center bg-transparent font-mono tabular text-[16px] font-bold luma-title focus:outline-none py-2.5"
+                    onCommit={(val) =>
+                      setNutritionLog((prev) => ({
+                        ...prev,
+                        bodyweight: val,
+                      }))
+                    }
+                    className="w-12 text-center bg-transparent font-mono text-[16px] font-bold luma-title focus:outline-none py-2.5"
                   />
                   <span className="font-mono text-[11px] luma-muted">кг</span>
                 </div>
@@ -5052,37 +5061,41 @@ export default function App() {
             <div className="slate-well rounded-xl p-2">
               <span className="text-[10px] luma-muted block">Ккал</span>
               <input
-                type="number" inputMode="decimal"
+                type="text"
+                inputMode="numeric"
                 value={customRecKcal}
-                onChange={(e) => setCustomRecKcal(e.target.value)}
-                className="w-full bg-transparent font-mono text-xs font-bold text-amber-300 focus:outline-none"
+                onChange={(e) => setCustomRecKcal(sanitizeNumericDraft(e.target.value, false))}
+                className="w-full bg-transparent font-mono tabular-nums text-base font-bold text-amber-300 focus:outline-none"
               />
             </div>
             <div className="slate-well rounded-xl p-2">
               <span className="text-[10px] luma-muted block">Белки</span>
               <input
-                type="number" inputMode="decimal"
+                type="text"
+                inputMode="decimal"
                 value={customRecP}
-                onChange={(e) => setCustomRecP(e.target.value)}
-                className="w-full bg-transparent font-mono text-xs font-bold text-teal-300 focus:outline-none"
+                onChange={(e) => setCustomRecP(sanitizeNumericDraft(e.target.value, true))}
+                className="w-full bg-transparent font-mono tabular-nums text-base font-bold text-teal-300 focus:outline-none"
               />
             </div>
             <div className="slate-well rounded-xl p-2">
               <span className="text-[10px] luma-muted block">Жиры</span>
               <input
-                type="number" inputMode="decimal"
+                type="text"
+                inputMode="decimal"
                 value={customRecF}
-                onChange={(e) => setCustomRecF(e.target.value)}
-                className="w-full bg-transparent font-mono text-xs font-bold luma-title focus:outline-none"
+                onChange={(e) => setCustomRecF(sanitizeNumericDraft(e.target.value, true))}
+                className="w-full bg-transparent font-mono tabular-nums text-base font-bold luma-title focus:outline-none"
               />
             </div>
             <div className="slate-well rounded-xl p-2">
               <span className="text-[10px] luma-muted block">Углев.</span>
               <input
-                type="number" inputMode="decimal"
+                type="text"
+                inputMode="decimal"
                 value={customRecC}
-                onChange={(e) => setCustomRecC(e.target.value)}
-                className="w-full bg-transparent font-mono text-xs font-bold ic-signal-text focus:outline-none"
+                onChange={(e) => setCustomRecC(sanitizeNumericDraft(e.target.value, true))}
+                className="w-full bg-transparent font-mono tabular-nums text-base font-bold ic-signal-text focus:outline-none"
               />
             </div>
           </div>

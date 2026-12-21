@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Sparkline1RM } from '../../components/AnalyticsWidgets';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
+import { DraftNumberInput } from '../../components/DraftNumberInput';
 import { IOSPopoverSelect } from '../../components/IOSPopoverSelect';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { PrecisionDial } from '../../components/PrecisionDial';
@@ -189,11 +190,13 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = React.memo(({
                               -2.5
                             </button>
                             <div className="flex items-baseline slate-well border border-[var(--ic-card-border)] rounded-xl px-3 py-1.5">
-                              <input
-                                type="number" inputMode="decimal"
-                                step="2.5"
-                                value={ex.oneRepMax || ''}
-                                onChange={(e) => handleUpdate1RM(ex.id, e.target.value)}
+                              <DraftNumberInput
+                                allowDecimal
+                                min={0}
+                                max={600}
+                                fallback={ex.oneRepMax}
+                                value={ex.oneRepMax}
+                                onCommit={(val) => handleUpdate1RM(ex.id, val)}
                                 className="w-16 text-center bg-transparent ic-metric-display text-[18px] font-semibold luma-title focus:outline-none"
                               />
                               <span className="text-xs luma-muted font-mono">кг</span>

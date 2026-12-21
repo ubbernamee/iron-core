@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { EXERCISE_CATALOG } from '../data/exerciseCatalog';
 import { NativeiOSBridge } from '../engine/iosBridge';
+import { DraftNumberInput } from './DraftNumberInput';
 import { roundToStep } from '../engine/math';
 import {
   ExerciseConfig,
@@ -615,15 +616,16 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
                             >
                               -
                             </button>
-                            <input
-                              type="number"
-                              inputMode="numeric"
+                            <DraftNumberInput
+                              allowDecimal={false}
+                              integer
                               min={1}
                               max={12}
+                              fallback={it.sets}
                               aria-label="Подходы"
                               value={it.sets}
-                              onChange={(e) => updateItem(it.id, { sets: Math.max(1, Math.min(12, parseInt(e.target.value, 10) || 1)) })}
-                              className="w-10 text-center bg-transparent font-mono tabular text-[16px] font-bold luma-title focus:outline-none"
+                              onCommit={(val) => updateItem(it.id, { sets: val })}
+                              className="w-10 text-center bg-transparent font-mono text-[16px] font-bold luma-title focus:outline-none"
                             />
                             <button
                               type="button"
@@ -654,15 +656,16 @@ export const ProgramStudio: React.FC<ProgramStudioProps> = React.memo(({
                             >
                               -
                             </button>
-                            <input
-                              type="number"
-                              inputMode="numeric"
+                            <DraftNumberInput
+                              allowDecimal={false}
+                              integer
                               min={1}
                               max={30}
+                              fallback={it.reps}
                               aria-label="Повторения"
                               value={it.reps}
-                              onChange={(e) => updateItem(it.id, { reps: Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 1)) })}
-                              className="w-10 text-center bg-transparent font-mono tabular text-[16px] font-bold luma-title focus:outline-none"
+                              onCommit={(val) => updateItem(it.id, { reps: val })}
+                              className="w-10 text-center bg-transparent font-mono text-[16px] font-bold luma-title focus:outline-none"
                             />
                             <button
                               type="button"

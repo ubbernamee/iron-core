@@ -5,6 +5,7 @@ import { NativeiOSBridge } from '../../engine/iosBridge';
 import type { MealTemplate, NutritionDayRecord } from '../../types';
 import { QUICK_SNACK_PRESETS, type MealSlot } from '../../utils/appHelpers';
 import { calcMacrosKcal } from '../../utils/kitchenEngine';
+import { parseNumericDraft, sanitizeNumericDraft } from '../../utils/numericInput';
 
 const SLOTS: MealSlot[] = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
 const SCALES = [0.5, 1, 1.5] as const;
@@ -115,10 +116,10 @@ export const QuickAddMealSheet: React.FC<QuickAddMealSheetProps> = React.memo(({
     return list.slice(0, 12);
   }, [recentAndCatalog, trimmedQuery]);
 
-  const parsedP = parseFloat(pInput) || 0;
-  const parsedF = parseFloat(fInput) || 0;
-  const parsedC = parseFloat(cInput) || 0;
-  const parsedKcal = parseInt(kcalInput, 10) || 0;
+  const parsedP = parseNumericDraft(pInput) ?? 0;
+  const parsedF = parseNumericDraft(fInput) ?? 0;
+  const parsedC = parseNumericDraft(cInput) ?? 0;
+  const parsedKcal = Math.round(parseNumericDraft(kcalInput) ?? 0);
   const autoKcal = calcMacrosKcal(parsedP, parsedF, parsedC);
   const effectiveKcal = parsedKcal > 0 ? parsedKcal : autoKcal;
 
@@ -421,45 +422,45 @@ export const QuickAddMealSheet: React.FC<QuickAddMealSheetProps> = React.memo(({
               <div className="slate-well rounded-xl px-3 py-2 border border-[var(--ic-card-border)]">
                 <label className="text-[10.5px] luma-muted block">Ккал</label>
                 <input
-                  type="number"
-                  inputMode="decimal"
+                  type="text"
+                  inputMode="numeric"
                   placeholder={autoKcal > 0 ? String(autoKcal) : '250'}
                   value={kcalInput}
-                  onChange={(e) => setKcalInput(e.target.value)}
-                  className="w-full bg-transparent font-mono tabular text-[16px] font-bold ic-signal-text focus:outline-none mt-0.5"
+                  onChange={(e) => setKcalInput(sanitizeNumericDraft(e.target.value, false))}
+                  className="w-full bg-transparent font-mono tabular-nums text-[16px] font-bold ic-signal-text focus:outline-none mt-0.5"
                 />
               </div>
               <div className="slate-well rounded-xl px-3 py-2 border border-[var(--ic-card-border)]">
                 <label className="text-[10.5px] luma-muted block">Белки (г)</label>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="decimal"
                   placeholder="20"
                   value={pInput}
-                  onChange={(e) => setPInput(e.target.value)}
-                  className="w-full bg-transparent font-mono tabular text-[16px] font-bold luma-title focus:outline-none mt-0.5"
+                  onChange={(e) => setPInput(sanitizeNumericDraft(e.target.value, true))}
+                  className="w-full bg-transparent font-mono tabular-nums text-[16px] font-bold luma-title focus:outline-none mt-0.5"
                 />
               </div>
               <div className="slate-well rounded-xl px-3 py-2 border border-[var(--ic-card-border)]">
                 <label className="text-[10.5px] luma-muted block">Жиры (г)</label>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="decimal"
                   placeholder="8"
                   value={fInput}
-                  onChange={(e) => setFInput(e.target.value)}
-                  className="w-full bg-transparent font-mono tabular text-[16px] font-bold luma-title focus:outline-none mt-0.5"
+                  onChange={(e) => setFInput(sanitizeNumericDraft(e.target.value, true))}
+                  className="w-full bg-transparent font-mono tabular-nums text-[16px] font-bold luma-title focus:outline-none mt-0.5"
                 />
               </div>
               <div className="slate-well rounded-xl px-3 py-2 border border-[var(--ic-card-border)]">
                 <label className="text-[10.5px] luma-muted block">Углев. (г)</label>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="decimal"
                   placeholder="25"
                   value={cInput}
-                  onChange={(e) => setCInput(e.target.value)}
-                  className="w-full bg-transparent font-mono tabular text-[16px] font-bold luma-title focus:outline-none mt-0.5"
+                  onChange={(e) => setCInput(sanitizeNumericDraft(e.target.value, true))}
+                  className="w-full bg-transparent font-mono tabular-nums text-[16px] font-bold luma-title focus:outline-none mt-0.5"
                 />
               </div>
             </div>
