@@ -120,46 +120,6 @@ export const SettingsAppearanceTab: React.FC<SettingsAppearanceTabProps> = ({
 
   return (
     <div key="appearance" className={`space-y-3 ${subTabAnimClass}`}>
-      {/* Live Mini UI Preview */}
-      <div className="ic-grouped-section">
-        <div className="ic-grouped-row space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: 'var(--ic-accent)' }}
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold luma-title truncate">
-                  Жим лёжа · Подход 3 из 4
-                </div>
-                <div className="text-[10.5px] luma-muted">
-                  Живое превью выбранного материала
-                </div>
-              </div>
-            </div>
-            <span
-              className="px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0"
-              style={{
-                backgroundColor: 'var(--ic-accent)',
-                color: 'var(--ic-accent-fg)',
-              }}
-            >
-              Готово
-            </span>
-          </div>
-          <div className="w-full h-1.5 rounded-full overflow-hidden bg-[var(--ic-track-bg)]">
-            <div
-              className="ic-bar-gpu h-full w-full rounded-full"
-              style={{
-                backgroundColor: 'var(--ic-accent)',
-                transform: 'scaleX(0.72)',
-              }}
-            />
-          </div>
-        </div>
-      </div>
-
       {/* Materials (2x3 real CSS surface swatches) + Signal Accent */}
       <div className="ic-grouped-section">
         <div className="ic-grouped-row space-y-2.5">

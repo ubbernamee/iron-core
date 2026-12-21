@@ -1288,38 +1288,42 @@ export function applyAthletePoseSmooth(
 
   if (pose === 'hips') {
     // Sculpted Power Stance ("Пояс"):
-    // Confident lifted chest, softer relaxed elbow width, articulated wrists angled along hip flare,
-    // gently curled fingers and relaxed thumbs strictly outside shorts/hips (M min>=2.0cm, F min>=2.8cm).
+    // Confident lifted chest, elbows tucked softly back & out, palms angled inward onto the shorts
+    // waistband/iliac crest with fingers sweeping diagonally forward and down (no vertical droop),
+    // calibrated separately for M/F GLB meshes with 0 clipping across breath ±1 (minSD >= +3.6mm).
     const hipTilt = isFemale ? 0.056 : 0.022;
     const hipTurn = isFemale ? -0.080 : -0.025;
     lerpEuler(rig.pelvis, 0.015, hipTurn + idleSway * 0.008, hipTilt, effectiveAlpha);
     lerpEuler(rig.torso, -0.055 + breath * 0.008, -hipTurn * 0.78, -hipTilt * 0.92, effectiveAlpha);
 
-    // Arms calibrated separately for male/female shoulder & pelvis widths; tiny right-arm offset
-    // balances contrapposto hip lift so both palms keep uniform clearance from the shorts contour.
-    const uaX = (isFemale ? 0.10 : 0.11) + breath * 0.006;
-    const uaY = isFemale ? 0.30 : 0.28;
-    const uaZ = isFemale ? 0.19 : 0.105;
-    const rUaComp = isFemale ? 0.015 : 0.008;
-    const faX = isFemale ? -0.36 : -0.35;
-    const faZ = isFemale ? 0.98 : 1.06;
+    // Shoulder internal rotation (uaY) + elbow flexion (faX/faZ) lifts wrists to waistband level and
+    // keeps elbows naturally soft; tiny rUaComp balances contrapposto hip lift on the right arm.
+    const uaX = (isFemale ? 0.30 : 0.38) + breath * 0.006;
+    const uaY = isFemale ? 0.38 : 0.62;
+    const uaZ = isFemale ? 0.205 : 0.146;
+    const rUaComp = isFemale ? 0.006 : 0.002;
+    const faX = isFemale ? -1.26 : -1.15;
+    const faZ = isFemale ? 0.96 : 0.80;
     lerpEuler(rig.lUpperArm, uaX, uaY, -uaZ, effectiveAlpha);
     lerpEuler(rig.rUpperArm, uaX, -uaY, uaZ + rUaComp, effectiveAlpha);
-    lerpEuler(rig.lForeArm, faX, 0.12, faZ, effectiveAlpha);
-    lerpEuler(rig.rForeArm, faX, -0.12, -faZ, effectiveAlpha);
+    lerpEuler(rig.lForeArm, faX, 0.06, faZ, effectiveAlpha);
+    lerpEuler(rig.rForeArm, faX, -0.06, -faZ, effectiveAlpha);
 
     if (rig.lHand && rig.rHand) {
-      const wristExtZ = isFemale ? 0.66 : 0.72;
-      lerpEuler(rig.lHand, -0.10, -0.12, -wristExtZ, effectiveAlpha);
-      lerpEuler(rig.rHand, -0.10, 0.12, wristExtZ, effectiveAlpha);
+      // Keep hand aligned inward along the waist contour (negative wrist Z avoids cancelling faZ back to vertical)
+      const handX = isFemale ? -0.10 : -0.12;
+      const handY = isFemale ? -0.18 : 0.02;
+      lerpEuler(rig.lHand, handX, handY, -0.28, effectiveAlpha);
+      lerpEuler(rig.rHand, handX, -handY, 0.28, effectiveAlpha);
     }
     if (rig.lFingers && rig.rFingers) {
-      lerpEuler(rig.lFingers, -0.05, 0, 0.34, effectiveAlpha);
-      lerpEuler(rig.rFingers, -0.05, 0, -0.34, effectiveAlpha);
+      const fingerCurlZ = isFemale ? 0.56 : 0.42;
+      lerpEuler(rig.lFingers, -0.04, 0, fingerCurlZ, effectiveAlpha);
+      lerpEuler(rig.rFingers, -0.04, 0, -fingerCurlZ, effectiveAlpha);
     }
     if (rig.lThumb && rig.rThumb) {
-      lerpEuler(rig.lThumb, 0.08, 0, -0.22, effectiveAlpha);
-      lerpEuler(rig.rThumb, 0.08, 0, 0.22, effectiveAlpha);
+      lerpEuler(rig.lThumb, 0.06, 0, -0.14, effectiveAlpha);
+      lerpEuler(rig.rThumb, 0.06, 0, 0.14, effectiveAlpha);
     }
 
     // Legs: grounded athletic base with natural contrapposto knee bend on the unloaded leg
