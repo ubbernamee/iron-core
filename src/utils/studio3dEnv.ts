@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
 /**
  * Custom Dark Graphite Studio PMREM environment with dual vertical softboxes,
@@ -99,64 +97,6 @@ export function getMicroReliefBumpMap(): THREE.CanvasTexture {
   cachedBumpTex = tex;
   return tex;
 }
-
-export interface DracoGLTFLoaderOptions {
-  /** When true, initializes DRACOLoader immediately instead of lazily on first load/parse. */
-  eagerDraco?: boolean;
-  /** Optional custom Draco decoder path. */
-  decoderPath?: string;
-}
-
-const DEFAULT_DRACO_DECODER_PATH =
-  'https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/gltf/';
-
-/**
- * Returns a GLTFLoader pre-configured with lazy DRACOLoader for compressed .glb meshes.
- * DRACOLoader is instantiated only when `load` or `parse` is actually invoked (unless `eagerDraco: true`),
- * preventing unnecessary worker initialization when no custom .glb is loaded.
- */
-export function createDracoGLTFLoader(
-  options?: DracoGLTFLoaderOptions
-): { loader: GLTFLoader; dispose: () => void } {
-  const loader = new GLTFLoader();
-  let draco: DRACOLoader | null = null;
-  const decoderPath = options?.decoderPath ?? DEFAULT_DRACO_DECODER_PATH;
-
-  const ensureDraco = () => {
-    if (!draco) {
-      draco = new DRACOLoader();
-      draco.setDecoderPath(decoderPath);
-      loader.setDRACOLoader(draco);
-    }
-  };
-
-  if (options?.eagerDraco) {
-    ensureDraco();
-  } else {
-    const origLoad = loader.load.bind(loader);
-    loader.load = ((url, onLoad, onProgress, onError) => {
-      ensureDraco();
-      return origLoad(url, onLoad, onProgress, onError);
-    }) as GLTFLoader['load'];
-
-    const origParse = loader.parse.bind(loader);
-    loader.parse = ((data, path, onLoad, onError) => {
-      ensureDraco();
-      return origParse(data, path, onLoad, onError);
-    }) as GLTFLoader['parse'];
-  }
-
-  return {
-    loader,
-    dispose: () => {
-      if (draco) {
-        draco.dispose();
-        draco = null;
-      }
-    },
-  };
-}
-
 
 let cachedKnurlTex: THREE.CanvasTexture | null = null;
 let cachedRackTex: THREE.CanvasTexture | null = null;

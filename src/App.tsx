@@ -6,13 +6,15 @@ const RecipesTab = lazy(() => import('./features/recipes/RecipesTab').then((m) =
 const KitchenTab = lazy(() => import('./features/kitchen/KitchenTab').then((m) => ({ default: m.KitchenTab })));
 const AnalyticsTab = lazy(() => import('./features/analytics/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab })));
 import { WorkoutTab } from './features/workout/WorkoutTab';
-import { CoopLiveHudBar, CoopNudgeOverlay, CoopPartnerWorkoutScreen } from './components/CoopPartnerView';
+import { CoopLiveHudBar, CoopNudgeOverlay } from './components/CoopPartnerView';
+const CoopPartnerWorkoutScreen = lazy(() =>
+  import('./components/CoopPartnerWorkoutScreen').then((m) => ({ default: m.CoopPartnerWorkoutScreen }))
+);
 import { coopStore, resolveCoopNudgeIcon, useCoopStore } from './stores/coopStore';
 const ProgramsSheet = lazy(() => import('./features/sheets/ProgramsSheet').then((m) => ({ default: m.ProgramsSheet })));
 const SettingsSheet = lazy(() => import('./features/sheets/SettingsSheet').then((m) => ({ default: m.SettingsSheet })));
 const CloudCoopSheet = lazy(() => import('./features/sheets/CloudCoopSheet').then((m) => ({ default: m.CloudCoopSheet })));
 import { RestTimerEdgeBar } from './components/AnalyticsWidgets';
-import { generateWorkoutSummaryBlob } from './utils/workoutSummaryCard';
 import { BottomSheet } from './components/BottomSheet';
 import { registerAppStageElement, setSheetStageOpen } from './utils/sheetStageBridge';
 import { IOSPopoverSelect } from './components/IOSPopoverSelect';
@@ -38,7 +40,6 @@ import {
   telemetry80Store,
   useAppUI80,
 } from './stores/appExternalStores';
-import { downloadTextFile, openPrintableCycleReport } from './utils/cycleReportExport';
 import {
   formatCloudSyncLabel,
   refreshEntitlementFromServer,
@@ -49,16 +50,29 @@ import {
 import { subscribeShakeGesture } from './services/motionSensors';
 import { appendActionEvent, popLatestUndoableEvent, MealLogPayload, SetToggledPayload } from './storage/eventLog';
 import { runViewTransition } from './utils/viewTransition';
-import { WorkoutNavigatorSheet } from './features/sheets/WorkoutNavigatorSheet';
-import { HistoryDateSheet } from './features/sheets/HistoryDateSheet';
-import { QuickAddMealSheet, type CustomQuickMealPayload } from './features/sheets/QuickAddMealSheet';
+const WorkoutNavigatorSheet = lazy(() =>
+  import('./features/sheets/WorkoutNavigatorSheet').then((m) => ({ default: m.WorkoutNavigatorSheet }))
+);
+const HistoryDateSheet = lazy(() =>
+  import('./features/sheets/HistoryDateSheet').then((m) => ({ default: m.HistoryDateSheet }))
+);
+import type { CustomQuickMealPayload } from './features/sheets/QuickAddMealSheet';
+const QuickAddMealSheet = lazy(() =>
+  import('./features/sheets/QuickAddMealSheet').then((m) => ({ default: m.QuickAddMealSheet }))
+);
 import { SystemDialogs } from './features/sheets/SystemDialogs';
 import { getDefaultMealSlotByHour } from './utils/kitchenEngine';
 import { DynamicIslandBar, PendingSetInfo } from './components/DynamicIslandBar';
 import { FloatingTabDock } from './components/FloatingTabDock';
-import { triggerNewYearFirework, triggerWinterSnowball, WinterSnowOverlay } from './components/WinterSnowOverlay';
+import { triggerNewYearFirework, triggerWinterSnowball } from './utils/winterFx';
+const WinterSnowOverlay = lazy(() =>
+  import('./components/WinterSnowOverlay').then((m) => ({ default: m.WinterSnowOverlay }))
+);
 import { SplashScreen } from './components/SplashScreen';
-import { AuthGateScreen, hasPassedAuthGate, markAuthGatePassed } from './components/AuthGateScreen';
+import { hasPassedAuthGate, markAuthGatePassed } from './utils/authGate';
+const AuthGateScreen = lazy(() =>
+  import('./components/AuthGateScreen').then((m) => ({ default: m.AuthGateScreen }))
+);
 const WorkoutSummaryModal = lazy(() => import('./components/WorkoutSummaryModal').then((m) => ({ default: m.WorkoutSummaryModal })));
 const FormCheckVision = lazy(() => import('./components/FormCheckVision').then((m) => ({ default: m.FormCheckVision })));
 const GymFocusModal = lazy(() => import('./components/GymFocusModal').then((m) => ({ default: m.GymFocusModal })));
@@ -100,7 +114,6 @@ import {
   UsersIcon,
   VideoIcon,
 } from './components/Icons';
-import { analyzeFoodPhotoAI, analyzeProgramPhotoAI } from './services/aiVision';
 import {
   isCloudConfigured,
   joinLiveGymRoom,
@@ -125,7 +138,7 @@ import {
   signOutCloudAccount,
 } from './services/cloudSync';
 import { enableBackgroundPush } from './services/webPush';
-import { createVoiceCoach, isVoiceSupported, VoiceCoachController, VoiceCommand } from './services/voiceCoach';
+import type { VoiceCoachController, VoiceCommand } from './services/voiceCoach';
 import { LiveAmbientStateSync } from './components/LiveAmbientStateSync';
 import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
@@ -1847,26 +1860,28 @@ export default function App() {
       setVoiceLastPhrase('');
       return;
     }
-    if (!isVoiceSupported()) {
-      setStorageBanner('Голосовой ввод не поддерживается этим браузером');
-      setTimeout(() => setStorageBanner(''), 3500);
-      return;
-    }
-    if (!voiceCoachRef.current) {
-      voiceCoachRef.current = createVoiceCoach({
-        onCommand: (cmd) => voiceCommandHandlerRef.current(cmd),
-        onTranscript: (phrase) => setVoiceLastPhrase(phrase),
-        onStateChange: (active) => setVoiceActive(active),
-        onError: (msg) => {
-          setStorageBanner(msg);
-          setTimeout(() => setStorageBanner(''), 4000);
-        },
-      });
-    }
-    voiceCoachRef.current.start();
-    if (iosSettings.soundEffectsEnabled) {
-      voiceCoachRef.current.speak('Голосовой режим включён');
-    }
+    void import('./services/voiceCoach').then(({ createVoiceCoach, isVoiceSupported }) => {
+      if (!isVoiceSupported()) {
+        setStorageBanner('Голосовой ввод не поддерживается этим браузером');
+        setTimeout(() => setStorageBanner(''), 3500);
+        return;
+      }
+      if (!voiceCoachRef.current) {
+        voiceCoachRef.current = createVoiceCoach({
+          onCommand: (cmd) => voiceCommandHandlerRef.current(cmd),
+          onTranscript: (phrase) => setVoiceLastPhrase(phrase),
+          onStateChange: (active) => setVoiceActive(active),
+          onError: (msg) => {
+            setStorageBanner(msg);
+            setTimeout(() => setStorageBanner(''), 4000);
+          },
+        });
+      }
+      voiceCoachRef.current.start();
+      if (iosSettings.soundEffectsEnabled) {
+        voiceCoachRef.current.speak('Голосовой режим включён');
+      }
+    });
   };
 
   // --- On-the-fly Workout Editing & Freestyle Handlers ---
@@ -2533,6 +2548,7 @@ export default function App() {
     if (!file) return;
     setAiFoodLoading(true);
     setStorageBanner('Определяем КБЖУ по фото...');
+    const { analyzeFoodPhotoAI } = await import('./services/aiVision');
     const res = await analyzeFoodPhotoAI(file);
     setAiFoodLoading(false);
     if (res.error || !res.meal) {
@@ -2550,6 +2566,7 @@ export default function App() {
   const handleProgramPhotoUpload = async (file?: File) => {
     if (!file) return;
     setPdfImportStatus('Читаем программу с фото...');
+    const { analyzeProgramPhotoAI } = await import('./services/aiVision');
     const res = await analyzeProgramPhotoAI(file);
     if (res.error || !res.text) {
       setPdfImportStatus(res.error || 'Не удалось распознать фото');
@@ -2718,6 +2735,7 @@ export default function App() {
     const titleText = isFreestyleMode ? 'Свободная тренировка' : `${activeProgram.title} · ${dayObj.title}`;
 
     try {
+      const { generateWorkoutSummaryBlob } = await import('./utils/workoutSummaryCard');
       const blob = await generateWorkoutSummaryBlob({
         titleText,
         visualTheme,
@@ -2778,21 +2796,26 @@ export default function App() {
 
   const handleOpenCycleReport = useCallback(() => {
     const tel = computeRealRestTelemetrySec();
-    openPrintableCycleReport({
-      athleteName: userProfile.name,
-      bodyweightKg: nutritionLog.bodyweight,
-      sbdTotal,
-      dotsScore,
-      exercises,
-      workoutSessions,
-      nutritionDays,
-      acwr: telemetry80Store.getSnapshot().acwr,
-      avgRestSec: tel.avgRestSec,
+    void import('./utils/cycleReportExport').then(({ openPrintableCycleReport }) => {
+      openPrintableCycleReport({
+        athleteName: userProfile.name,
+        bodyweightKg: nutritionLog.bodyweight,
+        sbdTotal,
+        dotsScore,
+        exercises,
+        workoutSessions,
+        nutritionDays,
+        acwr: telemetry80Store.getSnapshot().acwr,
+        avgRestSec: tel.avgRestSec,
+      });
     });
   }, [userProfile.name, nutritionLog.bodyweight, sbdTotal, dotsScore, exercises, workoutSessions, nutritionDays]);
 
   const handleExportCycleCsv = useCallback(() => {
-    void buildCycleCsvInWorker(workoutSessions, nutritionDays).then((csv) => {
+    void Promise.all([
+      buildCycleCsvInWorker(workoutSessions, nutritionDays),
+      import('./utils/cycleReportExport'),
+    ]).then(([csv, { downloadTextFile }]) => {
       downloadTextFile(
         csv,
         `ironcore_cycle_${new Date().toISOString().slice(0, 10)}.csv`,
@@ -3249,12 +3272,16 @@ export default function App() {
 
   return (
     <div className="ic-app-shell min-h-[100dvh] relative transition-colors duration-300">
-      <WinterSnowOverlay
-        enabled={iosSettings.winterMode !== false}
-        isLightTheme={visualTheme === 'luma-light'}
-        workoutProgress={flatDaySets.length > 0 ? completedSetsCount / flatDaySets.length : 0}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      />
+      {iosSettings.winterMode !== false && (
+        <Suspense fallback={null}>
+          <WinterSnowOverlay
+            enabled
+            isLightTheme={visualTheme === 'luma-light'}
+            workoutProgress={flatDaySets.length > 0 ? completedSetsCount / flatDaySets.length : 0}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+          />
+        </Suspense>
+      )}
       <LiveAmbientStateSync />
 
 
@@ -3401,16 +3428,20 @@ export default function App() {
       </Suspense>
 
       {/* ================= LUXURY AUTH GATE (APPLE / GOOGLE / GUEST) ================= */}
-      <AuthGateScreen
-        isOpen={isAuthGateOpen}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-        onContinueGuest={() => {
-          setIsAuthGateOpen(false);
-          if (!hasCompletedOnboarding()) {
-            window.setTimeout(() => openOnboardingModal(), 260);
-          }
-        }}
-      />
+      {isAuthGateOpen && (
+        <Suspense fallback={null}>
+          <AuthGateScreen
+            isOpen={isAuthGateOpen}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+            onContinueGuest={() => {
+              setIsAuthGateOpen(false);
+              if (!hasCompletedOnboarding()) {
+                window.setTimeout(() => openOnboardingModal(), 260);
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* ================= HARDWARE MINIMALIST SPLASH SCREEN ================= */}
       <SplashScreen
@@ -3697,19 +3728,23 @@ export default function App() {
           </ErrorBoundary>
           )}
           {isInLiveRoom && (coopState.viewMode === 'partner' || coopState.viewMode === 'split') && coopState.peers.length > 0 && (
-            <CoopPartnerWorkoutScreen
-              partner={coopState.peers[coopState.activePeerIdx] || coopState.peers[0]}
-              myName={userProfile.name.trim() || 'Атлет'}
-              myWeightKg={nextPendingSet?.weightKg ?? null}
-              myDots={dotsScore}
-              hapticsEnabled={iosSettings.hapticsEnabled}
-              onSendNudge={(label) => {
-                liveRoomRef.current?.sendReaction('', label);
-                showToast(`Отправлено напарнику: ${label}`, 2200);
-              }}
-              onPassTurn={handlePassCoopTurn}
-              onBackToMine={coopState.viewMode === 'partner' ? () => coopStore.setViewMode('me') : undefined}
-            />
+            <ErrorBoundary moduleName="Напарник" compact>
+              <Suspense fallback={null}>
+                <CoopPartnerWorkoutScreen
+                  partner={coopState.peers[coopState.activePeerIdx] || coopState.peers[0]}
+                  myName={userProfile.name.trim() || 'Атлет'}
+                  myWeightKg={nextPendingSet?.weightKg ?? null}
+                  myDots={dotsScore}
+                  hapticsEnabled={iosSettings.hapticsEnabled}
+                  onSendNudge={(label) => {
+                    liveRoomRef.current?.sendReaction('', label);
+                    showToast(`Отправлено напарнику: ${label}`, 2200);
+                  }}
+                  onPassTurn={handlePassCoopTurn}
+                  onBackToMine={coopState.viewMode === 'partner' ? () => coopStore.setViewMode('me') : undefined}
+                />
+              </Suspense>
+            </ErrorBoundary>
           )}
           </div>
         )}
@@ -4239,25 +4274,29 @@ export default function App() {
         </Suspense>
       )}
       {/* ================= BOTTOM SHEET: НАВИГАТОР ТРЕНИРОВКИ ================= */}
-      <WorkoutNavigatorSheet
-        isOpen={isDaySelectorSheetOpen}
-        onClose={() => setIsDaySelectorSheetOpen(false)}
-        activeProgram={activeProgram}
-        programsCount={programs.length}
-        weekObj={weekObj}
-        selectedDayIdx={selectedDayIdx}
-        setSelectedWeek={setSelectedWeek}
-        setSelectedDayIdx={setSelectedDayIdx}
-        readinessShift={readinessShift}
-        setReadinessShift={setReadinessShift}
-        readinessOptions={readinessOptions}
-        activeReadinessIdx={activeReadinessIdx}
-        onOpenPrograms={(mode) => {
-          setProgramsSheetMode(mode);
-          setIsProgramsSheetOpen(true);
-        }}
-        iosSettings={iosSettings}
-      />
+      {isDaySelectorSheetOpen && (
+        <Suspense fallback={null}>
+          <WorkoutNavigatorSheet
+            isOpen={isDaySelectorSheetOpen}
+            onClose={() => setIsDaySelectorSheetOpen(false)}
+            activeProgram={activeProgram}
+            programsCount={programs.length}
+            weekObj={weekObj}
+            selectedDayIdx={selectedDayIdx}
+            setSelectedWeek={setSelectedWeek}
+            setSelectedDayIdx={setSelectedDayIdx}
+            readinessShift={readinessShift}
+            setReadinessShift={setReadinessShift}
+            readinessOptions={readinessOptions}
+            activeReadinessIdx={activeReadinessIdx}
+            onOpenPrograms={(mode) => {
+              setProgramsSheetMode(mode);
+              setIsProgramsSheetOpen(true);
+            }}
+            iosSettings={iosSettings}
+          />
+        </Suspense>
+      )}
 
       {/* ================= BOTTOM SHEET: 3D WEBGL ШТАНГА ================= */}
       <BottomSheet
@@ -4659,18 +4698,22 @@ export default function App() {
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: БЫСТРАЯ ЗАПИСЬ КБЖУ ================= */}
-      <QuickAddMealSheet
-        isOpen={isQuickAddMealOpen}
-        onClose={() => setIsQuickAddMealOpen(false)}
-        initialSlot={quickAddInitialSlot}
-        mealTemplates={mealTemplates}
-        nutritionDays={nutritionDays}
-        onLogMeal={(meal, scale, slot) => addMealToLog(meal, scale, slot)}
-        onAddCustomMeal={handleAddQuickMeal}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-        onUploadFoodPhoto={handleFoodPhotoUpload}
-        aiFoodLoading={aiFoodLoading}
-      />
+      {isQuickAddMealOpen && (
+        <Suspense fallback={null}>
+          <QuickAddMealSheet
+            isOpen={isQuickAddMealOpen}
+            onClose={() => setIsQuickAddMealOpen(false)}
+            initialSlot={quickAddInitialSlot}
+            mealTemplates={mealTemplates}
+            nutritionDays={nutritionDays}
+            onLogMeal={(meal, scale, slot) => addMealToLog(meal, scale, slot)}
+            onAddCustomMeal={handleAddQuickMeal}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+            onUploadFoodPhoto={handleFoodPhotoUpload}
+            aiFoodLoading={aiFoodLoading}
+          />
+        </Suspense>
+      )}
 
       {/* ================= BOTTOM SHEET: ДОБАВИТЬ СВОЙ РЕЦЕПТ ================= */}
       <BottomSheet
@@ -4782,12 +4825,16 @@ export default function App() {
       </BottomSheet>
 
       {/* ================= BOTTOM SHEET: ДНЕВНИК ТРЕНИРОВКИ ПО ДАТЕ (HEATMAP) ================= */}
-      <HistoryDateSheet
-        selectedHistoryDate={selectedHistoryDate}
-        onClose={() => setSelectedHistoryDate(null)}
-        workoutSessions={workoutSessions}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-      />
+      {selectedHistoryDate && (
+        <Suspense fallback={null}>
+          <HistoryDateSheet
+            selectedHistoryDate={selectedHistoryDate}
+            onClose={() => setSelectedHistoryDate(null)}
+            workoutSessions={workoutSessions}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+          />
+        </Suspense>
+      )}
 
       {/* ================= BOTTOM SHEET: ИТОГИ ТРЕНИРОВКИ (SUMMARY) ================= */}
       <BottomSheet

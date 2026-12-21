@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BarcodeScannerSheet } from '../../components/BarcodeScannerSheet';
-import { CookModeModal } from '../../components/CookModeModal';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+const BarcodeScannerSheet = lazy(() => import('../../components/BarcodeScannerSheet').then((m) => ({ default: m.BarcodeScannerSheet })));
+const CookModeModal = lazy(() => import('../../components/CookModeModal').then((m) => ({ default: m.CookModeModal })));
 import { CloseIcon } from '../../components/Icons';
 import { FRIDGE_PRODUCTS } from '../../data/defaults';
 import { NativeiOSBridge } from '../../engine/iosBridge';
@@ -531,16 +531,22 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
         />
       )}
 
-      <CookModeModal
-        recipe={cookModeRecipe}
-        onClose={() => setCookModeRecipe(null)}
-        hapticsEnabled={iosSettings.hapticsEnabled}
-        soundEnabled={iosSettings.soundEffectsEnabled}
-        winterMode={iosSettings.winterMode !== false}
-        onLogRecipe={(rec: MealTemplate, sc: number) => handleLogWithFridgeCheck(rec, sc)}
-      />
+      {cookModeRecipe && (
+        <Suspense fallback={null}>
+          <CookModeModal
+            recipe={cookModeRecipe}
+            onClose={() => setCookModeRecipe(null)}
+            hapticsEnabled={iosSettings.hapticsEnabled}
+            soundEnabled={iosSettings.soundEffectsEnabled}
+            winterMode={iosSettings.winterMode !== false}
+            onLogRecipe={(rec: MealTemplate, sc: number) => handleLogWithFridgeCheck(rec, sc)}
+          />
+        </Suspense>
+      )}
 
-      <BarcodeScannerSheet
+      {isBarcodeOpen && (
+        <Suspense fallback={null}>
+          <BarcodeScannerSheet
         isOpen={isBarcodeOpen}
         onClose={() => setIsBarcodeOpen(false)}
         hapticsEnabled={iosSettings.hapticsEnabled}
@@ -568,6 +574,8 @@ export const KitchenTab: React.FC<KitchenTabProps> = React.memo(({
           showToast(`Добавлено в ${slot.toLowerCase()}: ${food.name}`, 2400);
         }}
       />
+        </Suspense>
+      )}
     </div>
   );
 });

@@ -42,17 +42,7 @@ interface BurstParticle {
   spriteIdx: number; // 0 = ice, 1 = champagne, 2 = white
 }
 
-export function triggerWinterSnowball(): void {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('ironcore:throw-snowball'));
-  }
-}
-
-export function triggerNewYearFirework(): void {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('ironcore:ny-firework'));
-  }
-}
+export { triggerNewYearFirework, triggerWinterSnowball } from '../utils/winterFx';
 
 function makeSprite(size: number, draw: (ctx: CanvasRenderingContext2D, half: number) => void): HTMLCanvasElement {
   const c = document.createElement('canvas');

@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatedNumber } from '../../components/AnimatedNumber';
-import { ExerciseHistorySheet } from '../../components/ExerciseHistorySheet';
-import { ExerciseSwapSheet } from '../../components/ExerciseSwapSheet';
+const ExerciseHistorySheet = lazy(() => import('../../components/ExerciseHistorySheet').then((m) => ({ default: m.ExerciseHistorySheet })));
+const ExerciseSwapSheet = lazy(() => import('../../components/ExerciseSwapSheet').then((m) => ({ default: m.ExerciseSwapSheet })));
 import { PendingSetInfo } from '../../components/DynamicIslandBar';
 import type { HudTelemetryTarget } from '../../components/HudVideoRecorder';
 import {
@@ -1654,29 +1654,37 @@ export const WorkoutTab: React.FC<WorkoutTabProps> = React.memo(({
 
               </div>
             </div>
-        <ExerciseSwapSheet
-          isOpen={Boolean(swapTarget)}
-          exerciseName={swapTarget?.name || null}
-          referenceWeightKg={swapTarget?.refWeight}
-          hapticsEnabled={iosSettings.hapticsEnabled}
-          onClose={() => setSwapTarget(null)}
-          onSelectAlternative={(alt) => {
-            if (!swapTarget) return;
-            handleUpdateItemOverride(swapTarget.idx, swapTarget.isExtra, swapTarget.extraId, {
-              name: alt.name,
-              note: alt.tip,
-            });
-            showToast(`Заменено на «${alt.name}» ✓`, 2400);
-            setSwapTarget(null);
-          }}
-        />
-                  <ExerciseHistorySheet
-          exerciseName={historyExerciseName}
-          onClose={() => setHistoryExerciseName(null)}
-          workoutSessions={workoutSessions}
-          equipmentNote={historyExerciseName ? equipmentNotes[historyExerciseName] : undefined}
-          hapticsEnabled={iosSettings.hapticsEnabled}
-        />
+        {Boolean(swapTarget) && (
+          <Suspense fallback={null}>
+            <ExerciseSwapSheet
+              isOpen={Boolean(swapTarget)}
+              exerciseName={swapTarget?.name || null}
+              referenceWeightKg={swapTarget?.refWeight}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+              onClose={() => setSwapTarget(null)}
+              onSelectAlternative={(alt) => {
+                if (!swapTarget) return;
+                handleUpdateItemOverride(swapTarget.idx, swapTarget.isExtra, swapTarget.extraId, {
+                  name: alt.name,
+                  note: alt.tip,
+                });
+                showToast(`Заменено на «${alt.name}» ✓`, 2400);
+                setSwapTarget(null);
+              }}
+            />
+          </Suspense>
+        )}
+        {historyExerciseName && (
+          <Suspense fallback={null}>
+            <ExerciseHistorySheet
+              exerciseName={historyExerciseName}
+              onClose={() => setHistoryExerciseName(null)}
+              workoutSessions={workoutSessions}
+              equipmentNote={historyExerciseName ? equipmentNotes[historyExerciseName] : undefined}
+              hapticsEnabled={iosSettings.hapticsEnabled}
+            />
+          </Suspense>
+        )}
       </div>
   );
 });
