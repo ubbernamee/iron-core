@@ -5,6 +5,7 @@ interface ErrorBoundaryProps {
   children: React.ReactNode;
   moduleName?: string;
   compact?: boolean;
+  fallback?: React.ReactNode;
 }
 
 interface ErrorBoundaryState {
@@ -63,6 +64,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   render() {
     if (!this.state.hasError) {
       return this.props.children;
+    }
+
+    if (this.props.fallback !== undefined) {
+      return this.props.fallback;
     }
 
     if (this.props.compact) {

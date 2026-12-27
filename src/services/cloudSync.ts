@@ -322,59 +322,87 @@ export async function deleteCloudAccount(): Promise<{ ok: boolean; message?: str
   }
 }
 
+const CLOUD_REQUEST_TIMEOUT_MS = 10_000;
+
+async function withCloudTimeout<T>(promise: PromiseLike<T>, timeoutMs = CLOUD_REQUEST_TIMEOUT_MS): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(promise),
+      new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('Превышено время ожидания облака.')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+}
+
 export async function syncWorkoutSessionToCloud(
   session: WorkoutSessionRecord
 ): Promise<{ ok: boolean; error?: string }> {
-  const sb = await getSupabaseClient();
-  if (!sb) return { ok: false, error: 'Supabase не настроен.' };
-  const userId = await ensureCloudAuthSession();
-  if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
+  try {
+    const sb = await getSupabaseClient();
+    if (!sb) return { ok: false, error: 'Supabase не настроен.' };
+    const userId = await ensureCloudAuthSession();
+    if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
 
-  const { error } = await sb.from('workout_sessions').upsert(
-    {
-      id: sanitizePlainText(session.id, 80),
-      user_id: userId,
-      session_date: sanitizePlainText(session.date, 20),
-      program_id: sanitizePlainText(session.programId, 64),
-      program_title: sanitizePlainText(session.programTitle, 80),
-      week: clampFiniteNumber(session.week, 1, 52, 1, false),
-      day_title: sanitizePlainText(session.dayTitle, 80),
-      tonnage_kg: clampFiniteNumber(session.tonnageKg, 0, 250000, 0, false),
-      completed_sets: clampFiniteNumber(session.completedSets, 0, 500, 0, false),
-      total_sets: clampFiniteNumber(session.totalSets, 0, 500, 0, false),
-      exercises: session.exercises,
-      muscle_load: session.muscleLoad,
-      updated_at: session.updatedAt,
-    },
-    { onConflict: 'user_id,id' }
-  );
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+    const { error } = await withCloudTimeout(
+      sb.from('workout_sessions').upsert(
+        {
+          id: sanitizePlainText(session.id, 80),
+          user_id: userId,
+          session_date: sanitizePlainText(session.date, 20),
+          program_id: sanitizePlainText(session.programId, 64),
+          program_title: sanitizePlainText(session.programTitle, 80),
+          week: clampFiniteNumber(session.week, 1, 52, 1, false),
+          day_title: sanitizePlainText(session.dayTitle, 80),
+          tonnage_kg: clampFiniteNumber(session.tonnageKg, 0, 250000, 0, false),
+          completed_sets: clampFiniteNumber(session.completedSets, 0, 500, 0, false),
+          total_sets: clampFiniteNumber(session.totalSets, 0, 500, 0, false),
+          exercises: session.exercises,
+          muscle_load: session.muscleLoad,
+          updated_at: session.updatedAt,
+        },
+        { onConflict: 'user_id,id' }
+      )
+    );
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Ошибка сети при сохранении тренировки.' };
+  }
 }
 
 export async function syncNutritionDayToCloud(
   day: NutritionDayRecord
 ): Promise<{ ok: boolean; error?: string }> {
-  const sb = await getSupabaseClient();
-  if (!sb) return { ok: false, error: 'Supabase не настроен.' };
-  const userId = await ensureCloudAuthSession();
-  if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
+  try {
+    const sb = await getSupabaseClient();
+    if (!sb) return { ok: false, error: 'Supabase не настроен.' };
+    const userId = await ensureCloudAuthSession();
+    if (!userId) return { ok: false, error: 'Анонимная авторизация Supabase отключена.' };
 
-  const { error } = await sb.from('nutrition_days').upsert({
-    user_id: userId,
-    day_date: sanitizePlainText(day.date, 20),
-    bodyweight: clampFiniteNumber(day.bodyweight, 30, 300, 78, true),
-    day_type: day.dayType === 'rest' ? 'rest' : 'workout',
-    kcal: clampFiniteNumber(day.kcal, 0, 15000, 0, false),
-    protein: clampFiniteNumber(day.p, 0, 1000, 0, false),
-    fat: clampFiniteNumber(day.f, 0, 1000, 0, false),
-    carbs: clampFiniteNumber(day.c, 0, 1500, 0, false),
-    water_ml: clampFiniteNumber(day.waterMl, 0, 15000, 0, false),
-    entries: day.entries,
-    updated_at: day.updatedAt,
-  });
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+    const { error } = await withCloudTimeout(
+      sb.from('nutrition_days').upsert({
+        user_id: userId,
+        day_date: sanitizePlainText(day.date, 20),
+        bodyweight: clampFiniteNumber(day.bodyweight, 30, 300, 78, true),
+        day_type: day.dayType === 'rest' ? 'rest' : 'workout',
+        kcal: clampFiniteNumber(day.kcal, 0, 15000, 0, false),
+        protein: clampFiniteNumber(day.p, 0, 1000, 0, false),
+        fat: clampFiniteNumber(day.f, 0, 1000, 0, false),
+        carbs: clampFiniteNumber(day.c, 0, 1500, 0, false),
+        water_ml: clampFiniteNumber(day.waterMl, 0, 15000, 0, false),
+        entries: day.entries,
+        updated_at: day.updatedAt,
+      })
+    );
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Ошибка сети при сохранении питания.' };
+  }
 }
 
 export async function pushBackupToCloud(

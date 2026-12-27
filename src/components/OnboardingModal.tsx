@@ -3,6 +3,7 @@ import { NativeiOSBridge } from '../engine/iosBridge';
 import { SeasonPhase, TrainingProgram } from '../types';
 import { getOnboardingHeightCm, saveOnboardingHeightCm } from '../utils/onboardingTour';
 import { clampOnBlur, parseNumericDraft, sanitizeNumericDraft } from '../utils/numericInput';
+import { ErrorBoundary } from './ErrorBoundary';
 
 const DepthScannerCanvas = lazy(() =>
   import('./DepthScannerCanvas').then((m) => ({ default: m.DepthScannerCanvas }))
@@ -158,14 +159,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       data-onboarding-phase="1"
     >
       {/* Background 2.5D pure WebGL Depth Scanner (zero Three.js, zero backdrop-blur) */}
-      <Suspense fallback={<div className="absolute inset-0 z-0 bg-black" />}>
-        <DepthScannerCanvas
-          gender={gender}
-          pulseSeq={pulseSeq}
-          lightBiasX={lightBias.x}
-          lightBiasY={lightBias.y}
-        />
-      </Suspense>
+      <ErrorBoundary moduleName="DepthScanner" fallback={<div className="absolute inset-0 z-0 bg-black" />}>
+        <Suspense fallback={<div className="absolute inset-0 z-0 bg-black" />}>
+          <DepthScannerCanvas
+            gender={gender}
+            pulseSeq={pulseSeq}
+            lightBiasX={lightBias.x}
+            lightBiasY={lightBias.y}
+          />
+        </Suspense>
+      </ErrorBoundary>
 
       {/* Top Safe-Area Chrome — strictly above top vignette (z-20) */}
       <div className="relative z-20 w-full max-w-md mx-auto px-5 pt-[max(1rem,env(safe-area-inset-top))] flex items-center justify-between gap-3 shrink-0">

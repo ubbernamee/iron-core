@@ -310,7 +310,10 @@ export const AthleteRankCard: React.FC<AthleteRankCardProps> = ({
       // Footer
       ctx.fillStyle = '#6B7280';
       ctx.font = '600 18px "JetBrains Mono", ui-monospace, monospace';
-      ctx.fillText('iron-core-sandy.vercel.app · ATHLETE PASS', 72, 608);
+      const appHost =
+        (import.meta.env.VITE_APP_HOST as string | undefined)?.trim() ||
+        (typeof window !== 'undefined' && window.location.host ? window.location.host : 'iron-core.app');
+      ctx.fillText(`${appHost} · ATHLETE PASS`, 72, 608);
 
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) return;

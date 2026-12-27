@@ -412,7 +412,10 @@ export function scheduleSaveKV<T>(key: string, value: T, delayMs = 280): void {
     const latest = pendingKV.get(key);
     if (latest === undefined) return;
     pendingKV.delete(key);
-    void saveKV(key, latest);
+    void saveKV(key, latest).catch((err) => {
+      console.warn(`[IRON CORE DB] Не удалось сохранить "${key}" в IndexedDB:`, err);
+      if (!pendingKV.has(key)) pendingKV.set(key, latest);
+    });
   }, delayMs);
   pendingKVTimers.set(key, tid);
 }

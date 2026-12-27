@@ -8,6 +8,7 @@ import { evaluateWarmupAutoRegulation, WarmupAutoRegResult } from '../engine/lvp
 import { recordLvpMeasurement, telemetry80Store } from '../stores/appExternalStores';
 import { AnimatedNumber } from './AnimatedNumber';
 import { BarbellWebGL3D } from './BarbellWebGL3D';
+import { ErrorBoundary } from './ErrorBoundary';
 import { PendingSetInfo } from './DynamicIslandBar';
 import { CheckIcon, ChevronLeftIcon, CloseIcon, Cube3DIcon, MoreHorizontalIcon } from './Icons';
 
@@ -579,19 +580,21 @@ export const GymFocusModal: React.FC<GymFocusModalProps> = ({
             {/* Collapsible Interactive 3D Barbell */}
             {show3D && hasBarbellWeight && displayWeight >= displayBarbell && (
               <div className="border-t border-[var(--ic-divider)] px-3 py-3 ic-collapse-in">
-                <BarbellWebGL3D
-                  embedded
-                  embeddedMode="gym"
-                  compact
-                  targetWeight={displayWeight}
-                  barbellWeight={displayBarbell}
-                  onWeightChange={setWeightOverrideKg}
-                  onBarbellWeightChange={setBarbellOverrideKg}
-                  title={`${nextPendingSet.exerciseName} · #${nextPendingSet.setNumber}`}
-                  hapticsEnabled={hapticsEnabled}
-                  soundEnabled={soundEnabled}
-                  gender={gender}
-                />
+                <ErrorBoundary moduleName="3D-штанга" compact>
+                  <BarbellWebGL3D
+                    embedded
+                    embeddedMode="gym"
+                    compact
+                    targetWeight={displayWeight}
+                    barbellWeight={displayBarbell}
+                    onWeightChange={setWeightOverrideKg}
+                    onBarbellWeightChange={setBarbellOverrideKg}
+                    title={`${nextPendingSet.exerciseName} · #${nextPendingSet.setNumber}`}
+                    hapticsEnabled={hapticsEnabled}
+                    soundEnabled={soundEnabled}
+                    gender={gender}
+                  />
+                </ErrorBoundary>
               </div>
             )}
 

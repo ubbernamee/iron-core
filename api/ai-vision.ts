@@ -283,7 +283,9 @@ export default async function handler(req: any, res: any) {
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${apiKey}`,
-            'HTTP-Referer': 'https://iron-core-sandy.vercel.app',
+            'HTTP-Referer': process.env.APP_PUBLIC_HOST
+              ? `https://${String(process.env.APP_PUBLIC_HOST).replace(/^https?:\/\//i, '').split('/')[0]}`
+              : 'https://iron-core-sandy.vercel.app',
             'X-Title': 'IRON CORE',
           },
           body: JSON.stringify({

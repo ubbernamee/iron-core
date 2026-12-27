@@ -42,7 +42,7 @@ export function getClientIp(req: {
 }
 
 function buildAllowedHosts(): Set<string> {
-  const hosts = new Set<string>(['iron-core-sandy.vercel.app']);
+  const hosts = new Set<string>();
   const envHosts = [
     process.env.APP_PUBLIC_HOST,
     process.env.VERCEL_URL,
@@ -64,6 +64,9 @@ function buildAllowedHosts(): Set<string> {
       const clean = o.replace(/^https?:\/\//i, '').split('/')[0].trim().toLowerCase();
       if (clean) hosts.add(clean);
     }
+  }
+  if (hosts.size === 0) {
+    hosts.add('iron-core-sandy.vercel.app');
   }
   if (process.env.NODE_ENV !== 'production') {
     hosts.add('localhost:5173');

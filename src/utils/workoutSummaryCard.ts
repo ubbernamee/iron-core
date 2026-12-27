@@ -176,7 +176,10 @@ export async function generateWorkoutSummaryBlob(params: WorkoutSummaryCardParam
 
   ctx.fillStyle = '#848792';
   ctx.font = '600 19px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('iron-core-sandy.vercel.app', 90, 1265);
+  const appHost =
+    (import.meta.env.VITE_APP_HOST as string | undefined)?.trim() ||
+    (typeof window !== 'undefined' && window.location.host ? window.location.host : 'iron-core.app');
+  ctx.fillText(appHost, 90, 1265);
   ctx.textAlign = 'right';
   ctx.fillStyle = accentHex;
   ctx.font = '700 20px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
