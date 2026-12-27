@@ -163,6 +163,14 @@ export const SettingsDataTab: React.FC<SettingsDataTabProps> = ({
           </button>
         </div>
 
+        {pro.entitlement.betaMode && (
+          <div className="ic-grouped-row">
+            <div className="text-[11px] luma-muted">
+              Все Pro-функции открыты бесплатно на время беты
+            </div>
+          </div>
+        )}
+
         <div className="ic-grouped-row space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -635,14 +643,14 @@ export const SettingsDataTab: React.FC<SettingsDataTabProps> = ({
               onClick={() => openLegalDocs('terms')}
               className="underline hover:opacity-100"
             >
-              Оферта
+              Соглашение
             </button>
             <button
               type="button"
-              onClick={() => openLegalDocs('subscription')}
+              onClick={() => openLegalDocs('consent')}
               className="underline hover:opacity-100"
             >
-              Отмена
+              Согласие
             </button>
           </div>
         </div>

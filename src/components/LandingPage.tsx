@@ -284,7 +284,7 @@ export function LandingPage() {
         </a>
         <span>
           <a href="/?legal=privacy">Политика</a> · <a href="/?legal=consent">Согласие на ПДн</a> ·{' '}
-          <a href="/?legal=terms">Оферта</a> ·{' '}
+          <a href="/?legal=terms">Пользовательское соглашение</a> ·{' '}
           <a href="mailto:support@ironcore.app">support@ironcore.app</a>
         </span>
         <a href="/">Перейти в приложение <span aria-hidden="true">↗</span></a>

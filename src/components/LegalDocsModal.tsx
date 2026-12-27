@@ -3,29 +3,34 @@ import { NativeiOSBridge } from '../engine/iosBridge';
 import { closeLegalDocs, LegalTabId, useProStore } from '../stores/proStore';
 import { CloseIcon } from './Icons';
 
+export const LEGAL_OPERATOR = {
+  fullName: '[ФИО]',
+  email: '[email]',
+  domain: '[домен]',
+  effectiveDate: '09.01.2027',
+} as const;
+
 interface LegalDocsModalProps {
   hapticsEnabled: boolean;
 }
 
-const OPERATOR_NAME =
-  (import.meta.env.VITE_LEGAL_OPERATOR_NAME as string | undefined)?.trim() ||
-  'Администрация сервиса IRON CORE (реквизиты самозанятого / ИП указываются до старта платных подписок)';
-const OPERATOR_INN = (import.meta.env.VITE_LEGAL_INN as string | undefined)?.trim() || '';
-const SUPPORT_EMAIL =
-  (import.meta.env.VITE_SUPPORT_EMAIL as string | undefined)?.trim() || 'support@ironcore.app';
-const SUPPORT_TG_URL =
-  (import.meta.env.VITE_SUPPORT_TG_URL as string | undefined)?.trim() || '';
-const EFFECTIVE_DATE = '12 декабря 2026 г.';
+const DOC_TABS = [
+  { id: 'terms', label: 'Соглашение' },
+  { id: 'privacy', label: 'Политика' },
+  { id: 'consent', label: 'Согласие' },
+] as const;
 
 export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ hapticsEnabled }) => {
   const { isLegalOpen, legalTab } = useProStore();
-  const [tab, setTab] = useState<LegalTabId>(legalTab);
+  const [tab, setTab] = useState<LegalTabId>(legalTab === 'subscription' ? 'terms' : legalTab);
 
   useEffect(() => {
-    setTab(legalTab);
+    setTab(legalTab === 'subscription' ? 'terms' : legalTab);
   }, [legalTab, isLegalOpen]);
 
   if (!isLegalOpen) return null;
+
+  const { fullName, email, domain, effectiveDate } = LEGAL_OPERATOR;
 
   return (
     <div
@@ -53,13 +58,8 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ hapticsEnabled }
       </div>
 
       <div className="max-w-xl w-full mx-auto px-4 pt-3">
-        <div className="slate-well rounded-full p-1 grid grid-cols-4 gap-1 border border-[var(--ic-card-border)]">
-          {([
-            { id: 'privacy', label: 'Приватность' },
-            { id: 'consent', label: 'Согласие' },
-            { id: 'terms', label: 'Оферта' },
-            { id: 'subscription', label: 'Подписка' },
-          ] as const).map((t) => (
+        <div className="slate-well rounded-full p-1 grid grid-cols-3 gap-1 border border-[var(--ic-card-border)]">
+          {DOC_TABS.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -78,218 +78,199 @@ export const LegalDocsModal: React.FC<LegalDocsModalProps> = ({ hapticsEnabled }
       </div>
 
       <div className="flex-1 overflow-y-auto ios-scroll-container max-w-xl w-full mx-auto px-4 py-4 space-y-3 text-xs luma-muted leading-relaxed">
-        {tab === 'privacy' && (
+        {tab === 'terms' && (
           <div className="slate-card rounded-[20px] p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold luma-title">Политика конфиденциальности</h3>
-              <span className="font-mono text-[10px] luma-muted">Ред. от {EFFECTIVE_DATE}</span>
-            </div>
-
-            <p>
-              Настоящая Политика составлена в соответствии с требованиями Федерального закона от
-              27.07.2006 № 152-ФЗ «О персональных данных» и определяет порядок обработки и защиты
-              данных пользователей веб-приложения IRON CORE.
-            </p>
-
-            <div className="space-y-1">
-              <div className="font-semibold luma-title">1. Какие данные обрабатываются</div>
-              <p>
-                <strong className="luma-title">Локально на устройстве:</strong> дневник тренировок,
-                рабочие веса, замеры тела, дневник питания, выбранный аватар, а также фото и видео
-                техники хранятся непосредственно в памяти вашего устройства.
-              </p>
-              <p>
-                <strong className="luma-title">При входе в аккаунт (Google / Apple / Email):</strong>{' '}
-                адрес электронной почты, технический идентификатор учётной записи и синхронизируемые
-                записи тренировок. Пароли от Google или Apple сервис не получает и не хранит.
-              </p>
+              <h3 className="text-sm font-semibold luma-title">Пользовательское соглашение</h3>
+              <span className="font-mono text-[10px] luma-muted shrink-0">
+                Редакция от {effectiveDate}
+              </span>
             </div>
 
             <div className="space-y-1">
-              <div className="font-semibold luma-title">2. Цели обработки и защита данных</div>
+              <div className="font-semibold luma-title">1. Общие положения</div>
               <p>
-                Данные используются исключительно для работы приложения, облачной синхронизации
-                между вашими устройствами, восстановления резервных копий и технической поддержки.
-                Передача осуществляется по защищённому протоколу HTTPS; доступ к облачным записям
-                ограничен на уровне учётной записи владельца.
+                1.1. Настоящее Пользовательское соглашение регулирует отношения между физическим
+                лицом {fullName} («Администрация»), предоставляющим доступ к веб-приложению Iron
+                Core по адресу https://{domain} («Сервис»), и пользователем («Пользователь»).
               </p>
               <p>
-                Приложение не содержит рекламных трекеров и не продаёт персональные данные третьим
-                лицам. Автоматические технические отчёты о сбоях очищаются от email, токенов и
-                личных заметок до отправки.
+                1.2. Использование Сервиса и регистрация означают полное принятие условий
+                Соглашения.
+              </p>
+              <p>
+                1.3. Сервис предназначен для лиц старше 18 лет (либо используется с согласия
+                законных представителей).
+              </p>
+              <p>
+                1.4. На этапе открытого бета-тестирования Сервис предоставляется бесплатно.
+                Соглашение не является публичной офертой на оказание платных услуг.
               </p>
             </div>
 
             <div className="space-y-1">
-              <div className="font-semibold luma-title">3. Права пользователя и удаление данных</div>
+              <div className="font-semibold luma-title">2. Функционал Сервиса</div>
               <p>
-                Вы вправе в любой момент экспортировать свои данные (Настройки → Данные → Бэкап),
-                отозвать согласие на обработку и запросить полное удаление учётной записи и облачных
-                данных, написав в поддержку. Запрос исполняется в срок до 10 рабочих дней.
+                2.1. Сервис является инструментом для ведения дневника тренировок, расчета рабочих
+                весов (1ПМ), 3D-визуализации штанги и нагрузки мышц, совместных тренировок (Co-op)
+                и учета питания (КБЖУ).
+              </p>
+              <p>
+                2.2. Сервис предоставляется по принципу «как есть» (as is). Администрация не
+                гарантирует бесперебойную работу и отсутствие ошибок в период беты.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold luma-title">
+                3. Медицинский дисклеймер и ограничение ответственности
+              </div>
+              <p>
+                3.1. Сервис не является медицинским изделием, не оказывает медицинских услуг и не
+                заменяет консультацию врача или тренера.
+              </p>
+              <p>
+                3.2. Все расчеты весов, программы, показатели восстановления, 3D-визуализации и
+                данные по питанию носят исключительно справочный характер.
+              </p>
+              <p>
+                3.3. Пользователь самостоятельно оценивает состояние своего здоровья.
+                Администрация не несет ответственности за травмы, ухудшение здоровья или иной вред,
+                возникший при использовании Сервиса.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold luma-title">4. Права и обязанности</div>
+              <p>
+                4.1. Пользователь обязуется не предпринимать попыток взлома, парсинга или нарушения
+                работы Сервиса.
+              </p>
+              <p>
+                4.2. Все элементы дизайна, код, 3D-модели и тексты принадлежат Администрации.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold luma-title">5. Контакты</div>
+              <p>
+                Контакты: {email}. Соглашение регулируется законодательством РФ.
               </p>
             </div>
           </div>
         )}
 
-        
+        {tab === 'privacy' && (
+          <div className="slate-card rounded-[20px] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold luma-title">
+                Политика обработки персональных данных
+              </h3>
+              <span className="font-mono text-[10px] luma-muted shrink-0">
+                Редакция от {effectiveDate}
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold luma-title">1. Общие положения</div>
+              <p>
+                1.1. Политика разработана в соответствии с 152-ФЗ «О персональных данных» для
+                сервиса Iron Core (https://{domain}).
+              </p>
+              <p>
+                1.2. Оператор ПДн: физическое лицо {fullName}, e-mail: {email}.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold luma-title">2. Собираемые данные</div>
+              <ul className="list-disc pl-4 space-y-1">
+                <li>Учетные данные: e-mail, имя/никнейм.</li>
+                <li>
+                  Данные тренировок и профиля: подходы, веса, программы, антропометрия (рост, вес —
+                  при добровольном вводе), дневник питания (КБЖУ).
+                </li>
+                <li>
+                  Технические данные: cookie, localStorage/IndexedDB для офлайн-работы, IP-адрес,
+                  тип браузера/устройства, дата и время принятия согласий.
+                </li>
+              </ul>
+              <p className="pt-1">
+                Оператор не собирает специальные категории ПДн (медицинские диагнозы и сведения о
+                заболеваниях).
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold luma-title">3. Цели обработки</div>
+              <p>
+                Регистрация, синхронизация прогресса, работа Co-op режима, техподдержка и
+                безопасность.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold luma-title">4. Хранение и защита</div>
+              <p>
+                Базы данных граждан РФ размещаются на серверах в РФ. Применяется шифрование HTTPS и
+                разграничение доступа. Передача третьим лицам не осуществляется, кроме случаев,
+                предусмотренных законом РФ.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold luma-title">5. Удаление данных</div>
+              <p>
+                Данные хранятся до удаления аккаунта. Пользователь может удалить аккаунт и все
+                данные в «Настройки» -&gt; «Удалить аккаунт и данные» или написав на {email}{' '}
+                (удаление в течение 10 рабочих дней).
+              </p>
+            </div>
+          </div>
+        )}
+
         {tab === 'consent' && (
-          <section className="space-y-3">
+          <div className="slate-card rounded-[20px] p-4 space-y-3">
             <h3 className="text-sm font-semibold luma-title">
               Согласие на обработку персональных данных
             </h3>
             <p>
-              Настоящим я, действуя свободно, своей волей и в своём интересе, в соответствии со ст. 9
-              Федерального закона от 27.07.2006 № 152-ФЗ «О персональных данных», даю согласие
-              Оператору ({OPERATOR_NAME}
-              {OPERATOR_INN ? `, ИНН ${OPERATOR_INN}` : ''}) на обработку моих персональных данных
-              при использовании веб-приложения и PWA IRON CORE.
+              Я свободно, своей волей и в своем интересе даю согласие физическому лицу {fullName}{' '}
+              (Оператор сервиса Iron Core, https://{domain}, e-mail: {email}) на обработку моих
+              персональных данных:
             </p>
-            <p className="font-semibold luma-title">1. Перечень данных</p>
             <p>
-              Адрес электронной почты, имя/псевдоним, аватар профиля, антропометрические параметры
-              (вес, рост, пол, возраст), дневник тренировок и питания, а также технические данные
-              сессии и файлы cookie (при наличии согласия в баннере cookie).
+              1. Перечень: e-mail, имя/никнейм, данные о тренировках, параметрах тела (рост, вес) и
+              питании, технические данные (cookie, IP-адрес, метаданные сессии).
             </p>
-            <p className="font-semibold luma-title">2. Цели и способы обработки</p>
             <p>
-              Регистрация и авторизация, расчёт тренировочных весов и норм КБЖУ, облачная
-              синхронизация между устройствами, техническая поддержка и улучшение стабильности
-              сервиса. Обработка осуществляется автоматизированным способом (сбор, запись,
-              систематизация, хранение, обновление, обезличивание, удаление).
+              2. Цели: создание аккаунта, работа функционала Iron Core, облачная синхронизация,
+              режим Co-op и техподдержка.
             </p>
-            <p className="font-semibold luma-title">3. Срок действия и отзыв</p>
             <p>
-              Согласие действует до момента удаления аккаунта или отзыва согласия. Вы можете
-              отозвать согласие в любой момент, написав на{' '}
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="underline ic-signal-text">
-                {SUPPORT_EMAIL}
-              </a>{' '}
-              или удалив данные в настройках приложения.
+              3. Действия: сбор, запись, систематизация, накопление, хранение (на серверах в РФ),
+              уточнение, использование, обезличивание, блокирование и удаление (включая
+              автоматизированную обработку).
             </p>
-          </section>
-        )}
-
-        {tab === 'terms' && (
-          <div className="slate-card rounded-[20px] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold luma-title">Публичная оферта и соглашение</h3>
-              <span className="font-mono text-[10px] luma-muted">Ред. от {EFFECTIVE_DATE}</span>
-            </div>
-
             <p>
-              Настоящий документ является официальным предложением (публичной офертой в смысле
-              ст. 437 ГК РФ) на использование веб-приложения IRON CORE. Начало использования сервиса
-              или регистрация аккаунта означает полное принятие условий настоящей Оферты.
+              4. Срок и отзыв: действует до удаления аккаунта в настройках Сервиса или направления
+              письменного отзыва на {email}.
             </p>
-
-            <div className="space-y-1">
-              <div className="font-semibold luma-title">1. Предмет соглашения</div>
-              <p>
-                Оператор предоставляет Пользователю право использования функционала IRON CORE для
-                ведения дневника силовых тренировок, расчёта рабочих весов, учёта питания и анализа
-                собственного прогресса на условиях простой неисключительной лицензии.
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <div className="font-semibold luma-title">2. Отказ от медицинской ответственности</div>
-              <p>
-                IRON CORE не является медицинским изделием и не оказывает медицинских или
-                тренерских услуг. Все расчёты рабочих весов, максимумов (1ПМ), нагрузки и КБЖУ носят
-                исключительно справочный характер. Пользователь самостоятельно оценивает состояние
-                своего здоровья, технику и безопасность упражнений и обязуется проконсультироваться
-                с врачом при наличии противопоказаний.
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <div className="font-semibold luma-title">3. Интеллектуальные права и ограничения</div>
-              <p>
-                Дизайн, программный код, 3D-материалы и структура программ тренировок принадлежат
-                правообладателю IRON CORE. Запрещается копирование, декомпиляция, автоматизированный
-                парсинг и коммерческая перепродажа доступа к сервису без письменного согласия.
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <div className="font-semibold luma-title">4. Ограничение ответственности</div>
-              <p>
-                Сервис предоставляется по принципу «как есть» (as is). Оператор принимает разумные
-                меры для бесперебойной работы, но не несёт ответственности за сбои связи, потерю
-                локальных данных при очистке кэша браузера без включённой синхронизации или бэкапа.
-              </p>
-            </div>
+            <p>
+              Подтверждаю, что ознакомлен(а) с Политикой обработки персональных данных сервиса Iron
+              Core.
+            </p>
           </div>
         )}
 
-        {tab === 'subscription' && (
-          <div className="slate-card rounded-[20px] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold luma-title">Условия подписки и возврата</h3>
-              <span className="font-mono text-[10px] luma-muted">Ред. от {EFFECTIVE_DATE}</span>
-            </div>
-
-            <div className="space-y-1">
-              <div className="font-semibold luma-title">1. Закрытая бета и тарифы</div>
-              <p>
-                В период закрытого бета-тестирования расширенные функции предоставляются бесплатно.
-                Актуальная стоимость, состав тарифа PRO и лимиты распознавания по фото указываются
-                на экране оформления подписки непосредственно перед оплатой.
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <div className="font-semibold luma-title">2. Пробный период и автопродление</div>
-              <p>
-                Если выбранный тариф включает бесплатный пробный период, вы можете отменить подписку
-                до его окончания без списания средств. При наличии автопродления списание происходит
-                автоматически за 24 часа до конца оплаченного периода, если подписка не отменена
-                заранее.
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <div className="font-semibold luma-title">3. Отмена подписки и возврат средств</div>
-              <p>
-                Отменить подписку можно в любой момент в личном кабинете платёжного провайдера (или
-                в «Настройки Apple ID → Подписки» при оформлении через App Store). После отмены
-                доступ к функциям PRO сохраняется до конца оплаченного срока.
-              </p>
-              <p>
-                Возврат денежных средств за неиспользованный период или при технической ошибке
-                списания осуществляется в соответствии с Законом РФ «О защите прав потребителей» по
-                обращению в поддержку с указанием email аккаунта и даты платежа (срок рассмотрения —
-                до 10 календарных дней).
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Operator details & Support */}
-        <div className="slate-card rounded-[20px] p-4 space-y-2 border border-[var(--ic-card-border)]">
+        <div className="slate-card rounded-[20px] p-4 space-y-1.5 border border-[var(--ic-card-border)]">
           <div className="font-mono text-[10px] uppercase tracking-[0.14em] luma-muted font-semibold">
             Оператор и поддержка
           </div>
-          <p className="luma-title font-medium">{OPERATOR_NAME}</p>
-          {OPERATOR_INN && <p className="font-mono text-[11px]">ИНН: {OPERATOR_INN}</p>}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <a
-              href={`mailto:${SUPPORT_EMAIL}`}
-              className="px-3 py-1.5 rounded-xl luma-surface-tile luma-title text-[11px] font-medium"
-            >
-              {SUPPORT_EMAIL}
-            </a>
-            {SUPPORT_TG_URL && (
-              <a
-                href={SUPPORT_TG_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-xl luma-surface-tile luma-title text-[11px] font-medium"
-              >
-                Поддержка в Telegram
-              </a>
-            )}
-          </div>
+          <p className="luma-title font-medium">{fullName}</p>
+          <p className="text-[11px] luma-muted">
+            https://{domain} · {email}
+          </p>
         </div>
       </div>
     </div>

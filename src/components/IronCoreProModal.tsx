@@ -119,14 +119,14 @@ export const IronCoreProModal: React.FC<IronCoreProModalProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="font-mono text-[10px] uppercase tracking-[0.16em] ic-signal-text font-semibold">
-              {isBeta ? 'ЗАКРЫТАЯ БЕТА · ВСЁ ОТКРЫТО БЕСПЛАТНО' : `IRON CORE PRO · ${formatTierLabel(entitlement.tier)}`}
+              {isBeta ? 'ОТКРЫТАЯ БЕТА · БЕСПЛАТНЫЙ ДОСТУП' : `IRON CORE PRO · ${formatTierLabel(entitlement.tier)}`}
             </div>
             <h2 className="text-2xl font-semibold tracking-[-0.03em] luma-title mt-0.5">
-              {isBeta ? 'Закрытая бета' : 'Расширенные возможности'}
+              {isBeta ? 'Открытая бета' : 'Расширенные возможности'}
             </h2>
             {isBeta ? (
               <p className="text-xs luma-muted mt-1">
-                На время закрытой беты все функции открыты бесплатно. Тестируй в зале и делись обратной связью.
+                Все Pro-функции открыты бесплатно на время беты. Тестируй в зале и делись обратной связью.
               </p>
             ) : (
               paywallFeature &&
@@ -283,7 +283,7 @@ export const IronCoreProModal: React.FC<IronCoreProModalProps> = ({
             onClick={() => openLegalDocs('terms')}
             className="hover:opacity-100 underline"
           >
-            Условия
+            Соглашение
           </button>
         </div>
       </div>
