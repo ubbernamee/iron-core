@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { CartIcon, ClockIcon, HeartIcon, PlayIcon, PlusIcon } from '../../../components/Icons';
+import { CartIcon, ClockIcon, HeartIcon, PlusIcon } from '../../../components/Icons';
 import type { MealTemplate } from '../../../types';
 import type { MealSlot } from '../../../utils/appHelpers';
 import { estimatePrepMinutes } from '../../../utils/kitchenEngine';
@@ -56,14 +56,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = React.memo(({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {meal.video && (
-              <span
-                className="w-6 h-6 rounded-full luma-surface-tile flex items-center justify-center luma-muted"
-                aria-label="Есть видео"
-              >
-                <PlayIcon className="w-2.5 h-2.5 fill-current" />
-              </span>
-            )}
             <button
               type="button"
               onClick={(e) => {

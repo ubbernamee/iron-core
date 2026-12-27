@@ -50,7 +50,7 @@ describe('onboardingTour helpers', () => {
     vi.stubGlobal('localStorage', mem);
   });
 
-  it('defines 4 chapters and 9 unique ordered steps in full mode', () => {
+  it('defines 4 chapters and 4 unique ordered steps in full mode', () => {
     expect(TOUR_CHAPTERS.map((c) => c.label)).toEqual([
       '01 · ЗАЛ',
       '02 · ПИТАНИЕ',
@@ -58,25 +58,23 @@ describe('onboardingTour helpers', () => {
       '04 · СИСТЕМА',
     ]);
     const fullSteps = getTourSteps('full');
-    expect(fullSteps).toHaveLength(9);
+    expect(fullSteps).toHaveLength(4);
     expect(fullSteps).toBe(TOUR_STEPS);
 
     const ids = new Set(fullSteps.map((s) => s.id));
-    expect(ids.size).toBe(9);
+    expect(ids.size).toBe(4);
 
     const selectors = new Set(fullSteps.map((s) => s.selector));
-    expect(selectors.size).toBe(9);
+    expect(selectors.size).toBe(4);
     expect(fullSteps.every((s) => s.selector.startsWith('[data-tour="'))).toBe(true);
 
-    expect(fullSteps.filter((s) => s.chapterId === 'gym')).toHaveLength(3);
-    expect(fullSteps.filter((s) => s.chapterId === 'nutrition')).toHaveLength(2);
-    expect(fullSteps.filter((s) => s.chapterId === 'progress')).toHaveLength(2);
-    expect(fullSteps.filter((s) => s.chapterId === 'system')).toHaveLength(2);
+    expect(fullSteps.filter((s) => s.chapterId === 'gym')).toHaveLength(1);
+    expect(fullSteps.filter((s) => s.chapterId === 'nutrition')).toHaveLength(1);
+    expect(fullSteps.filter((s) => s.chapterId === 'progress')).toHaveLength(1);
+    expect(fullSteps.filter((s) => s.chapterId === 'system')).toHaveLength(1);
 
-    expect(fullSteps[3].tab).toBe('fridge');
-    expect(fullSteps[4].tab).toBe('fridge');
-    expect(fullSteps[5].tab).toBe('calc');
-    expect(fullSteps[6].tab).toBe('calc');
+    expect(fullSteps[1].tab).toBe('fridge');
+    expect(fullSteps[2].tab).toBe('calc');
   });
 
   it('returns 4 main screens in quick tour mode', () => {

@@ -271,8 +271,7 @@ export type RecipeQuickFilterId =
   | 'low_carb'
   | 'quick_15'
   | 'under_350'
-  | 'over_450'
-  | 'with_video';
+  | 'over_450';
 
 /**
  * Evaluates whether a meal matches all active quick filters (AND semantics).
@@ -290,7 +289,6 @@ export function matchesRecipeFilters(
     if (f === 'quick_15' && estimatePrepMinutes(meal).minutes > 15) return false;
     if (f === 'under_350' && meal.kcal > 350) return false;
     if (f === 'over_450' && meal.kcal < 450) return false;
-    if (f === 'with_video' && !(meal.video && meal.video.trim())) return false;
   }
   return true;
 }

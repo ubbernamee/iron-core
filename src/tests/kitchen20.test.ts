@@ -192,7 +192,6 @@ describe('Kitchen 2.0 Engine', () => {
       ingredients: 'творог 200г',
       steps: 'Перемешать за 5 мин.',
       prepMinutes: 5,
-      video: 'video_files/fit.mp4',
     };
     const heavyMeal: MealTemplate = {
       id: 'heavy-1',
@@ -225,13 +224,10 @@ describe('Kitchen 2.0 Engine', () => {
     expect(matchesRecipeFilters(heavyMeal, ['over_450'])).toBe(true);
     expect(matchesRecipeFilters(fitMeal, ['over_450'])).toBe(false);
 
-    expect(matchesRecipeFilters(fitMeal, ['with_video'])).toBe(true);
-    expect(matchesRecipeFilters(heavyMeal, ['with_video'])).toBe(false);
-
     expect(
       matchesRecipeFilters(
         fitMeal,
-        new Set(['high_protein', 'low_carb', 'quick_15', 'under_350', 'with_video'])
+        new Set(['high_protein', 'low_carb', 'quick_15', 'under_350'])
       )
     ).toBe(true);
     expect(

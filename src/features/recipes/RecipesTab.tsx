@@ -2,7 +2,6 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   CameraIcon,
   CloseIcon,
-  PlayIcon,
   PlusIcon,
   SearchIcon,
 } from '../../components/Icons';
@@ -40,13 +39,12 @@ export interface RecipesTabProps {
 const CATEGORIES = ['Все', 'Зимнее', 'Завтрак', 'Обед', 'Ужин', 'Десерты', 'Салаты', 'Выпечка'];
 const SLOTS: MealSlot[] = ['Завтрак', 'Обед', 'Ужин', 'Перекус'];
 
-const QUICK_FILTERS: { id: RecipeQuickFilterId; label: string; withVideoIcon?: boolean }[] = [
+const QUICK_FILTERS: { id: RecipeQuickFilterId; label: string }[] = [
   { id: 'high_protein', label: 'Белок 30+ г' },
   { id: 'low_carb', label: 'Низкие угли' },
   { id: 'quick_15', label: '≤ 15 мин' },
   { id: 'under_350', label: '≤ 350 ккал' },
   { id: 'over_450', label: '450+ ккал' },
-  { id: 'with_video', label: 'С видео', withVideoIcon: true },
 ];
 
 export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
@@ -289,7 +287,6 @@ export const RecipesTab: React.FC<RecipesTabProps> = React.memo(({
                         : 'luma-surface-tile luma-muted'
                     }`}
                   >
-                    {flt.withVideoIcon && <PlayIcon className="w-2.5 h-2.5 fill-current" />}
                     <span className="font-mono tabular">{flt.label}</span>
                   </button>
                 );

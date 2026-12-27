@@ -234,22 +234,6 @@ import {
   WorkoutSessionRecord,
 } from './types';
 
-function restoreBuiltInMealVideos(list: MealTemplate[]): MealTemplate[] {
-  const defaultVideoById = new Map<string, string>();
-  for (const d of DEFAULT_MEAL_TEMPLATES) {
-    if (d.video) defaultVideoById.set(d.id, d.video);
-  }
-  let changed = false;
-  const next = list.map((m) => {
-    if (!m.video && defaultVideoById.has(m.id)) {
-      changed = true;
-      return { ...m, video: defaultVideoById.get(m.id) };
-    }
-    return m;
-  });
-  return changed ? next : list;
-}
-
 export default function App() {
   const isNativeApp = NativeiOSBridge.isNativeCapacitor();
   const [isHydrated, setIsHydrated] = useState(false);
@@ -300,6 +284,7 @@ export default function App() {
   const [isBody3DActive, setIsBody3DActive] = useState<boolean>(false);
   const [splashExiting, setSplashExiting] = useState<boolean>(false);
   const [isAuthGateOpen, setIsAuthGateOpen] = useState<boolean>(false);
+  const [isFirstRunPending, setIsFirstRunPending] = useState<boolean>(false);
   const [isSummaryOpen, setIsSummaryOpen] = useState<boolean>(false);
   const summaryShownKeyRef = useRef<string>('');
   const [readinessShift, setReadinessShift] = useState<number>(0);
@@ -738,6 +723,7 @@ export default function App() {
           Object.keys(data.completedSets || {}).length === 0 &&
           (!data.workoutSessions || data.workoutSessions.length === 0)
         ) {
+          setIsFirstRunPending(true);
           if (!hasPassedAuthGate()) {
             void getCloudAccountInfo().then((acc) => {
               if (!alive) return;
@@ -770,11 +756,6 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, []);
-
-  // Auto-restore built-in recipe videos if a previous sync stripped relative video_files/ paths
-  useEffect(() => {
-    setMealTemplates((prev) => restoreBuiltInMealVideos(prev));
   }, []);
 
   // Keep cloudAccount live across OAuth redirects, reloads, and sign-in/sign-out
@@ -3017,7 +2998,7 @@ export default function App() {
     if (data.programPositions) setProgramPositions(data.programPositions);
     if (data.exercises) setExercises(data.exercises);
     if (data.completedSets) setCompletedSets(data.completedSets);
-    if (data.mealTemplates) setMealTemplates(restoreBuiltInMealVideos(data.mealTemplates));
+    if (data.mealTemplates) setMealTemplates(data.mealTemplates);
     if (data.nutritionLog) setNutritionLog(data.nutritionLog);
     if (data.shoppingList) setShoppingList(data.shoppingList);
     if (data.iosSettings) setIosSettings((prev) => ({ ...prev, ...data.iosSettings }));
@@ -3438,7 +3419,9 @@ export default function App() {
 
       {/* ================= PWA SMART UPDATE PROMPT ================= */}
       <PwaUpdateBanner hapticsEnabled={iosSettings.hapticsEnabled} />
-      <CookieConsentBanner hapticsEnabled={iosSettings.hapticsEnabled} />
+      {isHydrated && !isFirstRunPending && !isAuthGateOpen && !isOnboardingOpen && !isTourOpen && (
+        <CookieConsentBanner hapticsEnabled={iosSettings.hapticsEnabled} />
+      )}
 
       {/* ================= FULL-SCREEN GYM FOCUS MODE (LAZY + ERROR BOUNDARY) ================= */}
       {isGymFocusOpen && (
@@ -3557,6 +3540,7 @@ export default function App() {
             onSkip={() => {
               setUserProfile((p) => ({ ...p, onboarded: true }));
               markOnboardingCompleted();
+              setIsFirstRunPending(false);
             }}
             onComplete={(res) => {
               setUserProfile((p) => ({ ...p, name: res.name, gender: res.gender, onboarded: true }));
@@ -3570,6 +3554,7 @@ export default function App() {
               if (!hasCompletedOnboardingTour()) {
                 window.setTimeout(() => openOnboardingTour(res.gender, 'full'), 80);
               } else {
+                setIsFirstRunPending(false);
                 showToast('Настройки сохранены ✓', 3000);
               }
             }}
@@ -3590,6 +3575,7 @@ export default function App() {
             onFinish={(reason) => {
               markOnboardingTourCompleted();
               closeOnboardingTour();
+              setIsFirstRunPending(false);
               setActiveTab('workout');
               showToast(
                 reason === 'skipped' ? TOUR_SKIP_TOAST_MESSAGE : 'Инструктаж завершён',
@@ -4190,18 +4176,6 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-
-                {activeRecipeSheet.video && (
-                  <div className="rounded-2xl overflow-hidden bg-black">
-                    <video
-                      src={activeRecipeSheet.video}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      className="w-full max-h-60 object-contain"
-                    />
-                  </div>
-                )}
               </>
             )}
 
