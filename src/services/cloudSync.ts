@@ -253,6 +253,75 @@ export async function signOutCloudAccount(): Promise<void> {
   } catch {}
 }
 
+/**
+ * Records initial legal consent timestamps in public.user_profiles without overwriting
+ * existing timestamps (only fills null/missing fields).
+ */
+export async function syncPendingLegalConsentsToCloud(consents: {
+  termsAcceptedAt: string;
+  pdConsentAcceptedAt: string;
+}): Promise<boolean> {
+  const sb = await getSupabaseClient();
+  if (!sb) return false;
+  try {
+    const { data: sessionData } = await sb.auth.getSession();
+    const user = sessionData.session?.user;
+    if (!user || user.is_anonymous) return false;
+
+    const { data: existing, error: selectErr } = await sb
+      .from('user_profiles')
+      .select('terms_accepted_at, pd_consent_accepted_at')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (selectErr) return false;
+
+    const nextTerms = existing?.terms_accepted_at || consents.termsAcceptedAt;
+    const nextPd = existing?.pd_consent_accepted_at || consents.pdConsentAcceptedAt;
+
+    if (existing?.terms_accepted_at && existing?.pd_consent_accepted_at) {
+      return true;
+    }
+
+    const { error: upsertErr } = await sb.from('user_profiles').upsert(
+      {
+        user_id: user.id,
+        terms_accepted_at: nextTerms,
+        pd_consent_accepted_at: nextPd,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
+    return !upsertErr;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Calls SECURITY DEFINER RPC `delete_my_account` to remove all cloud data and auth.users row,
+ * then signs out the current session.
+ */
+export async function deleteCloudAccount(): Promise<{ ok: boolean; message?: string }> {
+  const sb = await getSupabaseClient();
+  if (!sb) return { ok: false, message: 'Supabase не настроен.' };
+  try {
+    const { error } = await sb.rpc('delete_my_account');
+    if (error) {
+      return {
+        ok: false,
+        message: error.message || 'Не удалось удалить аккаунт на сервере.',
+      };
+    }
+    try {
+      await sb.auth.signOut();
+    } catch {}
+    return { ok: true };
+  } catch {
+    return { ok: false, message: 'Ошибка сети при удалении аккаунта.' };
+  }
+}
+
 export async function syncWorkoutSessionToCloud(
   session: WorkoutSessionRecord
 ): Promise<{ ok: boolean; error?: string }> {

@@ -8,7 +8,11 @@ import {
 } from '../services/cloudSync';
 import { openLegalDocs } from '../stores/proStore';
 
-import { hasPassedAuthGate, markAuthGatePassed } from '../utils/authGate';
+import {
+  hasPassedAuthGate,
+  markAuthGatePassed,
+  savePendingLegalConsents,
+} from '../utils/authGate';
 
 export { hasPassedAuthGate, markAuthGatePassed };
 
@@ -55,6 +59,8 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
     NativeiOSBridge.haptic('medium', hapticsEnabled);
     setStatusMsg(null);
     setLoadingProvider(provider);
+    const nowIso = new Date().toISOString();
+    savePendingLegalConsents(nowIso, nowIso);
     markAuthGatePassed();
     const res = await signInWithOAuthProvider(provider);
     if (!res.ok) {
@@ -84,6 +90,8 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
     setEmailBusy(false);
     setStatusMsg({ ok: res.ok, text: res.message });
     if (res.ok) {
+      const nowIso = new Date().toISOString();
+      savePendingLegalConsents(nowIso, nowIso);
       markAuthGatePassed();
     }
   };
@@ -247,6 +255,8 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
             onClick={() => {
               if (!canProceed) return;
               NativeiOSBridge.haptic('light', hapticsEnabled);
+              const nowIso = new Date().toISOString();
+              savePendingLegalConsents(nowIso, nowIso);
               markAuthGatePassed();
               onContinueGuest();
             }}

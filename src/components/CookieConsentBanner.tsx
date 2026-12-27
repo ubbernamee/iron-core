@@ -47,7 +47,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({ haptic
             }}
             className="underline underline-offset-2 luma-title"
           >
-            Подробнее
+            Политика обработки ПДн
           </button>
         </p>
         <div className="flex items-center gap-2">

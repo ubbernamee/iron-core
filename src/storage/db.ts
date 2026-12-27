@@ -433,3 +433,49 @@ export function scheduleLocalStorageSave(key: string, value: unknown, delayMs = 
   }, delayMs);
   pendingLSTimers.set(key, tid);
 }
+
+/**
+ * Cancels pending debounced writes, deletes IndexedDB (`ironcore-db`),
+ * and wipes localStorage / sessionStorage for full account deletion.
+ */
+export async function clearAllLocalStorageAndDB(): Promise<void> {
+  if (typeof window !== 'undefined') {
+    for (const tid of pendingLSTimers.values()) window.clearTimeout(tid);
+    pendingLSTimers.clear();
+    pendingLS.clear();
+
+    for (const tid of pendingKVTimers.values()) window.clearTimeout(tid);
+    pendingKVTimers.clear();
+    pendingKV.clear();
+  }
+
+  try {
+    if (dbPromise) {
+      const db = await dbPromise;
+      db.close();
+      dbPromise = null;
+    }
+  } catch {
+    dbPromise = null;
+  }
+
+  if (typeof indexedDB !== 'undefined') {
+    await new Promise<void>((resolve) => {
+      try {
+        const req = indexedDB.deleteDatabase(DB_NAME);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.clear();
+  } catch {}
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
+  } catch {}
+}

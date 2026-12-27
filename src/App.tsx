@@ -77,7 +77,12 @@ const WinterSnowOverlay = lazy(() =>
   import('./components/WinterSnowOverlay').then((m) => ({ default: m.WinterSnowOverlay }))
 );
 import { SplashScreen } from './components/SplashScreen';
-import { hasPassedAuthGate, markAuthGatePassed } from './utils/authGate';
+import {
+  clearPendingLegalConsents,
+  hasPassedAuthGate,
+  markAuthGatePassed,
+  readPendingLegalConsents,
+} from './utils/authGate';
 const AuthGateScreen = lazy(() =>
   import('./components/AuthGateScreen').then((m) => ({ default: m.AuthGateScreen }))
 );
@@ -149,6 +154,7 @@ import {
   getCloudAccountInfo,
   sendCloudEmailLink,
   signOutCloudAccount,
+  syncPendingLegalConsentsToCloud,
 } from './services/cloudSync';
 import { enableBackgroundPush } from './services/webPush';
 import type { VoiceCoachController, VoiceCommand } from './services/voiceCoach';
@@ -768,6 +774,12 @@ export default function App() {
       if (acc && !acc.isAnonymous) {
         markAuthGatePassed();
         setIsAuthGateOpen(false);
+        const pendingConsents = readPendingLegalConsents();
+        if (pendingConsents) {
+          void syncPendingLegalConsentsToCloud(pendingConsents).then((ok) => {
+            if (ok) clearPendingLegalConsents();
+          });
+        }
       }
     }).then((fn) => {
       if (alive) unsub = fn;

@@ -16,7 +16,11 @@ import {
   openProPaywall,
   type ProStoreSnapshot,
 } from '../../../stores/proStore';
-import type { SnapshotRecord } from '../../../storage/db';
+import { deleteCloudAccount, getCloudAccountInfo } from '../../../services/cloudSync';
+import {
+  clearAllLocalStorageAndDB,
+  type SnapshotRecord,
+} from '../../../storage/db';
 import {
   deleteVaultMedia,
   readVaultMediaObjectUrl,
@@ -109,6 +113,9 @@ export const SettingsDataTab: React.FC<SettingsDataTabProps> = ({
   const [encryptBackup, setEncryptBackup] = useState<boolean>(false);
   const [showAllSnapshots, setShowAllSnapshots] = useState<boolean>(false);
   const [confirmSnapKey, setConfirmSnapKey] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState<boolean>(false);
+  const [deleteBusy, setDeleteBusy] = useState<boolean>(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const aiUsed = Math.max(0, pro.entitlement.aiUsed || 0);
   const aiLimit = Math.max(1, pro.entitlement.aiLimit || 1);
@@ -625,6 +632,80 @@ export const SettingsDataTab: React.FC<SettingsDataTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Account Deletion (two-step confirmation) */}
+      <div className="ic-grouped-section">
+        {!confirmDeleteOpen ? (
+          <div className="ic-grouped-row flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-medium luma-title">Удалить аккаунт и данные</div>
+              <div className="text-[11px] luma-muted">
+                Полное удаление профиля, тренировок и локального хранилища
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                setDeleteError(null);
+                setConfirmDeleteOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-full text-[11px] font-semibold border border-rose-500/35 text-rose-400 active:scale-95 transition-transform shrink-0"
+            >
+              Удалить
+            </button>
+          </div>
+        ) : (
+          <div className="ic-grouped-row space-y-2.5">
+            <div className="text-[11.5px] leading-relaxed luma-title">
+              Это действие необратимо: будут удалены все локальные данные (и облачный аккаунт, если
+              вы вошли).
+            </div>
+            {deleteError && (
+              <div className="text-[11px] text-rose-400 leading-snug">{deleteError}</div>
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={async () => {
+                  NativeiOSBridge.haptic('heavy', iosSettings.hapticsEnabled);
+                  setDeleteBusy(true);
+                  setDeleteError(null);
+                  const acc = await getCloudAccountInfo();
+                  if (acc && !acc.isAnonymous) {
+                    const res = await deleteCloudAccount();
+                    if (!res.ok) {
+                      setDeleteBusy(false);
+                      setDeleteError(
+                        res.message || 'Не удалось удалить аккаунт. Попробуй позже.'
+                      );
+                      return;
+                    }
+                  }
+                  await clearAllLocalStorageAndDB();
+                  window.location.replace(window.location.origin);
+                }}
+                className="flex-1 h-9 rounded-xl bg-rose-600 text-white text-[11.5px] font-semibold active:scale-95 transition-transform disabled:opacity-50"
+              >
+                {deleteBusy ? 'Удаление...' : 'Подтвердить удаление'}
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => {
+                  NativeiOSBridge.haptic('light', iosSettings.hapticsEnabled);
+                  setConfirmDeleteOpen(false);
+                  setDeleteError(null);
+                }}
+                className="px-3.5 h-9 rounded-xl luma-surface-tile text-[11.5px] font-medium luma-title active:scale-95 transition-transform disabled:opacity-50"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Legal Footer */}
       <div className="ic-grouped-section">
