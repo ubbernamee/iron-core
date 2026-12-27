@@ -448,6 +448,8 @@ export default function App() {
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
   const cloudSyncState = useProSelector((s) => s.cloudSyncState);
   const lastCloudSyncAt = useProSelector((s) => s.lastCloudSyncAt);
+  const isPaywallOpen = useProSelector((s) => s.isPaywallOpen);
+  const isLegalOpen = useProSelector((s) => s.isLegalOpen);
   const isApplyingRemoteSyncRef = useRef<boolean>(false);
   const accountSyncReadyUserRef = useRef<string | null>(null);
   const lastRemoteUpdatedAtRef = useRef<string | null>(null);
@@ -950,6 +952,18 @@ export default function App() {
   ]);
 
   const isAnySheetOpen = isProgramsSheetOpen || Boolean(activeRecipeSheet) || isSettingsSheetOpen || isCloudSheetOpen || isBarbellSheetOpen || isDaySelectorSheetOpen || Boolean(confirmDialog) || Boolean(promptDialog) || isProfileSheetOpen || isQuickAddMealOpen || isAddRecipeSheetOpen || isWorkoutSummaryOpen || Boolean(selectedHistoryDate);
+  const isAnyModalOpen =
+    isAnySheetOpen ||
+    Boolean(pendingAiMeal) ||
+    isGymFocusOpen ||
+    isFormCheckOpen ||
+    Boolean(hudVideoTarget) ||
+    isSummaryOpen ||
+    isLabOpen ||
+    isOnboardingOpen ||
+    isAuthGateOpen ||
+    isPaywallOpen ||
+    isLegalOpen;
 
   useEffect(() => {
     setSheetStageOpen(isAnySheetOpen);
@@ -3641,6 +3655,7 @@ export default function App() {
         ghostBadge={ghostPacer.compactBadge}
         coopNudge={(iosSettings.coopNudgePosition || 'dock') === 'island' ? coopLastNudge : null}
         onDismissCoopNudge={handleDismissCoopNudge}
+        hidden={isAnyModalOpen}
       />
       {(isInLiveRoom || coopLastNudge) && (
         <Suspense fallback={null}>

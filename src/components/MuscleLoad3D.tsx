@@ -1451,12 +1451,12 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
   return (
     <div className="slate-card rounded-[24px] p-4 sm:p-5 space-y-4">
       {/* Header Row */}
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-[16px] font-semibold tracking-[-0.02em] luma-title">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[16px] font-semibold tracking-[-0.02em] leading-snug luma-title">
             3D карта нагрузки мышц
           </h3>
-          <p className="text-xs luma-muted mt-0.5">
+          <p className="text-xs luma-muted mt-0.5 leading-snug">
             {totalActiveGroups > 0
               ? `Активно зон: ${totalActiveGroups} · Крути 360° или жми на тело`
               : 'Крути 360° · Выполни подход для теплокарты'}
@@ -1464,7 +1464,7 @@ export const MuscleLoad3D: React.FC<MuscleLoad3DProps> = React.memo(({
         </div>
 
         {/* Mode & Period Toggles */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {

@@ -53,6 +53,7 @@ interface DynamicIslandBarProps {
   ghostBadge?: string | null;
   coopNudge?: CoopNudgeMessage | null;
   onDismissCoopNudge?: () => void;
+  hidden?: boolean;
 }
 
 export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = React.memo(({
@@ -77,6 +78,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = React.memo(({
   ghostBadge,
   coopNudge = null,
   onDismissCoopNudge,
+  hidden = false,
 }) => {
   const { timerSec, timerTotal, timerRunning } = useRestTimer();
   const prevRunningRef = useRef<boolean>(timerRunning);
@@ -249,7 +251,12 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = React.memo(({
   const showZeroPulseDot = !timerRunning && completedCount === 0 && !isComplete;
 
   return (
-    <div className="ic-vt-chrome-top fixed top-0 left-0 right-0 z-50 top-fade-cap pt-[max(0.65rem,var(--sat))] pb-2.5 px-3 pointer-events-none flex justify-center">
+    <div
+      aria-hidden={hidden || undefined}
+      className={`ic-vt-chrome-top fixed top-0 left-0 right-0 z-50 top-fade-cap pt-[max(0.65rem,var(--sat))] pb-2.5 px-3 pointer-events-none flex justify-center transition-[opacity,transform] duration-200 ease-out ${
+        hidden ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'
+      }`}
+    >
       <div
         className={`flex items-center justify-center max-w-full ${
           showSplitCoop ? 'gap-2 w-full max-w-[366px]' : expanded ? 'w-full max-w-[366px]' : ''
@@ -261,6 +268,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = React.memo(({
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           onClick={() => {
+            if (hidden) return;
             if (didSwipeRef.current) {
               didSwipeRef.current = false;
               return;
@@ -268,7 +276,7 @@ export const DynamicIslandBar: React.FC<DynamicIslandBarProps> = React.memo(({
             NativeiOSBridge.haptic('light', hapticsEnabled);
             setExpanded((v) => !v);
           }}
-          className={`relative pointer-events-auto island-pill ic-island-spring cursor-pointer select-none overflow-hidden ${
+          className={`relative ${hidden ? 'pointer-events-none' : 'pointer-events-auto'} island-pill ic-island-spring cursor-pointer select-none overflow-hidden ${
             isUrgent ? 'island-urgent' : ''
           } ${isFinalThree ? 'ic-island-final-pulse' : ''} ${
             timerFinishedPulse ? 'ic-island-done-pulse' : ''

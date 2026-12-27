@@ -2440,7 +2440,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
               </span>
               <span className="text-xs font-medium luma-muted">кг</span>
             </div>
-            <span className="text-[11px] font-mono tabular luma-muted leading-tight truncate max-w-full">
+            <span className="text-[11px] font-mono tabular luma-muted leading-snug break-words max-w-full">
               {plates.length === 0
                 ? `Только гриф ${localBarbell} кг`
                 : `Гриф ${localBarbell} кг + ${perSideKg}/ст. · ${plates.map((p) => p.label).join(' + ')}`}
@@ -2499,7 +2499,7 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                     NativeiOSBridge.haptic('medium', hapticsEnabled);
                     setActiveStation(st.id);
                   }}
-                  className={`relative z-10 py-1.5 px-1 rounded-full text-[11px] sm:text-xs font-semibold truncate transition-colors ${
+                  className={`relative z-10 py-1.5 px-0.5 rounded-full text-[10.5px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
                     isAct ? 'text-[var(--ic-ink)]' : 'text-[var(--ic-ink-muted)] hover:text-[var(--ic-ink)]'
                   }`}
                 >
@@ -2631,8 +2631,8 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
                 const scale = Math.max(0, Math.min(1, m.pct / 100));
                 return (
                   <div key={m.label} className="min-w-0 space-y-1">
-                    <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono tabular">
-                      <span className={`truncate ${isPeak ? 'luma-title font-semibold' : 'luma-muted'}`}>
+                    <div className="flex items-baseline justify-between gap-1 text-[10.5px] font-mono tabular">
+                      <span className={`min-w-0 leading-tight break-words ${isPeak ? 'luma-title font-semibold' : 'luma-muted'}`}>
                         {m.label}
                       </span>
                       <span className={`shrink-0 ${isPeak ? 'luma-title font-bold' : 'luma-muted font-medium'}`}>
@@ -2657,13 +2657,13 @@ export const BarbellWebGL3D: React.FC<BarbellWebGL3DProps> = React.memo(({
 
       {/* Refined Brushed-Steel Sleeve Diagram & Barbell Weight Selector */}
       <div className="slate-well rounded-2xl p-3 space-y-2.5 border border-[var(--ic-well-border)]">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-baseline gap-1.5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
             <span className="text-[11px] font-medium luma-muted shrink-0">
               Блины на сторону
             </span>
             {plates.length > 0 && (
-              <span className="text-[10px] luma-muted opacity-70 truncate">
+              <span className="text-[10px] luma-muted opacity-70 whitespace-nowrap">
                 · тап снимает
               </span>
             )}
